@@ -62,15 +62,16 @@ jobs:
           REPO_SLUG: ${{ github.repository }}
         run: |
           python3 - << 'PY'
-          import json, os, urllib.request
+          import json, os, time, urllib.request
+          time.sleep(5)
           repo = os.environ["REPO_SLUG"]
-          paths = [
+          primary = [
               f"/gh/{repo}@data/apps.json",
               f"/gh/{repo}@data/index.json",
-          ] + [f"/gh/{repo}@data/versions/{i:02x}.bin" for i in range(256)] \
+          ]
+          paths = [f"/gh/{repo}@data/versions/{i:02x}.bin" for i in range(256)] \
             + [f"/gh/{repo}@data/catalog/{i:02x}.bin" for i in range(256)]
-          for start in range(0, len(paths), 50):
-              batch = paths[start:start + 50]
+          for batch in [primary] + [paths[s:s + 50] for s in range(0, len(paths), 50)]:
               req = urllib.request.Request(
                   "https://purge.jsdelivr.net/",
                   data=json.dumps({"path": batch}).encode("utf-8"),
@@ -79,9 +80,9 @@ jobs:
               )
               try:
                   with urllib.request.urlopen(req, timeout=20) as resp:
-                      print("Purged batch", start, len(batch), resp.status)
+                      print("Purged batch", len(batch), resp.status)
               except Exception as exc:
-                  print("Purge warning:", start, exc)
+                  print("Purge warning:", exc)
           PY
 
       - name: Upload build artefacts
