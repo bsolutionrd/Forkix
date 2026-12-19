@@ -15,6 +15,7 @@ on:
     paths:
       - "catalog-pipeline/sources.json"
       - "catalog-pipeline/build_catalog.py"
+      - "catalog-pipeline/feedback.json"
   schedule:
     - cron: "0 4 * * *"
 
@@ -39,7 +40,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HANDSET_REPO: ${{ github.repository }}
-        run: python3 catalog-pipeline/build_catalog.py --out dist --min-apps 80
+        run: |
+          python3 catalog-pipeline/build_catalog.py --out dist --min-apps 80
+          if [ -f catalog-pipeline/feedback.json ]; then
+            cp catalog-pipeline/feedback.json dist/feedback.json
+          fi
 
       - name: Publish to data branch
         env:
@@ -68,6 +73,7 @@ jobs:
           primary = [
               f"/gh/{repo}@data/apps.json",
               f"/gh/{repo}@data/index.json",
+              f"/gh/{repo}@data/feedback.json",
           ]
           paths = [f"/gh/{repo}@data/versions/{i:02x}.bin" for i in range(256)] \
             + [f"/gh/{repo}@data/catalog/{i:02x}.bin" for i in range(256)]
