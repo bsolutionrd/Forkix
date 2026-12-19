@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -22,13 +23,29 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,32 +55,45 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.local.CartridgeEntity
+import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.LanguageCatalog
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.engine.InstalledAppMatch
 import app.handset.store.engine.ShizukuInstaller
-import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.ui.HandsetUiState
+import app.handset.store.ui.UpdatesLayoutHelper
+import app.handset.store.ui.components.ActionPillVariant
 import app.handset.store.ui.components.AppIconWell
 import app.handset.store.ui.components.HandsetMotion
-import app.handset.store.ui.components.HardwareKeyButton
-import app.handset.store.ui.components.HardwareKeyTone
-import app.handset.store.ui.components.HardwareSectionHeader
-import app.handset.store.ui.components.LedgerHairline
+import app.handset.store.ui.components.IosAppActionPill
+import app.handset.store.ui.components.IosGroupedCard
+import app.handset.store.ui.components.IosGroupedNavigationRow
+import app.handset.store.ui.components.IosLiquidGlassCircleButton
+import app.handset.store.ui.components.IosLiquidSwitch
+import app.handset.store.ui.components.IosProgressiveStatusBarBlur
+import app.handset.store.ui.components.IosSectionTitle
+import app.handset.store.ui.components.IosSegmentedControl
+import app.handset.store.ui.components.LargeScreenHeader
+import app.handset.store.ui.components.LocalHazeState
 import app.handset.store.ui.components.StorePtrIndicator
-import app.handset.store.ui.components.bottomHairline
-import app.handset.store.ui.components.reveal
 import app.handset.store.ui.theme.HandsetColors
-import app.handset.store.ui.theme.HandsetDimens
-import app.handset.store.ui.theme.HandsetSoundEvent
 import app.handset.store.ui.theme.HandsetType
 import app.handset.store.ui.theme.LocalHandsetSounds
+import app.handset.store.ui.theme.LocalStrings
 import app.handset.store.ui.theme.ScrollTickEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,18 +118,25 @@ fun UpdatesScreen(
     onToggleUseShizuku: () -> Unit,
     onCleanApks: () -> Unit,
     onSaveVirusTotalApiKey: (String) -> Unit,
+    onOpenLanguageCurrency: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sounds = LocalHandsetSounds.current
+    val str = LocalStrings.current
     val listState = rememberLazyListState()
     ScrollTickEffect(listState)
-    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Updates, 1 = Saved, 2 = Tools & Settings
+    var subTab by rememberSaveable { mutableIntStateOf(0) }
     var cartridgeUrl by remember { mutableStateOf("") }
     var editingVtKey by remember { mutableStateOf(false) }
     var vtDraftKey by remember(state.virusTotalApiKey) { mutableStateOf(state.virusTotalApiKey) }
 
-    val readyUpdates = remember(state.installedMatches) {
-        state.installedMatches.filter { it.hasUpdate && !it.isPendingBuild }
+    val (selfUpdateMatch, otherReadyUpdates) = remember(state.installedMatches) {
+        UpdatesLayoutHelper.partitionReadyUpdates(state.installedMatches)
+    }
+    val totalReadyCount = (if (selfUpdateMatch != null) 1 else 0) + otherReadyUpdates.size
+    val readyUpdates = remember(selfUpdateMatch, otherReadyUpdates) {
+        if (selfUpdateMatch != null) listOf(selfUpdateMatch) + otherReadyUpdates else otherReadyUpdates
     }
     val pendingBuilds = remember(state.installedMatches) {
         state.installedMatches.filter { it.isPendingBuild }
@@ -111,132 +148,215 @@ fun UpdatesScreen(
         state.bookmarks.mapNotNull { state.appsById[it] }
     }
 
+    val showStatusBlur by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+    }
+    val screenHaze = LocalHazeState.current ?: rememberHazeState()
     val ptrState = rememberPullToRefreshState()
 
-    Column(
+    PullToRefreshBox(
+        isRefreshing = state.isSyncing,
+        onRefresh = { if (subTab == 0) onCheckUpdates() else onSyncCatalog() },
+        state = ptrState,
         modifier = Modifier
             .fillMaxSize()
-            .background(HandsetColors.BgChassis),
+            .background(Color.Black),
+        indicator = {
+            StorePtrIndicator(
+                state = ptrState,
+                refreshing = state.isSyncing,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
     ) {
-        // Segmented 6.dp Hardware Sub-Tab Keys
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                "UPDATES (${readyUpdates.size})",
-                "SAVED (${bookmarkedApps.size})",
-                "TOOLS",
-            ).forEachIndexed { idx, title ->
-                val active = subTab == idx
-                HardwareKeyButton(
-                    label = title,
-                    tone = if (active) HardwareKeyTone.DARK_ACTIVE else HardwareKeyTone.MUTED,
-                    modifier = Modifier.weight(1f),
-                    minHeight = 36.dp,
-                    horizontalPad = 6.dp,
-                    onClick = { subTab = idx },
-                )
-            }
-        }
-        LedgerHairline()
-
-        PullToRefreshBox(
-            isRefreshing = state.isSyncing,
-            onRefresh = {
-                if (subTab == 0) onCheckUpdates() else onSyncCatalog()
-            },
-            state = ptrState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            indicator = {
-                StorePtrIndicator(
-                    state = ptrState,
-                    refreshing = state.isSyncing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(screenHaze),
+                contentPadding = PaddingValues(bottom = 128.dp),
             ) {
-                if (subTab == 0) {
-                    item("update_controls") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            HardwareKeyButton(
-                                label = "CHECK NOW",
-                                tone = HardwareKeyTone.DARK_ACTIVE,
-                                modifier = Modifier.weight(1f),
-                                minHeight = 40.dp,
-                                onClick = onCheckUpdates,
-                            )
-                            if (readyUpdates.isNotEmpty()) {
-                                HardwareKeyButton(
-                                    label = "UPDATE ALL (${readyUpdates.size})",
-                                    tone = HardwareKeyTone.PRIMARY_ORANGE,
-                                    modifier = Modifier.weight(1f),
-                                    minHeight = 40.dp,
-                                    onClick = { readyUpdates.forEach { onInstall(it.app) } },
-                                )
+                item("updates_header") {
+                    LargeScreenHeader(
+                        title = str.tabUpdates,
+                        actions = {
+                            if (state.leftoverApkCount > 0) {
+                                IosLiquidGlassCircleButton(
+                                    onClick = onCleanApks,
+                                    size = 38.dp,
+                                    badgeCount = state.leftoverApkCount,
+                                    contentDescription = "Clean APKs",
+                                ) {
+                                    Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
-
-                    if (state.installedMatches.isEmpty()) {
-                        item("empty_updates") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                                    .background(HandsetColors.BgSurface)
-                                    .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                                    .padding(16.dp),
+                            IosLiquidGlassCircleButton(
+                                onClick = { if (subTab == 0) onCheckUpdates() else onSyncCatalog() },
+                                size = 38.dp,
+                                contentDescription = str.checkNow,
                             ) {
-                                Text("No catalog apps detected locally yet", style = HandsetType.CardTitle, color = HandsetColors.InkPrimary)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Install apps from Store or Plan and Handset will track versions automatically.",
-                                    style = HandsetType.BodySmall,
-                                    color = HandsetColors.InkSecondary,
-                                )
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+                            }
+                            IosLiquidGlassCircleButton(
+                                onClick = onOpenSettings,
+                                size = 38.dp,
+                                contentDescription = "Settings",
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = HandsetColors.AccentBlue, modifier = Modifier.size(19.dp))
+                            }
+                        },
+                    )
+                    IosSegmentedControl(
+                        options = listOf(
+                            "${str.updatesTab} ($totalReadyCount)",
+                            "${str.savedTab} (${bookmarkedApps.size})",
+                            str.toolsTab,
+                        ),
+                        selectedIndex = subTab,
+                        onSelect = { subTab = it },
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                when (subTab) {
+                    0 -> {
+                        if (selfUpdateMatch != null) {
+                            item("pinned_self_update") {
+                                val progress = state.downloadStates[selfUpdateMatch.app.id] ?: AppInstallProgress.Idle
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color(0xFF0E294D), Color(0xFF171D29)),
+                                            ),
+                                        )
+                                        .border(0.75.dp, HandsetColors.AccentBlue.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                                        .clickable { onOpenDetail(selfUpdateMatch.app) }
+                                        .padding(16.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        AppIconWell(app = selfUpdateMatch.app, sizeDp = 52, progress = progress)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = str.storeUpdateBadge,
+                                                color = HandsetColors.AccentBlue,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.5.sp,
+                                            )
+                                            Text(
+                                                text = selfUpdateMatch.app.name.removeSuffix("*"),
+                                                color = Color.White,
+                                                fontSize = 17.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = "${selfUpdateMatch.installedVersion} → ${selfUpdateMatch.latestVersion}",
+                                                color = Color.White.copy(alpha = 0.80f),
+                                                fontSize = 13.sp,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        IosAppActionPill(
+                                            label = str.btnUpdate,
+                                            variant = ActionPillVariant.PRIMARY_BLUE,
+                                            progress = progress,
+                                            onClick = { onInstall(selfUpdateMatch.app) },
+                                            onCancel = { onCancelDownload(selfUpdateMatch.app.id) },
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
                             }
                         }
-                    } else {
+
                         if (readyUpdates.isNotEmpty()) {
-                            item("hdr_ready") {
-                                HardwareSectionHeader(
-                                    title = "READY TO UPDATE",
-                                    count = readyUpdates.size,
-                                    active = true,
-                                )
+                            item("ready_hdr") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Available Updates",
+                                        color = Color.White,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.4).sp,
+                                    )
+                                    Text(
+                                        text = "${str.updateAll} ($totalReadyCount)",
+                                        color = HandsetColors.AccentBlue,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable {
+                                            readyUpdates.forEach { onInstall(it.app) }
+                                        },
+                                    )
+                                }
                             }
                             updateLedgerRows(
-                                matches = readyUpdates,
+                                matches = otherReadyUpdates,
                                 state = state,
                                 onOpenDetail = onOpenDetail,
                                 onInstall = onInstall,
                                 onCancelDownload = onCancelDownload,
                             )
+                        } else if (state.installedMatches.isEmpty()) {
+                            item("empty_updates") {
+                                IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF30D158), modifier = Modifier.size(40.dp))
+                                        Spacer(Modifier.height(10.dp))
+                                        Text("All Apps Up to Date", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "No tracked apps from the catalog have pending updates.",
+                                            color = HandsetColors.InkSecondary,
+                                            fontSize = 14.sp,
+                                        )
+                                        Spacer(Modifier.height(16.dp))
+                                        IosAppActionPill(
+                                            label = if (state.isSyncing) "Checking…" else str.checkNow,
+                                            variant = ActionPillVariant.PRIMARY_BLUE,
+                                            onClick = onCheckUpdates,
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         if (pendingBuilds.isNotEmpty()) {
-                            item("hdr_pending") {
-                                Spacer(Modifier.height(6.dp))
-                                HardwareSectionHeader(
-                                    title = "PENDING UPSTREAM BUILDS",
-                                    count = pendingBuilds.size,
-                                    active = false,
-                                )
+                            item("pending_hdr") {
+                                Spacer(Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Pending Upstream Builds",
+                                        color = Color.White,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text("${pendingBuilds.size}", color = HandsetColors.InkSecondary, fontSize = 14.sp)
+                                }
                             }
                             updateLedgerRows(
                                 matches = pendingBuilds,
@@ -248,13 +368,22 @@ fun UpdatesScreen(
                         }
 
                         if (upToDateInstalled.isNotEmpty()) {
-                            item("hdr_uptodate") {
-                                Spacer(Modifier.height(6.dp))
-                                HardwareSectionHeader(
-                                    title = "UP TO DATE",
-                                    count = upToDateInstalled.size,
-                                    active = false,
-                                )
+                            item("uptodate_hdr") {
+                                Spacer(Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Up to Date",
+                                        color = Color.White,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text("${upToDateInstalled.size}", color = HandsetColors.InkSecondary, fontSize = 14.sp)
+                                }
                             }
                             updateLedgerRows(
                                 matches = upToDateInstalled,
@@ -265,362 +394,332 @@ fun UpdatesScreen(
                             )
                         }
                     }
-                } else if (subTab == 1) {
-                    if (bookmarkedApps.isEmpty()) {
-                        item("empty_saved") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                                    .background(HandsetColors.BgSurface)
-                                    .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                                    .padding(16.dp),
-                            ) {
-                                Text("No saved apps yet", style = HandsetType.CardTitle, color = HandsetColors.InkPrimary)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Tap the bookmark icon on any app detail sheet to keep favorites handy here.",
-                                    style = HandsetType.BodySmall,
-                                    color = HandsetColors.InkSecondary,
-                                )
-                            }
-                        }
-                    } else {
-                        item("hdr_saved") {
-                            HardwareSectionHeader(
-                                title = "SAVED APPS",
-                                count = bookmarkedApps.size,
-                                active = true,
-                            )
-                        }
-                        itemsIndexed(bookmarkedApps, key = { _, it -> "saved:${it.id}" }) { idx, app ->
-                            val progress = state.downloadStates[app.id] ?: AppInstallProgress.Idle
-                            val isInstalled = app.packageName in state.installedPackageNames
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        fadeOutSpec = null,
-                                        placementSpec = HandsetMotion.defaultSpatial(state.reducedMotion),
-                                    )
-                                    .reveal(idx)
-                                    .bottomHairline()
-                                    .clickable {
-                                        sounds?.play(HandsetSoundEvent.CLICK)
-                                        onOpenDetail(app)
+
+                    1 -> {
+                        if (bookmarkedApps.isEmpty()) {
+                            item("saved_empty") {
+                                IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                                    Column(modifier = Modifier.padding(22.dp)) {
+                                        Text("No Saved Apps", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "Bookmark apps while browsing to keep a quick shortlist here.",
+                                            color = HandsetColors.InkSecondary,
+                                            fontSize = 14.sp,
+                                        )
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AppIconWell(app = app, sizeDp = 44, sharedKey = "upd_icon:${app.id}")
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        app.name.removeSuffix("*"),
-                                        style = HandsetType.CardTitle.copy(fontSize = 15.5.sp),
-                                        color = HandsetColors.InkPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                }
+                            }
+                        } else {
+                            itemsIndexed(bookmarkedApps, key = { _, it -> "saved:${it.id}" }) { idx, app ->
+                                val isInstalled = app.packageName in state.installedPackageNames
+                                val dl = state.downloadStates[app.id] ?: AppInstallProgress.Idle
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            sounds?.tap()
+                                            onOpenDetail(app)
+                                        }
+                                        .padding(horizontal = 20.dp, vertical = 9.dp)
+                                        .drawBehind {
+                                            if (idx < bookmarkedApps.lastIndex) {
+                                                drawLine(
+                                                    color = Color.White.copy(alpha = 0.10f),
+                                                    start = Offset(72.dp.toPx(), size.height + 9.dp.toPx()),
+                                                    end = Offset(size.width, size.height + 9.dp.toPx()),
+                                                    strokeWidth = 0.5.dp.toPx(),
+                                                )
+                                            }
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppIconWell(app = app, sizeDp = 54, sharedKey = "saved:${app.id}", progress = dl)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(app.name.removeSuffix("*"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(humanPayoffSubtitle(app), color = HandsetColors.InkSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    IosAppActionPill(
+                                        label = "Remove",
+                                        variant = ActionPillVariant.MUTED,
+                                        onClick = { onToggleBookmark(app.id) },
                                     )
-                                    Text(
-                                        humanPayoffSubtitle(app),
-                                        style = HandsetType.BodySmall.copy(fontSize = 12.sp),
-                                        color = HandsetColors.InkSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                    Spacer(Modifier.width(6.dp))
+                                    StoreActionPill(
+                                        isInstalled = isInstalled,
+                                        progress = dl,
+                                        subtleGetPill = true,
+                                        onInstall = { onInstall(app) },
+                                        onCancel = { onCancelDownload(app.id) },
                                     )
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                StoreActionPill(
-                                    isInstalled = isInstalled,
-                                    progress = progress,
-                                    subtleGetPill = true,
-                                    compact = true,
-                                    onInstall = { onInstall(app) },
-                                    onCancel = { onCancelDownload(app.id) },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                HardwareKeyButton(
-                                    label = "×",
-                                    tone = HardwareKeyTone.MUTED,
-                                    minHeight = 32.dp,
-                                    horizontalPad = 10.dp,
-                                    onClick = { onToggleBookmark(app.id) },
-                                )
                             }
                         }
                     }
-                } else {
-                    item("tools_audio_motion_shizuku") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                                .background(HandsetColors.BgSurface)
-                                .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                                .padding(14.dp),
-                        ) {
-                            Text("AUDIO, INSTALLER & DIAGNOSTICS", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                state.syncStatusText,
-                                style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                                color = HandsetColors.InkTelemetry,
-                            )
-                            Spacer(Modifier.height(10.dp))
 
-                            SettingToggleRow(
-                                title = "TACTILE HARDWARE SOUNDS",
-                                valueLabel = if (state.soundEffects) "ON" else "OFF",
-                                active = state.soundEffects,
-                                onClick = onToggleSoundEffects,
-                            )
-                            if (state.soundEffects) {
-                                Spacer(Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        "VOLUME ${(state.soundVolume * 100).toInt()}%",
-                                        style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                                        color = HandsetColors.InkSecondary,
+                    else -> {
+                        item("tools_settings") {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                IosSectionTitle("Appearance & Locale")
+                                IosGroupedCard {
+                                    IosGroupedNavigationRow(
+                                        title = "${str.languageLabel} & ${str.currencyLabel}",
+                                        valueText = "${LanguageCatalog.displayName(state.languageTag)} · ${state.currency}",
+                                        icon = Icons.Rounded.Language,
+                                        iconBg = Color(0xFF0A84FF),
+                                        onClick = onOpenLanguageCurrency,
                                     )
-                                    Slider(
-                                        value = state.soundVolume,
-                                        onValueChange = onSetSoundVolume,
-                                        valueRange = 0f..1f,
-                                        modifier = Modifier.weight(1f),
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = HandsetColors.SignalOrange,
-                                            activeTrackColor = HandsetColors.SignalOrange,
-                                            inactiveTrackColor = HandsetColors.BorderActive,
-                                        ),
+                                    IosGroupedNavigationRow(
+                                        title = "UI Sounds",
+                                        icon = Icons.Rounded.GraphicEq,
+                                        iconBg = Color(0xFFFF375F),
+                                        showChevron = false,
+                                        trailing = {
+                                            IosLiquidSwitch(checked = state.soundEffects, onCheckedChange = { onToggleSoundEffects() })
+                                        },
                                     )
-                                }
-                                SettingToggleRow(
-                                    title = "LIST SCROLL DETENTS",
-                                    valueLabel = if (state.soundScrollTicks) "ON" else "OFF",
-                                    active = state.soundScrollTicks,
-                                    onClick = onToggleSoundScrollTicks,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                SettingToggleRow(
-                                    title = "RESPECT SILENT / DND MODE",
-                                    valueLabel = if (state.soundRespectSilent) "ON" else "OFF",
-                                    active = state.soundRespectSilent,
-                                    onClick = onToggleSoundRespectSilent,
-                                )
-                            }
-
-                            Spacer(Modifier.height(8.dp))
-                            val shizukuStatus = remember(state.useShizuku) {
-                                when {
-                                    state.useShizuku && ShizukuInstaller.hasPermission() -> "ACTIVE"
-                                    ShizukuInstaller.isAvailable() -> "READY"
-                                    else -> "OFF"
-                                }
-                            }
-                            SettingToggleRow(
-                                title = "SHIZUKU SILENT INSTALLER",
-                                valueLabel = shizukuStatus,
-                                active = state.useShizuku,
-                                onClick = onToggleUseShizuku,
-                            )
-
-                            Spacer(Modifier.height(8.dp))
-                            SettingToggleRow(
-                                title = "REDUCED MOTION",
-                                valueLabel = if (state.reducedMotion) "ON" else "OFF",
-                                active = state.reducedMotion,
-                                onClick = { onSetReducedMotion(!state.reducedMotion) },
-                            )
-
-                            Spacer(Modifier.height(8.dp))
-                            SettingToggleRow(
-                                title = "VIRUSTOTAL API KEY",
-                                valueLabel = if (state.virusTotalApiKey.isNotBlank()) "SAVED (${state.virusTotalApiKey.take(4)}••••)" else "NOT SET",
-                                active = state.virusTotalApiKey.isNotBlank(),
-                                onClick = { editingVtKey = !editingVtKey },
-                            )
-                            if (editingVtKey) {
-                                Spacer(Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(38.dp)
-                                            .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                                            .background(HandsetColors.BgWell)
-                                            .border(1.dp, HandsetColors.BorderActive, RoundedCornerShape(HandsetDimens.KeyRadius))
-                                            .padding(horizontal = 10.dp),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
-                                        if (vtDraftKey.isEmpty()) {
-                                            Text("Paste VirusTotal API key", style = HandsetType.MonoData, color = HandsetColors.InkTelemetry)
+                                    if (state.soundEffects) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text("Volume", color = HandsetColors.InkSecondary, fontSize = 14.sp, modifier = Modifier.width(64.dp))
+                                            Slider(
+                                                value = state.soundVolume,
+                                                onValueChange = onSetSoundVolume,
+                                                valueRange = 0f..1f,
+                                                modifier = Modifier.weight(1f),
+                                                colors = SliderDefaults.colors(
+                                                    thumbColor = Color.White,
+                                                    activeTrackColor = HandsetColors.AccentBlue,
+                                                    inactiveTrackColor = Color(0xFF2C2C2E),
+                                                ),
+                                            )
                                         }
-                                        BasicTextField(
-                                            value = vtDraftKey,
-                                            onValueChange = { vtDraftKey = it },
-                                            singleLine = true,
-                                            textStyle = HandsetType.MonoData.copy(color = HandsetColors.InkPrimary),
-                                            cursorBrush = SolidColor(HandsetColors.SignalOrange),
-                                            modifier = Modifier.fillMaxWidth(),
+                                        IosGroupedNavigationRow(
+                                            title = "List Scroll Ticks",
+                                            showChevron = false,
+                                            trailing = {
+                                                IosLiquidSwitch(checked = state.soundScrollTicks, onCheckedChange = { onToggleSoundScrollTicks() })
+                                            },
+                                        )
+                                        IosGroupedNavigationRow(
+                                            title = "Respect Silent / DND",
+                                            showChevron = false,
+                                            trailing = {
+                                                IosLiquidSwitch(checked = state.soundRespectSilent, onCheckedChange = { onToggleSoundRespectSilent() })
+                                            },
                                         )
                                     }
-                                    HardwareKeyButton(
-                                        label = "SAVE",
-                                        tone = HardwareKeyTone.PRIMARY_ORANGE,
-                                        minHeight = 38.dp,
-                                        onClick = {
-                                            onSaveVirusTotalApiKey(vtDraftKey.trim())
-                                            editingVtKey = false
+                                    IosGroupedNavigationRow(
+                                        title = "Reduce Motion",
+                                        icon = Icons.Rounded.Speed,
+                                        iconBg = Color(0xFF5E5CE6),
+                                        showChevron = false,
+                                        showDivider = false,
+                                        trailing = {
+                                            IosLiquidSwitch(checked = state.reducedMotion, onCheckedChange = { onSetReducedMotion(it) })
                                         },
                                     )
                                 }
-                            }
 
-                            Spacer(Modifier.height(10.dp))
-                            HardwareKeyButton(
-                                label = if (state.isSyncing) "SYNCING CATALOG…" else "REFRESH CATALOG INDEX",
-                                tone = HardwareKeyTone.PRIMARY_ORANGE,
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 40.dp,
-                                onClick = onSyncCatalog,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                HardwareKeyButton(
-                                    label = "SIMULATE PHONE",
-                                    tone = HardwareKeyTone.DARK_ACTIVE,
-                                    modifier = Modifier.weight(1f),
-                                    minHeight = 38.dp,
-                                    onClick = onOpenManualQuiz,
-                                )
-                                HardwareKeyButton(
-                                    label = "EXPORT BACKUP",
-                                    tone = HardwareKeyTone.DARK_ACTIVE,
-                                    modifier = Modifier.weight(1f),
-                                    minHeight = 38.dp,
-                                    onClick = {
-                                        val json = onExportBackupJson()
-                                        val send = Intent(Intent.ACTION_SEND).apply {
-                                            type = "application/json"
-                                            putExtra(Intent.EXTRA_TEXT, json)
-                                        }
-                                        context.startActivity(Intent.createChooser(send, "Export Handset Backup JSON"))
-                                    },
-                                )
-                            }
-                            if (state.leftoverApkCount > 0) {
-                                Spacer(Modifier.height(8.dp))
-                                HardwareKeyButton(
-                                    label = "PURGE ${state.leftoverApkCount} CACHED APKS",
-                                    tone = HardwareKeyTone.DANGER,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minHeight = 38.dp,
-                                    onClick = onCleanApks,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
-
-                    item("cartridge_mount") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                                .background(HandsetColors.BgSurface)
-                                .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                                .padding(14.dp),
-                        ) {
-                            Text("EXTERNAL CARTRIDGE FEEDS", style = HandsetType.Telemetry, color = HandsetColors.CatCustom)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Mount custom JSON repository indexes alongside the primary catalog.",
-                                style = HandsetType.BodySmall,
-                                color = HandsetColors.InkSecondary,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                                    .background(HandsetColors.BgWell)
-                                    .border(1.dp, HandsetColors.BorderActive, RoundedCornerShape(HandsetDimens.KeyRadius))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                            ) {
-                                if (cartridgeUrl.isEmpty()) {
-                                    Text("https://example.org/apps.json", style = HandsetType.MonoData, color = HandsetColors.InkTelemetry)
-                                }
-                                BasicTextField(
-                                    value = cartridgeUrl,
-                                    onValueChange = { cartridgeUrl = it },
-                                    singleLine = true,
-                                    textStyle = HandsetType.MonoData.copy(color = HandsetColors.InkPrimary),
-                                    cursorBrush = SolidColor(HandsetColors.SignalOrange),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            HardwareKeyButton(
-                                label = "+ MOUNT CARTRIDGE",
-                                tone = HardwareKeyTone.DARK_ACTIVE,
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 38.dp,
-                                onClick = {
-                                    if (cartridgeUrl.startsWith("https://")) {
-                                        onAddCartridge(cartridgeUrl)
-                                        cartridgeUrl = ""
+                                Spacer(Modifier.height(20.dp))
+                                IosSectionTitle("Installer & Safety")
+                                val shizukuStatus = remember(state.useShizuku) {
+                                    when {
+                                        state.useShizuku && ShizukuInstaller.hasPermission() -> "Active"
+                                        ShizukuInstaller.isAvailable() -> "Ready"
+                                        else -> "Off"
                                     }
-                                },
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
+                                }
+                                IosGroupedCard {
+                                    IosGroupedNavigationRow(
+                                        title = "Shizuku Silent Installer ($shizukuStatus)",
+                                        icon = Icons.Rounded.Bolt,
+                                        iconBg = Color(0xFFFF9F0A),
+                                        showChevron = false,
+                                        trailing = {
+                                            IosLiquidSwitch(checked = state.useShizuku, onCheckedChange = { onToggleUseShizuku() })
+                                        },
+                                    )
+                                    IosGroupedNavigationRow(
+                                        title = "VirusTotal API Key",
+                                        valueText = if (state.virusTotalApiKey.isNotBlank()) "Saved" else "Not set",
+                                        icon = Icons.Rounded.Security,
+                                        iconBg = Color(0xFF32ADE6),
+                                        onClick = { editingVtKey = !editingVtKey },
+                                    )
+                                    if (editingVtKey) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(Color(0xFF2C2C2E))
+                                                    .padding(horizontal = 12.dp),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                if (vtDraftKey.isEmpty()) {
+                                                    Text("Paste VirusTotal API key", color = HandsetColors.InkTelemetry, fontSize = 14.sp)
+                                                }
+                                                BasicTextField(
+                                                    value = vtDraftKey,
+                                                    onValueChange = { vtDraftKey = it },
+                                                    singleLine = true,
+                                                    textStyle = HandsetType.MonoData.copy(color = Color.White),
+                                                    cursorBrush = SolidColor(HandsetColors.AccentBlue),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
+                                            IosAppActionPill(
+                                                label = "Save",
+                                                variant = ActionPillVariant.PRIMARY_BLUE,
+                                                onClick = {
+                                                    onSaveVirusTotalApiKey(vtDraftKey.trim())
+                                                    editingVtKey = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                    IosGroupedNavigationRow(
+                                        title = "Refresh Catalog Index",
+                                        valueText = if (state.isSyncing) "Syncing…" else null,
+                                        icon = Icons.Rounded.CloudDownload,
+                                        iconBg = Color(0xFF30D158),
+                                        onClick = onSyncCatalog,
+                                    )
+                                    IosGroupedNavigationRow(
+                                        title = "Simulate Phone Audit",
+                                        icon = Icons.Rounded.PhoneAndroid,
+                                        iconBg = Color(0xFF0A84FF),
+                                        onClick = onOpenManualQuiz,
+                                    )
+                                    IosGroupedNavigationRow(
+                                        title = "Export Backup JSON",
+                                        icon = Icons.Rounded.UploadFile,
+                                        iconBg = Color(0xFF64D2FF),
+                                        showDivider = state.leftoverApkCount > 0,
+                                        onClick = {
+                                            val json = onExportBackupJson()
+                                            val send = Intent(Intent.ACTION_SEND).apply {
+                                                type = "application/json"
+                                                putExtra(Intent.EXTRA_TEXT, json)
+                                            }
+                                            context.startActivity(Intent.createChooser(send, "Export Handset Backup JSON"))
+                                        },
+                                    )
+                                    if (state.leftoverApkCount > 0) {
+                                        IosGroupedNavigationRow(
+                                            title = "Purge ${state.leftoverApkCount} Cached APKs",
+                                            titleColor = HandsetColors.DangerLocked,
+                                            icon = Icons.Rounded.CleaningServices,
+                                            iconBg = HandsetColors.DangerLocked,
+                                            showChevron = false,
+                                            showDivider = false,
+                                            onClick = onCleanApks,
+                                        )
+                                    }
+                                }
 
-                    itemsIndexed(state.cartridges, key = { _, it -> "cart:${it.url}" }) { _, c ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(HandsetColors.BgChassis)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(c.title, style = HandsetType.CardTitle.copy(fontSize = 15.sp), color = HandsetColors.InkPrimary)
-                                Text("${c.appCount} apps · ${c.url}", style = HandsetType.MonoData.copy(fontSize = 10.sp), color = HandsetColors.InkTelemetry, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                HardwareKeyButton(
-                                    label = if (c.enabled) "ON" else "OFF",
-                                    tone = if (c.enabled) HardwareKeyTone.DONE_GREEN else HardwareKeyTone.MUTED,
-                                    onClick = { onToggleCartridge(c) },
-                                )
-                                HardwareKeyButton(
-                                    label = "✕",
-                                    tone = HardwareKeyTone.DANGER,
-                                    horizontalPad = 10.dp,
-                                    onClick = { onRemoveCartridge(c) },
-                                )
+                                Spacer(Modifier.height(20.dp))
+                                IosSectionTitle("External Cartridge Feeds")
+                                IosGroupedCard {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(29.dp)
+                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .background(Color(0xFFBF5AF2)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(Icons.Rounded.Extension, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                            }
+                                            Text("Mount JSON Repository Feed", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(Color(0xFF2C2C2E))
+                                                    .padding(horizontal = 12.dp),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                if (cartridgeUrl.isEmpty()) {
+                                                    Text("https://example.org/apps.json", color = HandsetColors.InkTelemetry, fontSize = 13.5.sp)
+                                                }
+                                                BasicTextField(
+                                                    value = cartridgeUrl,
+                                                    onValueChange = { cartridgeUrl = it },
+                                                    singleLine = true,
+                                                    textStyle = HandsetType.MonoData.copy(color = Color.White),
+                                                    cursorBrush = SolidColor(HandsetColors.AccentBlue),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
+                                            IosAppActionPill(
+                                                label = "Add",
+                                                variant = ActionPillVariant.PRIMARY_BLUE,
+                                                enabled = cartridgeUrl.startsWith("https://"),
+                                                onClick = {
+                                                    if (cartridgeUrl.startsWith("https://")) {
+                                                        onAddCartridge(cartridgeUrl)
+                                                        cartridgeUrl = ""
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        if (state.cartridges.isNotEmpty()) {
+                                            Spacer(Modifier.height(12.dp))
+                                            state.cartridges.forEachIndexed { cIdx, c ->
+                                                IosGroupedNavigationRow(
+                                                    title = "${c.title} (${c.appCount})",
+                                                    showChevron = false,
+                                                    showDivider = cIdx < state.cartridges.lastIndex,
+                                                    trailing = {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                            IosLiquidSwitch(checked = c.enabled, onCheckedChange = { onToggleCartridge(c) })
+                                                            IosAppActionPill(
+                                                                label = "✕",
+                                                                variant = ActionPillVariant.MUTED,
+                                                                onClick = { onRemoveCartridge(c) },
+                                                            )
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
-                        LedgerHairline()
                     }
                 }
+            }
+
+            if (showStatusBlur) {
+                IosProgressiveStatusBarBlur(
+                    hazeState = screenHaze,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
     }
@@ -636,6 +735,7 @@ private fun LazyListScope.updateLedgerRows(
     itemsIndexed(matches, key = { _, it -> "upd:${it.app.id}" }) { idx, match ->
         val context = LocalContext.current
         val sounds = LocalHandsetSounds.current
+        val str = LocalStrings.current
         val progress = state.downloadStates[match.app.id] ?: AppInstallProgress.Idle
         Row(
             modifier = Modifier
@@ -645,22 +745,31 @@ private fun LazyListScope.updateLedgerRows(
                     fadeOutSpec = null,
                     placementSpec = HandsetMotion.defaultSpatial(state.reducedMotion),
                 )
-                .reveal(idx)
-                .bottomHairline()
                 .clickable {
-                    sounds?.play(HandsetSoundEvent.CLICK)
+                    sounds?.tap()
                     onOpenDetail(match.app)
                 }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .drawBehind {
+                    if (idx < matches.lastIndex) {
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.10f),
+                            start = Offset(72.dp.toPx(), size.height + 10.dp.toPx()),
+                            end = Offset(size.width, size.height + 10.dp.toPx()),
+                            strokeWidth = 0.5.dp.toPx(),
+                        )
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppIconWell(app = match.app, sizeDp = 44, sharedKey = "upd_icon:${match.app.id}")
+            AppIconWell(app = match.app, sizeDp = 52, sharedKey = "upd_icon:${match.app.id}", progress = progress)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = match.app.name.removeSuffix("*"),
-                    style = HandsetType.CardTitle.copy(fontSize = 15.5.sp),
-                    color = HandsetColors.InkPrimary,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -669,19 +778,18 @@ private fun LazyListScope.updateLedgerRows(
                         match.isPendingBuild -> "${match.installedVersion} → Pending build"
                         else -> "${match.installedVersion} → ${match.latestVersion}"
                     },
-                    style = HandsetType.MonoData,
-                    color = if (match.hasUpdate && !match.isPendingBuild) HandsetColors.SignalOrange else HandsetColors.InkSecondary,
+                    color = if (match.hasUpdate && !match.isPendingBuild) HandsetColors.AccentBlue else HandsetColors.InkSecondary,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             when {
                 progress.isActiveDownload -> {
                     StoreActionPill(
                         isInstalled = true,
                         progress = progress,
-                        compact = true,
                         onInstall = { onInstall(match.app) },
                         onCancel = { onCancelDownload(match.app.id) },
                     )
@@ -696,9 +804,9 @@ private fun LazyListScope.updateLedgerRows(
                         match.app.downloadUrl.startsWith("http") -> match.app.downloadUrl
                         else -> "https://f-droid.org/packages/${match.app.packageName}"
                     }
-                    HardwareKeyButton(
-                        label = "BUILDING",
-                        tone = HardwareKeyTone.MUTED,
+                    IosAppActionPill(
+                        label = str.btnBuilding,
+                        variant = ActionPillVariant.MUTED,
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoTarget)))
@@ -707,49 +815,13 @@ private fun LazyListScope.updateLedgerRows(
                     )
                 }
                 else -> {
-                    HardwareKeyButton(
-                        label = if (match.hasUpdate) "UPDATE" else "REINSTALL",
-                        tone = if (match.hasUpdate) HardwareKeyTone.PRIMARY_ORANGE else HardwareKeyTone.MUTED,
+                    IosAppActionPill(
+                        label = if (match.hasUpdate) str.btnUpdate else "REINSTALL",
+                        variant = if (match.hasUpdate) ActionPillVariant.PRIMARY_BLUE else ActionPillVariant.SECONDARY_GRAY,
                         onClick = { onInstall(match.app) },
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun SettingToggleRow(
-    title: String,
-    valueLabel: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    val sounds = LocalHandsetSounds.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-            .background(HandsetColors.BgElevated)
-            .border(
-                1.dp,
-                if (active) HandsetColors.SignalOrange else HandsetColors.BorderActive,
-                RoundedCornerShape(HandsetDimens.KeyRadius),
-            )
-            .clickable {
-                sounds?.tap()
-                onClick()
-            }
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = HandsetType.Telemetry.copy(fontSize = 10.sp), color = HandsetColors.InkPrimary)
-        Text(
-            text = valueLabel,
-            style = HandsetType.Telemetry.copy(fontSize = 10.sp),
-            color = if (active) HandsetColors.SignalOrange else HandsetColors.InkTelemetry,
-        )
     }
 }

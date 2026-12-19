@@ -9,7 +9,9 @@ import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readAvailable
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,16 +140,32 @@ class ApkDownloadManager(
         activeJobs.remove(appId)?.cancel()
         activeFiles.remove(appId)?.delete()
         setState(appId, AppInstallProgress.Idle)
+        refreshLeftoverApkCount()
+    }
+
+    fun cancelAllDownloads() {
+        val ids = activeJobs.keys.toList()
+        ids.forEach { id ->
+            activeJobs.remove(id)?.cancel()
+            activeFiles.remove(id)?.delete()
+            setState(id, AppInstallProgress.Idle)
+        }
+        _states.update { current ->
+            current.mapValues { (_, st) ->
+                if (st.isActiveDownload || st is AppInstallProgress.Installing) AppInstallProgress.Idle else st
+            }
+        }
+        refreshLeftoverApkCount()
     }
 
     fun startDownloadAndInstall(app: HandsetAppItem) {
         activeJobs.remove(app.id)?.cancel()
         pkgToAppId[app.packageName] = app.id
+        setState(app.id, AppInstallProgress.Resolving)
 
         val job = scope.launch {
             var targetFile: File? = null
             try {
-                setState(app.id, AppInstallProgress.Resolving)
                 val resolved = repo.resolveBestApk(app).getOrThrow()
 
                 val apkDir = File(context.cacheDir, "apks").apply { mkdirs() }
@@ -214,12 +232,18 @@ class ApkDownloadManager(
             val buffer = ByteArray(16 * 1024)
             var downloaded = 0L
             FileOutputStream(dest).use { out ->
-                while (!channel.isClosedForRead) {
-                    val read = channel.readAvailable(buffer, 0, buffer.size)
-                    if (read <= 0) break
-                    out.write(buffer, 0, read)
-                    downloaded += read
-                    onProgress(downloaded, total)
+                try {
+                    while (!channel.isClosedForRead) {
+                        coroutineContext.ensureActive()
+                        val read = channel.readAvailable(buffer, 0, buffer.size)
+                        if (read <= 0) break
+                        out.write(buffer, 0, read)
+                        downloaded += read
+                        onProgress(downloaded, total)
+                    }
+                } catch (ce: CancellationException) {
+                    runCatching { channel.cancel(ce) }
+                    throw ce
                 }
             }
         }

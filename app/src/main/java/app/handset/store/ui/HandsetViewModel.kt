@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.handset.store.BuildConfig
 import app.handset.store.data.local.BookmarkEntity
 import app.handset.store.data.local.CartridgeEntity
 import app.handset.store.data.local.HandsetDatabase
@@ -14,9 +15,12 @@ import app.handset.store.data.local.PlanItemEntity
 import app.handset.store.data.local.UserPreferences
 import app.handset.store.data.model.AppTierDetail
 import app.handset.store.data.model.EffortLevel
+import app.handset.store.data.model.FeedbackPromptConfig
+import app.handset.store.data.model.FeedbackPromptState
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.network.CatalogSource
 import app.handset.store.data.model.PriceEntry
+import app.handset.store.data.model.SelfUpdatePrompt
 import app.handset.store.data.model.StarterCollection
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -66,6 +71,29 @@ object PlanProgressHelper {
             val isInstalled = app.packageName.isNotBlank() && app.packageName in installedPackageNames
             app to (entity.completed || isInstalled)
         }
+    }
+}
+
+object UpdatesLayoutHelper {
+    fun partitionReadyUpdates(matches: List<InstalledAppMatch>): Pair<InstalledAppMatch?, List<InstalledAppMatch>> {
+        val ready = matches.filter { it.hasUpdate && !it.isPendingBuild }
+        val selfMatch = ready.firstOrNull { it.app.packageName == CatalogRepository.HANDSET_STORE_PACKAGE }
+        val others = if (selfMatch == null) ready else ready.filterNot { it.app.packageName == CatalogRepository.HANDSET_STORE_PACKAGE }
+        return selfMatch to others
+    }
+}
+
+object FeedbackGateHelper {
+    fun shouldShowFeedback(
+        config: FeedbackPromptConfig?,
+        launchCount: Int,
+        handledId: String,
+        hasSelfUpdatePrompt: Boolean,
+    ): Boolean {
+        if (config == null || !config.enabled || hasSelfUpdatePrompt) return false
+        if (config.endpointUrl.trim().isEmpty()) return false
+        if (launchCount < config.minLaunches.coerceAtLeast(1)) return false
+        return handledId != config.id
     }
 }
 
@@ -100,6 +128,8 @@ data class HandsetUiState(
     val installedPackageNames: Set<String> = emptySet(),
     val downloadStates: Map<String, AppInstallProgress> = emptyMap(),
     val currency: String = "INR",
+    val languageTag: String = "",
+    val showOnboardingSetup: Boolean = false,
     val includeUnofficialInTotal: Boolean = true,
     val unofficialAck: Boolean = false,
     val reducedMotion: Boolean = false,
@@ -128,6 +158,9 @@ data class HandsetUiState(
     val pendingApkCleanup: ApkCleanupPrompt? = null,
     val leftoverApkCount: Int = 0,
     val sharedPlanPreview: List<HandsetAppItem>? = null,
+    val selfUpdatePrompt: SelfUpdatePrompt? = null,
+    val feedbackPrompt: FeedbackPromptState? = null,
+    val showOnboardingScanPrompt: Boolean = false,
     val isSyncing: Boolean = false,
     val syncStatusText: String = "Offline seed ready",
     val toastMessage: String? = null,
@@ -165,6 +198,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
 
     private val navState = MutableStateFlow(NavAndModalState())
     private var undoTimerJob: Job? = null
+    private var executePlanJob: Job? = null
 
     private data class NavAndModalState(
         val activeTab: MainTab = MainTab.HOME,
@@ -190,6 +224,9 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         val pendingUnofficialApp: HandsetAppItem? = null,
         val pendingApkCleanup: ApkCleanupPrompt? = null,
         val sharedPlanPreview: List<HandsetAppItem>? = null,
+        val selfUpdatePrompt: SelfUpdatePrompt? = null,
+        val feedbackPrompt: FeedbackPromptState? = null,
+        val showOnboardingScanPrompt: Boolean = false,
         val isSyncing: Boolean = false,
         val syncStatusText: String = "Offline seed ready",
         val installedMatches: List<InstalledAppMatch> = emptyList(),
@@ -199,6 +236,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
 
     private data class PrefSnapshot(
         val currency: String = "INR",
+        val languageTag: String = "",
+        val onboardedSetup: Boolean = true,
         val includeUnofficial: Boolean = true,
         val unofficialAck: Boolean = false,
         val reducedMotion: Boolean = false,
@@ -213,6 +252,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
 
     private val prefFlow = combine<Any?, PrefSnapshot>(
         prefs.currencyFlow,
+        prefs.languageFlow,
+        prefs.onboardedSetupFlow,
         prefs.includeUnofficialFlow,
         prefs.unofficialAckFlow,
         prefs.reducedMotionFlow,
@@ -226,16 +267,18 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     ) { arr ->
         PrefSnapshot(
             currency = arr[0] as String,
-            includeUnofficial = arr[1] as Boolean,
-            unofficialAck = arr[2] as Boolean,
-            reducedMotion = arr[3] as Boolean,
-            soundEffects = arr[4] as Boolean,
-            soundVolume = arr[5] as Float,
-            soundRespectSilent = arr[6] as Boolean,
-            soundScrollTicks = arr[7] as Boolean,
-            useShizuku = arr[8] as Boolean,
-            vtApiKey = arr[9] as String,
-            morpheRepoSlug = arr[10] as String,
+            languageTag = arr[1] as String,
+            onboardedSetup = arr[2] as Boolean,
+            includeUnofficial = arr[3] as Boolean,
+            unofficialAck = arr[4] as Boolean,
+            reducedMotion = arr[5] as Boolean,
+            soundEffects = arr[6] as Boolean,
+            soundVolume = arr[7] as Float,
+            soundRespectSilent = arr[8] as Boolean,
+            soundScrollTicks = arr[9] as Boolean,
+            useShizuku = arr[10] as Boolean,
+            vtApiKey = arr[11] as String,
+            morpheRepoSlug = arr[12] as String,
         )
     }
 
@@ -349,6 +392,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             installedPackageNames = nav.installedPackageNames,
             downloadStates = dlStates,
             currency = pref.currency,
+            languageTag = pref.languageTag,
+            showOnboardingSetup = !pref.onboardedSetup,
             includeUnofficialInTotal = pref.includeUnofficial,
             unofficialAck = pref.unofficialAck,
             reducedMotion = pref.reducedMotion,
@@ -377,6 +422,9 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             pendingApkCleanup = nav.pendingApkCleanup,
             leftoverApkCount = leftoverApks,
             sharedPlanPreview = nav.sharedPlanPreview,
+            selfUpdatePrompt = nav.selfUpdatePrompt,
+            feedbackPrompt = nav.feedbackPrompt,
+            showOnboardingScanPrompt = nav.showOnboardingScanPrompt,
             isSyncing = nav.isSyncing,
             syncStatusText = nav.syncStatusText,
             toastMessage = nav.toastMessage,
@@ -389,6 +437,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     init {
         refreshLocalDeviceState()
         syncCatalog()
+        checkLaunchPrompts()
         viewModelScope.launch {
             InstallEvents.events.collect { ev ->
                 when (ev) {
@@ -556,16 +605,31 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun toggleCurrency() {
+    fun toggleDraftPreviewCurrency() {
+        val draft = navState.value.draftScanConfig ?: return
+        haptics.tick(uiState.value.reducedMotion)
+        val userCurrency = uiState.value.currency
+        val target = if (draft.currency == userCurrency && userCurrency != "USD") "USD" else userCurrency
+        if (target == draft.currency) return
+        val updatedDraft = ReceiptEngine.updateReceiptSettings(
+            draft,
+            repo.prices,
+            target,
+            uiState.value.includeUnofficialInTotal,
+        )
+        navState.update { st -> st.copy(draftScanConfig = updatedDraft) }
+    }
+
+    fun setCurrency(code: String) {
         haptics.tick(uiState.value.reducedMotion)
         viewModelScope.launch {
-            val next = if (uiState.value.currency == "INR") "USD" else "INR"
-            prefs.setCurrency(next)
+            val normalized = app.handset.store.data.model.CurrencyCatalog.find(code).code
+            prefs.setCurrency(normalized)
             navState.value.draftScanConfig?.let { draft ->
                 val updatedDraft = ReceiptEngine.updateReceiptSettings(
                     draft,
                     repo.prices,
-                    next,
+                    normalized,
                     uiState.value.includeUnofficialInTotal,
                 )
                 navState.update { st -> st.copy(draftScanConfig = updatedDraft) }
@@ -574,12 +638,60 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
                 val updated = ReceiptEngine.updateReceiptSettings(
                     current,
                     repo.prices,
-                    next,
+                    normalized,
                     uiState.value.includeUnofficialInTotal,
                 )
                 navState.update { st -> st.copy(activeReceipt = updated, animateReceipt = false) }
             }
         }
+    }
+
+    fun setLanguage(tag: String) {
+        sounds.tap()
+        viewModelScope.launch {
+            prefs.setLanguage(tag)
+        }
+    }
+
+    fun completeOnboardingSetup(languageTag: String, currencyCode: String) {
+        sounds.tap()
+        val wasFirstOnboarding = uiState.value.showOnboardingSetup
+        val normalizedCurrency = app.handset.store.data.model.CurrencyCatalog.find(currencyCode).code
+        viewModelScope.launch {
+            prefs.setLanguageAndCurrencyOnboarded(languageTag, normalizedCurrency)
+            navState.value.draftScanConfig?.let { draft ->
+                val updatedDraft = ReceiptEngine.updateReceiptSettings(
+                    draft,
+                    repo.prices,
+                    normalizedCurrency,
+                    uiState.value.includeUnofficialInTotal,
+                )
+                navState.update { st -> st.copy(draftScanConfig = updatedDraft) }
+            }
+            navState.value.activeReceipt?.let { current ->
+                val updated = ReceiptEngine.updateReceiptSettings(
+                    current,
+                    repo.prices,
+                    normalizedCurrency,
+                    uiState.value.includeUnofficialInTotal,
+                )
+                navState.update { st -> st.copy(activeReceipt = updated, animateReceipt = false) }
+            }
+            if (wasFirstOnboarding && uiState.value.planItems.isEmpty()) {
+                navState.update { st -> st.copy(showOnboardingScanPrompt = true) }
+            }
+        }
+    }
+
+    fun dismissOnboardingScanPrompt() {
+        sounds.tap()
+        navState.update { it.copy(showOnboardingScanPrompt = false) }
+    }
+
+    fun acceptOnboardingScanPrompt() {
+        sounds.tap()
+        navState.update { it.copy(showOnboardingScanPrompt = false, activeTab = MainTab.UPGRADE) }
+        startTotalAutoScan()
     }
 
     fun toggleIncludeUnofficial() {
@@ -660,11 +772,16 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
 
     fun finalizeDraftReceipt() {
         val draft = navState.value.draftScanConfig ?: return
-        val finalized = ReceiptEngine.finalizeReceipt(draft)
+        val normalized = ReceiptEngine.updateReceiptSettings(
+            ReceiptEngine.finalizeReceipt(draft),
+            repo.prices,
+            uiState.value.currency,
+            uiState.value.includeUnofficialInTotal,
+        )
         navState.update {
             it.copy(
                 draftScanConfig = null,
-                activeReceipt = finalized,
+                activeReceipt = normalized,
                 commitReceiptOnClose = true,
                 animateReceipt = true,
             )
@@ -861,8 +978,17 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun cancelDownload(appId: String) {
+        executePlanJob?.cancel()
+        executePlanJob = null
         downloader.cancelDownload(appId)
         showToast("Download cancelled")
+    }
+
+    fun cancelAllPlanDownloads() {
+        executePlanJob?.cancel()
+        executePlanJob = null
+        downloader.cancelAllDownloads()
+        showToast("Plan downloads stopped")
     }
 
     fun confirmUnofficialInstall() {
@@ -879,6 +1005,10 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun executePlanBatch() {
+        if (executePlanJob?.isActive == true) {
+            cancelAllPlanDownloads()
+            return
+        }
         val installed = uiState.value.installedPackageNames
         val pendingUnchecked = uiState.value.planApps.filter { !it.second }.map { it.first }
         if (pendingUnchecked.isEmpty()) {
@@ -896,8 +1026,28 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             showToast("Checked off ${alreadyOnDevice.size} already-installed apps.")
             return
         }
-        toInstall.forEach { requestInstall(it) }
-        showToast("Queued ${toInstall.size} downloads…")
+        if (!uiState.value.unofficialAck) {
+            val firstUnofficial = toInstall.firstOrNull { it.trustTier == TrustTier.UNOFFICIAL }
+            if (firstUnofficial != null) {
+                navState.update { it.copy(pendingUnofficialApp = firstUnofficial) }
+                return
+            }
+        }
+        executePlanJob = viewModelScope.launch {
+            showToast("Installing ${toInstall.size} app${if (toInstall.size == 1) "" else "s"}…")
+            try {
+                for (app in toInstall) {
+                    sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+                    downloader.startDownloadAndInstall(app)
+                    downloader.states.first { states ->
+                        val st = states[app.id]
+                        st != null && !st.isActiveDownload
+                    }
+                }
+            } finally {
+                executePlanJob = null
+            }
+        }
     }
 
     fun addCartridge(url: String) {
@@ -1258,6 +1408,101 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             isCurated = false,
             isRecommended = false,
         )
+    }
+
+    private fun checkLaunchPrompts() {
+        viewModelScope.launch {
+            val installedMap = withContext(Dispatchers.IO) {
+                DeviceScannerEngine.getInstalledPackagesMap(getApplication())
+            }
+            val installedVer = installedMap[CatalogRepository.HANDSET_STORE_PACKAGE] ?: BuildConfig.VERSION_NAME
+            val releaseInfo = repo.fetchSelfUpdateReleaseInfo()
+            var hasSelfUpdate = false
+            if (releaseInfo != null) {
+                val (hasUpdate, _) = DeviceScannerEngine.computeUpdateState(releaseInfo.versionTag, installedVer)
+                if (hasUpdate) {
+                    hasSelfUpdate = true
+                    val baseSelf = uiState.value.allApps.firstOrNull {
+                        it.packageName == CatalogRepository.HANDSET_STORE_PACKAGE
+                    } ?: repo.selfStoreFallbackItem()
+                    val selfApp = baseSelf.copy(
+                        version = releaseInfo.versionTag,
+                        downloadUrl = releaseInfo.asset.downloadUrl,
+                    )
+                    navState.update {
+                        it.copy(
+                            selfUpdatePrompt = SelfUpdatePrompt(
+                                installedVersion = installedVer,
+                                latestVersion = releaseInfo.versionTag,
+                                releaseNotes = releaseInfo.releaseNotes,
+                                app = selfApp,
+                            ),
+                        )
+                    }
+                    checkUpdates()
+                }
+            }
+
+            val launches = prefs.incrementLaunchCount()
+            val handledId = prefs.getFeedbackHandledId()
+            val feedbackConfig = repo.fetchFeedbackConfig()
+            val showFeedback = FeedbackGateHelper.shouldShowFeedback(
+                config = feedbackConfig,
+                launchCount = launches,
+                handledId = handledId,
+                hasSelfUpdatePrompt = hasSelfUpdate,
+            ) && !uiState.value.showOnboardingSetup
+            if (showFeedback && feedbackConfig != null) {
+                navState.update { it.copy(feedbackPrompt = FeedbackPromptState(config = feedbackConfig)) }
+            }
+        }
+    }
+
+    fun dismissSelfUpdatePrompt() {
+        sounds.tap()
+        navState.update { it.copy(selfUpdatePrompt = null) }
+    }
+
+    fun installSelfUpdate() {
+        val prompt = navState.value.selfUpdatePrompt ?: return
+        requestInstall(prompt.app)
+    }
+
+    fun dismissFeedbackPrompt() {
+        val prompt = navState.value.feedbackPrompt ?: return
+        sounds.tap()
+        navState.update { it.copy(feedbackPrompt = null) }
+        viewModelScope.launch {
+            prefs.markFeedbackHandled(prompt.config.id)
+        }
+    }
+
+    fun submitFeedback(rawText: String) {
+        val prompt = navState.value.feedbackPrompt ?: return
+        val text = rawText.trim()
+        if (text.isEmpty()) {
+            navState.update { it.copy(feedbackPrompt = prompt.copy(error = "Type a short note or tap Skip")) }
+            return
+        }
+        sounds.tap()
+        navState.update { it.copy(feedbackPrompt = prompt.copy(submitting = true, error = null)) }
+        viewModelScope.launch {
+            val res = repo.submitFeedback(prompt.config, text, BuildConfig.VERSION_NAME)
+            res.onSuccess {
+                prefs.markFeedbackHandled(prompt.config.id)
+                navState.update { it.copy(feedbackPrompt = null) }
+                showToast("Thanks for your feedback")
+            }.onFailure { err ->
+                navState.update {
+                    it.copy(
+                        feedbackPrompt = prompt.copy(
+                            submitting = false,
+                            error = err.message ?: "Could not send feedback right now",
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     override fun onCleared() {

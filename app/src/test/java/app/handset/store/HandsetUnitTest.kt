@@ -1,9 +1,12 @@
 package app.handset.store
 
 import app.handset.store.data.local.PlanItemEntity
+import app.handset.store.data.model.CurrencyCatalog
 import app.handset.store.data.model.CurrencyPrice
 import app.handset.store.data.model.EffortLevel
+import app.handset.store.data.model.FeedbackPromptConfig
 import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.LanguageCatalog
 import app.handset.store.data.model.PriceEntry
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
@@ -17,7 +20,9 @@ import app.handset.store.engine.ApkInsights
 import app.handset.store.engine.Bundles
 import app.handset.store.engine.DeviceScannerEngine
 import app.handset.store.engine.InstalledAppMatch
+import app.handset.store.ui.FeedbackGateHelper
 import app.handset.store.ui.PlanProgressHelper
+import app.handset.store.ui.UpdatesLayoutHelper
 import app.handset.store.ui.screens.displayAssetTelemetry
 import app.handset.store.ui.screens.humanPayoffSubtitle
 import app.handset.store.ui.screens.sortAppsForUpgradeCategory
@@ -312,5 +317,96 @@ class HandsetUnitTest {
         assertTrue(parsed.any { it.id == "imagetoolbox" })
         assertTrue(parsed.any { it.id == "book-story" })
         assertTrue(parsed.any { it.id == "handset-store" && it.packageName == "app.handset.store" })
+    }
+
+    @Test
+    fun updatesPartition_pinsHandsetStoreFirst_andFeedbackGateHonorsLaunchCount() {
+        val brave = InstalledAppMatch(
+            app = fakeApp("brave", "Brave", "com.brave.browser", UpgradeCategory.DEGOOGLE),
+            installedVersion = "1.0",
+            latestVersion = "1.1",
+            hasUpdate = true,
+            isPendingBuild = false,
+        )
+        val self = InstalledAppMatch(
+            app = fakeApp("handset-store", "Handset Store", "app.handset.store", UpgradeCategory.OPEN_SOURCE),
+            installedVersion = "1.0.1",
+            latestVersion = "1.0.2",
+            hasUpdate = true,
+            isPendingBuild = false,
+        )
+        val (pinnedSelf, others) = UpdatesLayoutHelper.partitionReadyUpdates(listOf(brave, self))
+        assertNotNull(pinnedSelf)
+        assertEquals("app.handset.store", pinnedSelf!!.app.packageName)
+        assertEquals(listOf("brave"), others.map { it.app.id })
+
+        val cfg = FeedbackPromptConfig(id = "v1", enabled = true, minLaunches = 3, endpointUrl = "https://example.org/feedback")
+        assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 2, handledId = "", hasSelfUpdatePrompt = false))
+        assertTrue(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 3, handledId = "", hasSelfUpdatePrompt = false))
+        assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 4, handledId = "v1", hasSelfUpdatePrompt = false))
+        assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 4, handledId = "", hasSelfUpdatePrompt = true))
+        assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg.copy(endpointUrl = ""), launchCount = 4, handledId = "", hasSelfUpdatePrompt = false))
+    }
+
+    @Test
+    fun currencyAndLanguageCatalogs_coverWorldCurrenciesAndRtlLocales() {
+        assertTrue(CurrencyCatalog.ALL.size >= 40)
+        assertEquals("€10", CurrencyCatalog.format(10.0, "EUR"))
+        assertEquals("¥1,540", CurrencyCatalog.format(1540.0, "JPY"))
+        assertTrue(LanguageCatalog.SUPPORTED.size >= 20)
+        assertTrue(LanguageCatalog.isRtl("ar"))
+        assertFalse(LanguageCatalog.isRtl("en"))
+        assertEquals("المتجر", LanguageCatalog.stringsFor("ar").tabStore)
+        assertEquals("स्टोर", LanguageCatalog.stringsFor("hi").tabStore)
+    }
+
+    @Test
+    fun orderedCurrencies_putsSelectedFirstThenUsd_andUsdTotalRecalculatesCleanly() {
+        val inrOrder = CurrencyCatalog.orderedForSelection("INR")
+        assertEquals("INR", inrOrder[0].code)
+        assertEquals("USD", inrOrder[1].code)
+        assertEquals(CurrencyCatalog.ALL.size, inrOrder.size)
+        assertEquals(inrOrder.size, inrOrder.map { it.code }.toSet().size)
+
+        val usdOrder = CurrencyCatalog.orderedForSelection("USD")
+        assertEquals("USD", usdOrder[0].code)
+        assertEquals(CurrencyCatalog.ALL.size, usdOrder.size)
+
+        val yt = fakeApp(
+            id = "youtube-morphe",
+            name = "YouTube Morphe*",
+            pkg = "app.morphe.android.youtube",
+            upgradeCategory = UpgradeCategory.SUBSCRIPTIONS_MEDIA,
+            trustTier = TrustTier.UNOFFICIAL,
+            savingsKey = "youtube",
+            replacesLabel = "YouTube",
+        )
+        val prices = mapOf(
+            "youtube" to PriceEntry(
+                serviceLabel = "YouTube Premium",
+                lastVerifiedDate = "2026-12-01",
+                currencies = mapOf(
+                    "USD" to CurrencyPrice(monthly = 13.99, annual = 139.99, planBasis = "US Individual"),
+                    "INR" to CurrencyPrice(monthly = 149.0, annual = 1490.0, planBasis = "India Individual"),
+                ),
+            ),
+        )
+        val receiptEur = ReceiptEngine.buildFromPlanApps(
+            planApps = listOf(yt),
+            prices = prices,
+            diagnoses = emptyMap(),
+            currency = "EUR",
+            includeUnofficial = true,
+        )
+        assertTrue(receiptEur.totalSavedYearly > 0.0)
+        assertEquals(139.99, ReceiptEngine.computeUsdTotal(receiptEur, prices), 0.01)
+
+        val switchedInr = ReceiptEngine.updateReceiptSettings(receiptEur, prices, "INR", includeUnofficial = true)
+        assertEquals("INR", switchedInr.currency)
+        assertEquals(1490.0, switchedInr.totalSavedYearly, 0.01)
+        assertEquals(139.99, ReceiptEngine.computeUsdTotal(switchedInr, prices), 0.01)
+
+        val usdFromEur = CurrencyCatalog.convertToUsd(CurrencyCatalog.convertFromUsd(100.0, "EUR"), "EUR")
+        assertEquals(100.0, usdFromEur, 0.5)
     }
 }

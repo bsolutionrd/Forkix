@@ -280,3 +280,36 @@ data class ResolvedReleaseAsset(
     val abiMatch: String,
     val hostLabel: String,
 )
+
+@Immutable
+data class SelfUpdateReleaseInfo(
+    val versionTag: String,
+    val releaseNotes: String,
+    val asset: ResolvedReleaseAsset,
+)
+
+@Immutable
+data class SelfUpdatePrompt(
+    val installedVersion: String,
+    val latestVersion: String,
+    val releaseNotes: String,
+    val app: HandsetAppItem,
+)
+
+@Serializable
+data class FeedbackPromptConfig(
+    val id: String = "v1",
+    val enabled: Boolean = true,
+    val minLaunches: Int = 3,
+    val title: String = "Quick feedback",
+    val question: String = "What can we improve?",
+    val endpointUrl: String = "",
+    val anonKey: String = "",
+)
+
+@Immutable
+data class FeedbackPromptState(
+    val config: FeedbackPromptConfig,
+    val submitting: Boolean = false,
+    val error: String? = null,
+)

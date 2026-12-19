@@ -9,10 +9,18 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.handset.store.data.model.HandsetStrings
+import app.handset.store.data.model.LanguageCatalog
+
+val LocalStrings = staticCompositionLocalOf { HandsetStrings() }
 
 private val ChassisDarkScheme = darkColorScheme(
     primary = HandsetColors.SignalOrange,
@@ -47,11 +55,11 @@ private val ChassisDarkScheme = darkColorScheme(
 )
 
 private val HardwareShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 private val HardwareTypography = Typography(
@@ -83,16 +91,26 @@ private object InstantMotion : MotionScheme {
 @Composable
 fun HandsetTheme(
     reducedMotion: Boolean = false,
+    languageTag: String = "",
     content: @Composable () -> Unit,
 ) {
     val motion = remember(reducedMotion) {
         if (reducedMotion) InstantMotion else MotionScheme.expressive()
     }
-    MaterialExpressiveTheme(
-        colorScheme = ChassisDarkScheme,
-        motionScheme = motion,
-        shapes = HardwareShapes,
-        typography = HardwareTypography,
-        content = content,
-    )
+    val strings = remember(languageTag) { LanguageCatalog.stringsFor(languageTag) }
+    val dir = remember(languageTag) {
+        if (LanguageCatalog.isRtl(languageTag)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    }
+    CompositionLocalProvider(
+        LocalStrings provides strings,
+        LocalLayoutDirection provides dir,
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = ChassisDarkScheme,
+            motionScheme = motion,
+            shapes = HardwareShapes,
+            typography = HardwareTypography,
+            content = content,
+        )
+    }
 }

@@ -6,31 +6,57 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -47,17 +73,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.model.HandsetAppItem
@@ -65,31 +95,37 @@ import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.ui.HandsetUiState
+import app.handset.store.ui.components.ActionPillVariant
 import app.handset.store.ui.components.AppIconWell
-import app.handset.store.ui.components.DotMatrixSurface
 import app.handset.store.ui.components.HandsetMotion
-import app.handset.store.ui.components.HardwareKeyButton
-import app.handset.store.ui.components.HardwareKeyTone
-import app.handset.store.ui.components.HardwareSectionHeader
+import app.handset.store.ui.components.IosAppActionPill
+import app.handset.store.ui.components.IosCategoryPillRow
+import app.handset.store.ui.components.IosCategoryPillSpec
+import app.handset.store.ui.components.IosGroupedCard
+import app.handset.store.ui.components.IosLiquidGlassCircleButton
+import app.handset.store.ui.components.IosProgressiveStatusBarBlur
+import app.handset.store.ui.components.LargeScreenHeader
+import app.handset.store.ui.components.LiquidGlassSearchPill
 import app.handset.store.ui.components.LocalDockVisible
-import app.handset.store.ui.components.CircularDownloadKey
+import app.handset.store.ui.components.LocalHazeState
+import app.handset.store.ui.components.LocalScreenBackdrop
 import app.handset.store.ui.components.StorePtrIndicator
 import app.handset.store.ui.components.StoreSkeleton
-import app.handset.store.ui.components.UnderlineTabRail
-import app.handset.store.ui.components.hardwarePress
-import app.handset.store.ui.components.reveal
-import app.handset.store.ui.components.segmentedCardShape
+import app.handset.store.ui.components.optimizedImageUrl
 import app.handset.store.ui.theme.HandsetColors
-import app.handset.store.ui.theme.HandsetDimens
-import app.handset.store.ui.theme.HandsetIcon
-import app.handset.store.ui.theme.HandsetSoundEvent
 import app.handset.store.ui.theme.HandsetType
 import app.handset.store.ui.theme.LocalHandsetSounds
-import app.handset.store.ui.theme.NavIconKind
+import app.handset.store.ui.theme.LocalStrings
 import app.handset.store.ui.theme.ScrollTickEffect
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     state: HandsetUiState,
@@ -100,577 +136,993 @@ fun HomeScreen(
     onOpenScan: () -> Unit,
     onOpenPlan: () -> Unit,
     onRefreshCatalog: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onOpenReceipt: () -> Unit = {},
 ) {
+    val str = LocalStrings.current
+    val sounds = LocalHandsetSounds.current
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var activeFilterId by rememberSaveable { mutableStateOf<String?>(null) }
-    var sortMode by rememberSaveable { mutableIntStateOf(0) } // 0 = Recommended, 1 = A-Z
+    var sortMode by rememberSaveable { mutableIntStateOf(0) }
     var isSearchFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val sounds = LocalHandsetSounds.current
+    val searchFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val mainListState = rememberLazyListState()
-    val featuredListState = rememberLazyListState()
+    val density = LocalDensity.current
     ScrollTickEffect(mainListState)
-    ScrollTickEffect(featuredListState)
 
     val activeFilter = remember(activeFilterId) {
-        activeFilterId?.let { id -> StoreCategory.entries.firstOrNull { it.id == id } }
+        when (activeFilterId) {
+            "FOSS" -> "FOSS"
+            "MORPHE" -> "MORPHE"
+            else -> activeFilterId?.let { id -> StoreCategory.entries.firstOrNull { it.name == id } }
+        }
     }
 
-    val categoryOptions = remember {
-        listOf<StoreCategory?>(null) + StoreCategory.entries
+    val categoryPills = remember(str.allFilter) {
+        buildList {
+            add(IosCategoryPillSpec<Any?>(null, str.allFilter, Icons.Rounded.Apps))
+            add(IosCategoryPillSpec<Any?>("FOSS", "Open Source", Icons.Rounded.VerifiedUser))
+            add(IosCategoryPillSpec<Any?>("MORPHE", "Morphe", Icons.Rounded.Bolt))
+            StoreCategory.entries.forEach { cat ->
+                add(IosCategoryPillSpec<Any?>(cat, cat.label, categoryIconFor(cat)))
+            }
+        }
     }
 
     val featuredApps = remember(state.allApps) {
-        state.allApps.filter { it.isCurated }.take(8)
+        state.allApps.filter { it.isRecommended && it.trustTier != TrustTier.UNOFFICIAL }.take(6)
+            .ifEmpty { state.allApps.filter { it.isCurated }.take(6) }
     }
 
-    val displayedApps = remember(state.allApps, searchQuery, activeFilter, sortMode) {
+    val popularUpgrades = remember(state.allApps, featuredApps) {
+        val featIds = featuredApps.mapTo(HashSet()) { it.id }
+        state.allApps.filter { it.isCurated && it.id !in featIds }.take(4)
+            .ifEmpty { state.allApps.take(4) }
+    }
+
+    val fossShelfApps = remember(state.allApps) {
+        state.allApps.filter { it.trustTier != TrustTier.UNOFFICIAL }.take(12)
+    }
+
+    val morpheShelfApps = remember(state.allApps) {
+        state.allApps.filter {
+            it.trustTier == TrustTier.UNOFFICIAL &&
+                (it.name.contains("Morphe", true) || it.id.contains("morphe", true) || it.id.endsWith("-rvb"))
+        }.take(12)
+    }
+
+    val filtered = remember(state.allApps, activeFilter, searchQuery, sortMode) {
         val q = searchQuery.trim().lowercase()
-        val filtered = state.allApps.filter { app ->
-            (q.isNotEmpty() || activeFilter == null || app.category == activeFilter) &&
-                (q.isEmpty() || app.searchBlob.contains(q))
+        val matching = state.allApps.filter { app ->
+            val filterOk = q.isNotEmpty() || when (activeFilter) {
+                null -> true
+                "FOSS" -> app.trustTier != TrustTier.UNOFFICIAL
+                "MORPHE" -> app.trustTier == TrustTier.UNOFFICIAL
+                is StoreCategory -> app.category == activeFilter
+                else -> true
+            }
+            val queryOk = q.isEmpty() || app.searchBlob.contains(q)
+            filterOk && queryOk
         }
-        if (sortMode == 1) filtered.sortedBy { it.name.removeSuffix("*").lowercase() } else filtered
+        when (sortMode) {
+            1 -> matching.sortedBy { it.name.removeSuffix("*").lowercase() }
+            else -> matching.sortedWith(
+                compareByDescending<HandsetAppItem> { it.isRecommended }
+                    .thenByDescending { it.isCurated }
+                    .thenBy { it.name.removeSuffix("*").lowercase() },
+            )
+        }
     }
 
-    val showScrollTop by remember(mainListState) {
-        derivedStateOf { mainListState.firstVisibleItemIndex > 5 }
-    }
+    var pageLimit by remember(activeFilterId, searchQuery, sortMode) { mutableIntStateOf(60) }
+    val visibleDirectory = remember(filtered, pageLimit) { filtered.take(pageLimit) }
 
     val ptrState = rememberPullToRefreshState()
+    var isManualRefreshing by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        // Pinned Hardware Search Bar + Sort / Cleaner actions
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                    .background(HandsetColors.BgSurface)
-                    .border(
-                        width = if (isSearchFocused) 1.5.dp else 1.dp,
-                        color = if (isSearchFocused) HandsetColors.SignalOrange else HandsetColors.BorderActive,
-                        shape = RoundedCornerShape(HandsetDimens.KeyRadius),
-                    )
-                    .padding(start = 12.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HandsetIcon(
-                    kind = NavIconKind.FIND,
-                    tint = if (isSearchFocused || searchQuery.isNotEmpty()) HandsetColors.SignalOrange else HandsetColors.InkSecondary,
-                    size = 17.dp,
-                )
-                Spacer(Modifier.width(10.dp))
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = HandsetType.Body.copy(fontSize = 14.5.sp, color = HandsetColors.InkPrimary),
-                    cursorBrush = SolidColor(HandsetColors.SignalOrange),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged {
-                            if (it.isFocused && !isSearchFocused) {
-                                sounds?.play(HandsetSoundEvent.SEARCH_ACTIVATE)
-                            }
-                            isSearchFocused = it.isFocused
-                        },
-                    decorationBox = { innerTextField ->
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search ${state.allApps.size} apps…",
-                                    style = HandsetType.Body.copy(fontSize = 14.5.sp),
-                                    color = HandsetColors.InkTelemetry,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            innerTextField()
-                        }
-                    },
-                )
-                if (searchQuery.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable {
-                                sounds?.tap()
-                                searchQuery = ""
-                            }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "✕",
-                            style = HandsetType.MonoData.copy(fontSize = 13.sp),
-                            color = HandsetColors.InkSecondary,
-                        )
-                    }
-                }
-            }
-
-            HardwareKeyButton(
-                label = if (sortMode == 0) "REC" else "A–Z",
-                tone = if (sortMode == 1) HardwareKeyTone.DARK_ACTIVE else HardwareKeyTone.MUTED,
-                minHeight = 44.dp,
-                horizontalPad = 10.dp,
-                onClick = { sortMode = if (sortMode == 0) 1 else 0 },
-            )
-
-            if (state.leftoverApkCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .hardwarePress(
-                            shape = RoundedCornerShape(HandsetDimens.KeyRadius),
-                            onClick = onCleanApks,
-                        )
-                        .background(HandsetColors.BgSurface)
-                        .border(1.dp, HandsetColors.SignalOrange.copy(alpha = 0.7f), RoundedCornerShape(HandsetDimens.KeyRadius)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    HandsetIcon(
-                        kind = NavIconKind.CLEANER,
-                        tint = HandsetColors.SignalOrange,
-                        size = 18.dp,
-                    )
-                }
-            }
+    val pinThresholdPx = with(density) { 108.dp.toPx() }
+    val showStatusBlur by remember(mainListState) {
+        derivedStateOf {
+            mainListState.firstVisibleItemIndex > 0 || mainListState.firstVisibleItemScrollOffset > 12
         }
+    }
+    val showPinnedSearch by remember(mainListState, pinThresholdPx, searchQuery, isSearchFocused) {
+        derivedStateOf {
+            searchQuery.isEmpty() && !isSearchFocused &&
+                (mainListState.firstVisibleItemIndex > 0 || mainListState.firstVisibleItemScrollOffset > pinThresholdPx)
+        }
+    }
+    val showScrollTop by remember {
+        derivedStateOf { mainListState.firstVisibleItemIndex > 4 }
+    }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            PullToRefreshBox(
-                isRefreshing = state.isSyncing,
-                onRefresh = onRefreshCatalog,
+    val homeListBackdrop = rememberLayerBackdrop()
+    val screenHaze = LocalHazeState.current ?: rememberHazeState()
+
+    PullToRefreshBox(
+        isRefreshing = isManualRefreshing,
+        onRefresh = {
+            isManualRefreshing = true
+            onRefreshCatalog()
+            scope.launch {
+                kotlinx.coroutines.delay(900)
+                isManualRefreshing = false
+            }
+        },
+        state = ptrState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(HandsetColors.BgChassis),
+        indicator = {
+            StorePtrIndicator(
                 state = ptrState,
-                modifier = Modifier.fillMaxSize(),
-                indicator = {
-                    StorePtrIndicator(
-                        state = ptrState,
-                        refreshing = state.isSyncing,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                },
+                refreshing = isManualRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = mainListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(screenHaze)
+                    .layerBackdrop(homeListBackdrop),
+                contentPadding = PaddingValues(bottom = 128.dp),
             ) {
-                LazyColumn(
-                    state = mainListState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 96.dp),
-                ) {
-                    // Dot-Matrix Plan / Scanner Cockpit Strip
-                    item("plan_strip") {
-                        val hasPlan = state.planTotalCount > 0
-                        DotMatrixSurface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .hardwarePress(
-                                    shape = RoundedCornerShape(HandsetDimens.CardRadius),
-                                    onClick = { if (hasPlan) onOpenPlan() else onOpenScan() },
-                                )
-                                .background(HandsetColors.BgSurface)
-                                .border(
-                                    1.dp,
-                                    if (hasPlan) HandsetColors.BorderActive else HandsetColors.SignalOrange.copy(alpha = 0.45f),
-                                    RoundedCornerShape(HandsetDimens.CardRadius),
-                                ),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                // 1. Single Apple-Store Style Header
+                item("header") {
+                    LargeScreenHeader(
+                        title = str.tabStore,
+                        actions = {
+                            if (state.leftoverApkCount > 0) {
+                                IosLiquidGlassCircleButton(
+                                    onClick = onCleanApks,
+                                    size = 38.dp,
+                                    badgeCount = state.leftoverApkCount,
+                                    contentDescription = "Clean APKs",
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CleaningServices,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            if (state.planTotalCount > 0) {
+                                IosLiquidGlassCircleButton(
+                                    onClick = onOpenReceipt,
+                                    size = 38.dp,
+                                    contentDescription = str.printReceipt,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ReceiptLong,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            IosLiquidGlassCircleButton(
+                                onClick = onOpenSettings,
+                                size = 38.dp,
+                                contentDescription = "Settings",
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (hasPlan) {
-                                            "YOUR PLAN · ${state.planCompletedCount}/${state.planTotalCount} SWAPPED"
-                                        } else {
-                                            "PHONE SCANNER · FREE CHECK"
-                                        },
-                                        style = HandsetType.Telemetry.copy(fontSize = 10.sp),
-                                        color = if (hasPlan) HandsetColors.TrustVerified else HandsetColors.InkSecondary,
-                                    )
-                                    Text(
-                                        text = if (hasPlan) "Open drawer or run another scan" else "Detect paid apps & tracker bloat",
-                                        style = HandsetType.BodySmall.copy(fontSize = 12.sp),
-                                        color = HandsetColors.InkSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                HardwareKeyButton(
-                                    label = if (hasPlan) "OPEN PLAN →" else "SLIDE TO SCAN >>>",
-                                    tone = if (hasPlan) HardwareKeyTone.DARK_ACTIVE else HardwareKeyTone.PRIMARY_ORANGE,
-                                    onClick = { if (hasPlan) onOpenPlan() else onOpenScan() },
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    tint = HandsetColors.AccentBlue,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
+                        },
+                    )
+                }
 
-                    // Category tabs
-                    item("category_rail") {
-                        UnderlineTabRail(
-                            items = categoryOptions,
-                            selected = activeFilter,
-                            labelOf = { it?.label ?: "All" },
-                            onSelect = { chosen ->
-                                activeFilterId = chosen?.id
-                            },
-                        )
-                        if (state.isSyncing && state.allApps.size <= 50) {
-                            StoreSkeleton(rowCount = 5)
-                        }
-                    }
-
-                    // Featured apps carousel
-                    if (searchQuery.isBlank() && activeFilter == null && featuredApps.isNotEmpty()) {
-                        item("featured") {
-                            Spacer(Modifier.height(6.dp))
-                            HardwareSectionHeader(
-                                title = "FEATURED",
-                                count = featuredApps.size,
-                                active = true,
-                            )
-                            LazyRow(
-                                state = featuredListState,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                itemsIndexed(
-                                    featuredApps,
-                                    key = { _, it -> "feat:${it.id}" },
-                                    contentType = { _, _ -> "featured" },
-                                ) { idx, app ->
-                                    FeaturedHardwareCard(
-                                        index = idx + 1,
-                                        app = app,
-                                        isInstalled = app.packageName in state.installedPackageNames,
-                                        progress = state.downloadStates[app.id] ?: AppInstallProgress.Idle,
-                                        onOpenDetail = { onOpenDetail(app, "feat_icon") },
-                                        onInstall = { onInstall(app) },
-                                        onCancel = { onCancelDownload(app.id) },
-                                    )
-                                }
+                // 2. Translucent Category Pills Strip (38.dp CircleShape)
+                item("category_pills") {
+                    IosCategoryPillRow(
+                        items = categoryPills,
+                        selected = activeFilter,
+                        onSelect = { sel ->
+                            activeFilterId = when (sel) {
+                                null -> null
+                                is String -> sel
+                                is StoreCategory -> sel.name
+                                else -> null
                             }
-                            Spacer(Modifier.height(8.dp))
-                        }
-                    }
+                        },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
 
-                    // Directory list header
-                    item("directory_header") {
-                        Spacer(Modifier.height(4.dp))
-                        HardwareSectionHeader(
-                            title = activeFilter?.label ?: if (searchQuery.isNotBlank()) "RESULTS" else "DIRECTORY",
-                            count = displayedApps.size,
-                            active = false,
-                        )
-                    }
-
-                    if (displayedApps.isEmpty()) {
-                        item("empty_state") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                                    .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                                    .background(HandsetColors.BgSurface)
-                                    .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                                    .padding(16.dp),
-                            ) {
-                                Text(
-                                    text = if (state.isSyncing) "Loading ${activeFilter?.label ?: "catalog"} apps…" else "No matching apps",
-                                    style = HandsetType.CardTitle,
-                                    color = HandsetColors.InkPrimary,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = if (state.isSyncing) {
-                                        "Syncing remaining catalog partitions in background."
-                                    } else {
-                                        "Try clearing your search or category filter."
-                                    },
-                                    style = HandsetType.BodySmall,
-                                    color = HandsetColors.InkSecondary,
-                                )
-                                if (searchQuery.isNotBlank() || activeFilter != null) {
-                                    Spacer(Modifier.height(12.dp))
-                                    HardwareKeyButton(
-                                        label = "SHOW ALL APPS",
-                                        tone = HardwareKeyTone.PRIMARY_ORANGE,
-                                        onClick = {
-                                            searchQuery = ""
-                                            activeFilterId = null
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    itemsIndexed(
-                        items = displayedApps,
-                        key = { _, it -> it.id },
-                        contentType = { _, _ -> "ledger_row" },
-                    ) { idx, app ->
-                        val isInstalled = app.packageName in state.installedPackageNames
-                        val progress = state.downloadStates[app.id] ?: AppInstallProgress.Idle
-                        val subtitle = remember(app.id, app.summary, app.category) { humanPayoffSubtitle(app) }
-                        val metaLine = remember(app.id, app.sizeLabel, app.version, app.trustTier, app.isCurated, app.replacesLabel) {
-                            buildAnnotatedString {
-                                append(displayAssetTelemetry(app))
-                                append(" · ")
-                                if (app.trustTier == TrustTier.UNOFFICIAL) {
-                                    withStyle(SpanStyle(color = HandsetColors.TrustUnofficial)) {
-                                        append("UNOFFICIAL")
-                                    }
-                                } else {
-                                    withStyle(SpanStyle(color = HandsetColors.TrustVerified.copy(alpha = 0.85f))) {
-                                        append("FOSS")
-                                    }
-                                }
-                                if (app.isCurated && app.replacesLabel.isNotBlank() && app.replacesLabel != "Legacy Android App") {
-                                    append(" · REPLACES ${app.replacesLabel.uppercase()}")
-                                }
-                            }
-                        }
-
-                        val rowShape = segmentedCardShape(idx, displayedApps.size)
+                // 3. Inline Search Pill
+                item("inline_search") {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    fadeOutSpec = null,
-                                    placementSpec = HandsetMotion.defaultSpatial(state.reducedMotion),
-                                )
-                                .reveal(idx)
-                                .padding(horizontal = 16.dp)
-                                .padding(bottom = 2.dp)
-                                .clip(rowShape)
-                                .background(HandsetColors.BgSurface)
-                                .clickable {
-                                    sounds?.play(HandsetSoundEvent.CLICK)
-                                    onOpenDetail(app, "app_icon")
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .padding(horizontal = 15.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AppIconWell(
-                                app = app,
-                                sizeDp = 48,
-                                sharedKey = "app_icon:${app.id}",
-                                progress = progress,
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = if (isSearchFocused || searchQuery.isNotEmpty()) HandsetColors.AccentBlue else HandsetColors.InkSecondary,
+                                modifier = Modifier.size(19.dp),
                             )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = app.name.removeSuffix("*"),
-                                    style = HandsetType.CardTitle.copy(fontSize = 15.5.sp),
-                                    color = HandsetColors.InkPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = subtitle,
-                                    style = HandsetType.BodySmall.copy(fontSize = 12.sp),
-                                    color = HandsetColors.InkSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = metaLine,
-                                    style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                                    color = HandsetColors.InkTelemetry,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            Spacer(Modifier.width(9.dp))
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = HandsetType.Body.copy(fontSize = 15.sp, color = Color.White),
+                                cursorBrush = SolidColor(HandsetColors.AccentBlue),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(searchFocusRequester)
+                                    .onFocusChanged { isSearchFocused = it.isFocused },
+                                decorationBox = { inner ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text(
+                                                text = "${str.searchPlaceholder} (${state.allApps.size})",
+                                                fontSize = 15.sp,
+                                                color = HandsetColors.InkSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                },
+                            )
+                            if (searchQuery.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear",
+                                    tint = HandsetColors.InkSecondary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable {
+                                            sounds?.tap()
+                                            searchQuery = ""
+                                            focusManager.clearFocus()
+                                        },
                                 )
                             }
-                            Spacer(Modifier.width(10.dp))
-                            StoreActionPill(
-                                isInstalled = isInstalled,
-                                progress = progress,
-                                subtleGetPill = true,
-                                onInstall = { onInstall(app) },
-                                onCancel = { onCancelDownload(app.id) },
-                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${filtered.size} Results",
+                                    fontSize = 13.sp,
+                                    color = HandsetColors.InkSecondary,
+                                )
+                                Text(
+                                    text = if (sortMode == 0) "Sort: Recommended" else "Sort: A–Z",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = HandsetColors.AccentBlue,
+                                    modifier = Modifier.clickable {
+                                        sounds?.tap()
+                                        sortMode = if (sortMode == 0) 1 else 0
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                // 4. Spotlight Hero Pager + Grouped Popular + 3-Row Shelves (when not actively filtering)
+                if (searchQuery.isEmpty() && activeFilter == null) {
+                    if (state.allApps.isEmpty()) {
+                        item("loading_skel") {
+                            StoreSkeleton()
+                        }
+                    } else {
+                        if (featuredApps.isNotEmpty()) {
+                            item("hero_carousel") {
+                                StoreSpotlightCarousel(
+                                    apps = featuredApps,
+                                    installedPackages = state.installedPackageNames,
+                                    downloadStates = state.downloadStates,
+                                    onOpenDetail = { onOpenDetail(it, "featured") },
+                                    onInstall = onInstall,
+                                    onCancel = onCancelDownload,
+                                )
+                                Spacer(Modifier.height(22.dp))
+                            }
+                        }
+
+                        if (popularUpgrades.isNotEmpty()) {
+                            item("popular_card") {
+                                StoreGroupedSpotlightList(
+                                    eyebrow = "CURATED SWAPS",
+                                    title = "Popular Upgrades",
+                                    apps = popularUpgrades,
+                                    installedPackages = state.installedPackageNames,
+                                    downloadStates = state.downloadStates,
+                                    onOpenDetail = { onOpenDetail(it, "popular") },
+                                    onInstall = onInstall,
+                                    onCancel = onCancelDownload,
+                                )
+                                Spacer(Modifier.height(22.dp))
+                            }
+                        }
+
+                        item("plan_banner") {
+                            val hasPlan = state.planTotalCount > 0
+                            IosGroupedCard(
+                                modifier = Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .clickable { if (hasPlan) onOpenPlan() else onOpenScan() },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (hasPlan) str.yourPlanTitle.uppercase() else "APP SCANNER",
+                                            color = HandsetColors.AccentBlue,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = 0.5.sp,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = if (hasPlan) {
+                                                "${state.planCompletedCount} of ${state.planTotalCount} Swapped"
+                                            } else {
+                                                "Check which installed apps have open alternatives"
+                                            },
+                                            color = Color.White,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    IosAppActionPill(
+                                        label = if (hasPlan) str.tabPlan else str.scanTitle,
+                                        variant = ActionPillVariant.PRIMARY_BLUE,
+                                        onClick = { if (hasPlan) onOpenPlan() else onOpenScan() },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(24.dp))
+                        }
+
+                        if (fossShelfApps.size >= 3) {
+                            item("foss_shelf") {
+                                StoreThreeRowShelfSection(
+                                    title = "Open-Source Essentials",
+                                    apps = fossShelfApps,
+                                    installedPackages = state.installedPackageNames,
+                                    downloadStates = state.downloadStates,
+                                    onOpenDetail = { onOpenDetail(it, "foss_shelf") },
+                                    onInstall = onInstall,
+                                    onCancel = onCancelDownload,
+                                )
+                                Spacer(Modifier.height(22.dp))
+                            }
+                        }
+
+                        if (morpheShelfApps.size >= 3) {
+                            item("morphe_shelf") {
+                                StoreThreeRowShelfSection(
+                                    title = "Patched Builds",
+                                    apps = morpheShelfApps,
+                                    installedPackages = state.installedPackageNames,
+                                    downloadStates = state.downloadStates,
+                                    onOpenDetail = { onOpenDetail(it, "morphe_shelf") },
+                                    onInstall = onInstall,
+                                    onCancel = onCancelDownload,
+                                )
+                                Spacer(Modifier.height(22.dp))
+                            }
+                        }
+                    }
+                }
+
+                // 5. Full Catalog Directory
+                item("directory_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = when (activeFilter) {
+                                "FOSS" -> "Open Source"
+                                "MORPHE" -> "Morphe Builds"
+                                is StoreCategory -> activeFilter.label
+                                else -> str.directoryTitle
+                            },
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "${filtered.size}",
+                            fontSize = 14.sp,
+                            color = HandsetColors.InkSecondary,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                if (visibleDirectory.isEmpty() && state.allApps.isNotEmpty()) {
+                    item("empty_search") {
+                        IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("No Matching Apps", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Try another search query or reset filters.",
+                                    color = HandsetColors.InkSecondary,
+                                    fontSize = 14.sp,
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                IosAppActionPill(
+                                    label = "Clear Filters",
+                                    variant = ActionPillVariant.SECONDARY_GRAY,
+                                    onClick = {
+                                        searchQuery = ""
+                                        activeFilterId = null
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    itemsIndexed(visibleDirectory, key = { _, it -> "dir:${it.id}" }, contentType = { _, _ -> "dir_row" }) { idx, app ->
+                        val isInstalled = app.packageName.isNotBlank() && app.packageName in state.installedPackageNames
+                        val dl = state.downloadStates[app.id] ?: AppInstallProgress.Idle
+                        CleanAppStoreRow(
+                            app = app,
+                            isInstalled = isInstalled,
+                            progress = dl,
+                            showDivider = idx < visibleDirectory.lastIndex,
+                            onClick = { onOpenDetail(app, "directory") },
+                            onInstall = { onInstall(app) },
+                            onCancel = { onCancelDownload(app.id) },
+                        )
+                    }
+
+                    if (filtered.size > pageLimit) {
+                        item("load_more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                IosAppActionPill(
+                                    label = "Show More (${filtered.size - pageLimit} left)",
+                                    variant = ActionPillVariant.SECONDARY_GRAY,
+                                    onClick = { pageLimit += 60 },
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Scroll-to-top button; lifts above the floating dock when visible.
+            // Progressive status-bar blur
+            if (showStatusBlur) {
+                IosProgressiveStatusBarBlur(
+                    hazeState = screenHaze,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    extraHeightBelowStatusBar = if (showPinnedSearch) 64.dp else 40.dp,
+                )
+            }
+
+            // Sticky Floating Liquid Glass Search Pill when scrolled down
+            AnimatedVisibility(
+                visible = showPinnedSearch,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+            ) {
+                LiquidGlassSearchPill(
+                    placeholder = "${str.searchPlaceholder} (${state.allApps.size})",
+                    backdrop = homeListBackdrop,
+                    onClick = {
+                        scope.launch {
+                            mainListState.animateScrollToItem(0)
+                            runCatching { searchFocusRequester.requestFocus() }
+                        }
+                    },
+                )
+            }
+
+            // Floating Scroll-to-Top pill
             val dockVisible = LocalDockVisible.current
             val fabBottom by animateDpAsState(
-                targetValue = if (dockVisible) 84.dp else 18.dp,
+                targetValue = if (dockVisible) 98.dp else 22.dp,
                 animationSpec = HandsetMotion.defaultSpatial(state.reducedMotion),
-                label = "scrollTopLift",
+                label = "scrollTopFab",
             )
-            androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = showScrollTop,
-                enter = scaleIn(HandsetMotion.fastSpatial(state.reducedMotion)) +
-                    fadeIn(HandsetMotion.fastEffects(state.reducedMotion)),
-                exit = scaleOut(HandsetMotion.fastSpatial(state.reducedMotion)) +
-                    fadeOut(HandsetMotion.fastEffects(state.reducedMotion)),
+                enter = scaleIn(HandsetMotion.fastSpatial(state.reducedMotion)) + fadeIn(),
+                exit = scaleOut(HandsetMotion.fastSpatial(state.reducedMotion)) + fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = fabBottom),
+                    .padding(end = 18.dp, bottom = fabBottom),
             ) {
-                HardwareKeyButton(
-                    label = "↑ TOP",
-                    tone = HardwareKeyTone.DARK_ACTIVE,
-                    minHeight = 36.dp,
+                IosLiquidGlassCircleButton(
                     onClick = {
                         scope.launch {
                             if (mainListState.firstVisibleItemIndex > 15) mainListState.scrollToItem(5)
                             mainListState.animateScrollToItem(0)
                         }
                     },
-                )
+                    size = 40.dp,
+                    contentDescription = "Scroll to top",
+                ) {
+                    Text("↑", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StoreSpotlightCarousel(
+    apps: List<HandsetAppItem>,
+    installedPackages: Set<String>,
+    downloadStates: Map<String, AppInstallProgress>,
+    onOpenDetail: (HandsetAppItem) -> Unit,
+    onInstall: (HandsetAppItem) -> Unit,
+    onCancel: (String) -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val pageW = (maxWidth - 40.dp) * 0.92f
+        val pagerState = rememberPagerState(pageCount = { apps.size })
+        HorizontalPager(
+            state = pagerState,
+            pageSize = PageSize.Fixed(pageW),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            pageSpacing = 12.dp,
+            key = { apps[it].id },
+            modifier = Modifier.fillMaxWidth(),
+        ) { idx ->
+            val app = apps[idx]
+            val isInstalled = app.packageName.isNotBlank() && app.packageName in installedPackages
+            val dl = downloadStates[app.id] ?: AppInstallProgress.Idle
+            val cardAccent = remember(app.category, app.trustTier) { categoryWashColor(app) }
+            val topTone = remember(cardAccent) { androidx.compose.ui.graphics.lerp(cardAccent, Color(0xFF141824), 0.35f) }
+            val bottomTone = remember(cardAccent) { androidx.compose.ui.graphics.lerp(cardAccent, Color(0xFF0A0C12), 0.72f) }
+            val shotUrl = app.screenshots.firstOrNull()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(296.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(bottomTone)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                    .clickable { onOpenDetail(app) },
+            ) {
+                // Visual backdrop: screenshot blend if available, else radial tinted studio gradient + crisp app icon
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(topTone, bottomTone))),
+                ) {
+                    if (!shotUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(optimizedImageUrl(shotUrl, 600, 420))
+                                .build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.50f,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 34.dp),
+                        ) {
+                            AppIconWell(app = app, sizeDp = 96)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.38f to Color.Transparent,
+                                    0.72f to bottomTone.copy(alpha = 0.78f),
+                                    1.00f to bottomTone,
+                                ),
+                            ),
+                    )
+                }
+
+                // Flush Top-Start ribbon matching TodayScreen cards
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .clip(RoundedCornerShape(bottomEnd = 12.dp))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 13.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = if (app.trustTier == TrustTier.UNOFFICIAL) "COMMUNITY PICK" else "SPOTLIGHT · ${app.category.label.uppercase()}",
+                        color = Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                        maxLines = 1,
+                    )
+                }
+
+                // Editorial headline + bottom 64.dp frosted footer strip
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Spacer(Modifier.weight(1f))
+                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Text(
+                            text = if (app.isCurated && app.replacesLabel.isNotBlank() && app.replacesLabel != "Legacy Android App") {
+                                "REPLACE ${app.replacesLabel.uppercase()}"
+                            } else {
+                                app.category.label.uppercase()
+                            },
+                            color = Color.White.copy(alpha = 0.74f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = app.name.removeSuffix("*"),
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = humanPayoffSubtitle(app),
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .background(Color.Black.copy(alpha = 0.36f))
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIconWell(app = app, sizeDp = 42, sharedKey = "hero:${app.id}", progress = dl)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = app.name.removeSuffix("*"),
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = app.category.label,
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        IosAppActionPill(
+                            label = pillLabelFor(isInstalled, dl),
+                            variant = ActionPillVariant.HERO_TRANSLUCENT,
+                            progress = dl,
+                            enabled = !isInstalled && dl !is AppInstallProgress.Installing,
+                            onClick = { onInstall(app) },
+                            onCancel = { onCancel(app.id) },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FeaturedHardwareCard(
-    index: Int,
-    app: HandsetAppItem,
-    isInstalled: Boolean,
-    progress: AppInstallProgress,
-    onOpenDetail: () -> Unit,
-    onInstall: () -> Unit,
-    onCancel: () -> Unit,
+private fun StoreGroupedSpotlightList(
+    eyebrow: String,
+    title: String,
+    apps: List<HandsetAppItem>,
+    installedPackages: Set<String>,
+    downloadStates: Map<String, AppInstallProgress>,
+    onOpenDetail: (HandsetAppItem) -> Unit,
+    onInstall: (HandsetAppItem) -> Unit,
+    onCancel: (String) -> Unit,
 ) {
-    val accent = remember(app.category, app.trustTier) { categoryWashColor(app) }
-    val indexStamp = if (index < 10) "0$index" else "$index"
-
-    Box(
-        modifier = Modifier
-            .width(276.dp)
-            .height(172.dp)
-            .hardwarePress(
-                shape = RoundedCornerShape(HandsetDimens.CardRadius),
-                onClick = onOpenDetail,
+    IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                text = eyebrow,
+                color = HandsetColors.InkSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
             )
-            .background(HandsetColors.BgSurface)
-            .drawBehind {
-                // 6% radial ambient wash in the top-left corner tinted by category accent
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.06f), Color.Transparent),
-                        center = Offset(24.dp.toPx(), 24.dp.toPx()),
-                        radius = 165.dp.toPx(),
-                    ),
-                )
-            }
-            .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-            .padding(14.dp),
-    ) {
-        Column(modifier = Modifier.fillMaxHeight().fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                AppIconWell(app = app, sizeDp = 44, sharedKey = "feat_icon:${app.id}", progress = progress)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = app.name.removeSuffix("*"),
-                        style = HandsetType.CardTitle.copy(fontSize = 15.5.sp),
-                        color = HandsetColors.InkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = app.category.label,
-                        style = HandsetType.BodySmall.copy(fontSize = 11.5.sp),
-                        color = HandsetColors.InkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(12.dp))
+            apps.forEachIndexed { idx, app ->
+                val isInstalled = app.packageName.isNotBlank() && app.packageName in installedPackages
+                val dl = downloadStates[app.id] ?: AppInstallProgress.Idle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenDetail(app) }
+                        .padding(vertical = 8.dp)
+                        .drawBehind {
+                            if (idx < apps.lastIndex) {
+                                val startX = 62.dp.toPx()
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.10f),
+                                    start = Offset(startX, size.height + 8.dp.toPx()),
+                                    end = Offset(size.width, size.height + 8.dp.toPx()),
+                                    strokeWidth = 0.5.dp.toPx(),
+                                )
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIconWell(app = app, sizeDp = 50, sharedKey = "pop:${app.id}", progress = dl)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = app.name.removeSuffix("*"),
+                            color = Color.White,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = humanPayoffSubtitle(app),
+                            color = HandsetColors.InkSecondary,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    StoreActionPill(
+                        isInstalled = isInstalled,
+                        progress = dl,
+                        subtleGetPill = true,
+                        onInstall = { onInstall(app) },
+                        onCancel = { onCancel(app.id) },
                     )
                 }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = indexStamp,
-                    style = HandsetType.MonoData.copy(fontSize = 10.sp),
-                    color = HandsetColors.InkTelemetry,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = humanPayoffSubtitle(app),
-                style = HandsetType.BodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.5.sp),
-                color = HandsetColors.InkSecondary,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Spacer(Modifier.weight(1f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = buildAnnotatedString {
-                        append(displayAssetTelemetry(app))
-                        append(" · ")
-                        if (app.trustTier == TrustTier.UNOFFICIAL) {
-                            withStyle(SpanStyle(color = HandsetColors.TrustUnofficial)) {
-                                append("UNOFFICIAL")
-                            }
-                        } else {
-                            withStyle(SpanStyle(color = HandsetColors.TrustVerified.copy(alpha = 0.85f))) {
-                                append("FOSS")
-                            }
-                        }
-                    },
-                    style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                    color = HandsetColors.InkTelemetry,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                StoreActionPill(
-                    isInstalled = isInstalled,
-                    progress = progress,
-                    onInstall = onInstall,
-                    onCancel = onCancel,
-                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StoreThreeRowShelfSection(
+    title: String,
+    apps: List<HandsetAppItem>,
+    installedPackages: Set<String>,
+    downloadStates: Map<String, AppInstallProgress>,
+    onOpenDetail: (HandsetAppItem) -> Unit,
+    onInstall: (HandsetAppItem) -> Unit,
+    onCancel: (String) -> Unit,
+) {
+    val columns = remember(apps) { apps.chunked(3) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .height(0.5.dp)
+                .background(Color.White.copy(alpha = 0.10f)),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.4).sp,
+            modifier = Modifier.padding(horizontal = 20.dp),
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(8.dp))
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val pagerState = rememberPagerState(pageCount = { columns.size })
+            val pageW = maxWidth * 0.88f
+            HorizontalPager(
+                state = pagerState,
+                pageSize = PageSize.Fixed(pageW),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                pageSpacing = 12.dp,
+                key = { columns[it].first().id },
+                modifier = Modifier.fillMaxWidth(),
+            ) { pageIndex ->
+                val colApps = columns[pageIndex]
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    colApps.forEachIndexed { rowIdx, app ->
+                        val isInstalled = app.packageName.isNotBlank() && app.packageName in installedPackages
+                        val dl = downloadStates[app.id] ?: AppInstallProgress.Idle
+                        CleanAppStoreRow(
+                            app = app,
+                            isInstalled = isInstalled,
+                            progress = dl,
+                            showDivider = rowIdx < colApps.lastIndex,
+                            horizontalPad = 0.dp,
+                            onClick = { onOpenDetail(app) },
+                            onInstall = { onInstall(app) },
+                            onCancel = { onCancel(app.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CleanAppStoreRow(
+    app: HandsetAppItem,
+    isInstalled: Boolean,
+    progress: AppInstallProgress,
+    showDivider: Boolean,
+    horizontalPad: androidx.compose.ui.unit.Dp = 20.dp,
+    onClick: () -> Unit,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val sounds = LocalHandsetSounds.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                sounds?.tap()
+                onClick()
+            }
+            .padding(horizontal = horizontalPad, vertical = 9.dp)
+            .drawBehind {
+                if (showDivider) {
+                    val startX = 72.dp.toPx()
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.10f),
+                        start = Offset(startX, size.height + 9.dp.toPx()),
+                        end = Offset(size.width, size.height + 9.dp.toPx()),
+                        strokeWidth = 0.5.dp.toPx(),
+                    )
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIconWell(app = app, sizeDp = 58, sharedKey = "dir:${app.id}", progress = progress)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.name.removeSuffix("*"),
+                color = Color.White,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = humanPayoffSubtitle(app),
+                color = HandsetColors.InkSecondary,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        StoreActionPill(
+            isInstalled = isInstalled,
+            progress = progress,
+            subtleGetPill = true,
+            onInstall = onInstall,
+            onCancel = onCancel,
+        )
+    }
+}
+
+private fun categoryIconFor(cat: StoreCategory): ImageVector = when (cat) {
+    StoreCategory.UTILITY -> Icons.Rounded.Build
+    StoreCategory.MEDIA -> Icons.Rounded.PlayCircleOutline
+    StoreCategory.PRODUCTIVITY -> Icons.Rounded.TaskAlt
+    StoreCategory.MUSIC -> Icons.Rounded.MusicNote
+    StoreCategory.PRIVACY -> Icons.Rounded.Lock
+    StoreCategory.SOCIAL -> Icons.Rounded.AutoAwesome
+    StoreCategory.BROWSERS -> Icons.Rounded.Language
+    StoreCategory.CUSTOMIZATION -> Icons.Rounded.Palette
+    StoreCategory.DEVELOPMENT -> Icons.Rounded.Code
+    StoreCategory.EDUCATION -> Icons.Rounded.MenuBook
+    StoreCategory.HEALTH -> Icons.Rounded.FavoriteBorder
+    StoreCategory.READING -> Icons.Rounded.MenuBook
+    StoreCategory.ANIME -> Icons.Rounded.PlayCircleOutline
+    StoreCategory.MANGA -> Icons.Rounded.MenuBook
+}
+
 private fun categoryWashColor(app: HandsetAppItem): Color = when {
-    app.trustTier == TrustTier.UNOFFICIAL -> HandsetColors.TrustUnofficial
-    app.category == StoreCategory.PRIVACY || app.category == StoreCategory.BROWSERS -> HandsetColors.CatDeGoogle
-    app.category == StoreCategory.MUSIC || app.category == StoreCategory.MEDIA -> HandsetColors.SignalOrange
-    else -> HandsetColors.TrustVerified
+    app.trustTier == TrustTier.UNOFFICIAL -> Color(0xFFFF9F0A)
+    app.category == StoreCategory.PRIVACY || app.category == StoreCategory.BROWSERS -> Color(0xFF0A84FF)
+    app.category == StoreCategory.MUSIC || app.category == StoreCategory.MEDIA -> Color(0xFFFF375F)
+    app.category == StoreCategory.CUSTOMIZATION -> Color(0xFFBF5AF2)
+    else -> Color(0xFF30D158)
+}
+
+@Composable
+private fun pillLabelFor(isInstalled: Boolean, progress: AppInstallProgress): String {
+    val str = LocalStrings.current
+    return when {
+        progress is AppInstallProgress.Installing -> "..."
+        progress is AppInstallProgress.Installed || isInstalled -> str.btnOpen
+        progress is AppInstallProgress.Failed -> "RETRY"
+        else -> str.btnGet
+    }
 }
 
 /**
@@ -705,50 +1157,37 @@ fun humanPayoffSubtitle(app: HandsetAppItem): String {
 }
 
 /**
- * Row action button with inline progress ring during downloads.
+ * Row action button matching Appndroid's capsule GET/OPEN pill and circular download ring.
  */
 @Composable
 fun StoreActionPill(
     isInstalled: Boolean,
     progress: AppInstallProgress,
     subtleGetPill: Boolean = false,
-    compact: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") compact: Boolean = false,
     doneStyleWhenInstalled: Boolean = false,
     onInstall: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    if (progress.isActiveDownload) {
-        val frac = when (progress) {
-            is AppInstallProgress.Downloading -> if (progress.totalBytes > 0L) progress.fraction else null
-            is AppInstallProgress.VerifyingSignature -> 0.92f
-            else -> null
-        }
-        CircularDownloadKey(
-            fraction = frac,
-            enabled = progress !is AppInstallProgress.VerifyingSignature,
-            onCancel = onCancel,
-        )
-        return
-    }
-
-    val (label, tone, enabled) = when {
-        progress is AppInstallProgress.Installing -> Triple("INSTALLING", HardwareKeyTone.DARK_ACTIVE, false)
+    val str = LocalStrings.current
+    val (label, variant, enabled) = when {
+        progress is AppInstallProgress.Installing -> Triple("...", ActionPillVariant.MUTED, false)
         progress is AppInstallProgress.Installed || isInstalled -> Triple(
-            if (doneStyleWhenInstalled) "DONE" else "INSTALLED",
-            HardwareKeyTone.DONE_GREEN,
+            if (doneStyleWhenInstalled) str.btnDone else str.btnOpen,
+            if (doneStyleWhenInstalled) ActionPillVariant.DONE_GREEN else ActionPillVariant.SECONDARY_GRAY,
             false,
         )
-        progress is AppInstallProgress.Failed -> Triple("RETRY", HardwareKeyTone.DANGER, true)
-        subtleGetPill -> Triple("GET", HardwareKeyTone.DARK_ACTIVE, true)
-        else -> Triple("GET", HardwareKeyTone.PRIMARY_ORANGE, true)
+        progress is AppInstallProgress.Failed -> Triple("RETRY", ActionPillVariant.PRIMARY_BLUE, true)
+        subtleGetPill -> Triple(str.btnGet, ActionPillVariant.SECONDARY_GRAY, true)
+        else -> Triple(str.btnGet, ActionPillVariant.PRIMARY_BLUE, true)
     }
 
-    HardwareKeyButton(
+    IosAppActionPill(
         label = label,
-        tone = tone,
-        minHeight = 32.dp,
-        horizontalPad = if (compact) 10.dp else 14.dp,
+        variant = variant,
+        progress = progress,
         enabled = enabled,
         onClick = onInstall,
+        onCancel = onCancel,
     )
 }

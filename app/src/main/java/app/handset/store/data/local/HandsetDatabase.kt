@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Dao
@@ -16,7 +17,9 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import app.handset.store.data.model.CurrencyCatalog
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Locale
 
@@ -34,11 +37,15 @@ object PrefKeys {
     val INCLUDE_UNOFFICIAL_IN_TOTAL = booleanPreferencesKey("include_unofficial_total")
     val VIRUSTOTAL_API_KEY = stringPreferencesKey("virustotal_api_key")
     val MORPHE_REPO_SLUG = stringPreferencesKey("morphe_repo_slug")
+    val LAUNCH_COUNT = intPreferencesKey("launch_count")
+    val FEEDBACK_HANDLED_ID = stringPreferencesKey("feedback_handled_id")
+    val APP_LANGUAGE = stringPreferencesKey("app_language")
+    val ONBOARDED_SETUP = booleanPreferencesKey("onboarded_setup")
 }
 
 class UserPreferences(private val context: Context) {
     private val defaultCurrency: String
-        get() = if (Locale.getDefault().country.equals("IN", ignoreCase = true)) "INR" else "USD"
+        get() = CurrencyCatalog.defaultForLocale()
 
     val currencyFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[PrefKeys.CURRENCY] ?: defaultCurrency
@@ -89,8 +96,30 @@ class UserPreferences(private val context: Context) {
         }
     }
 
+    val languageFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.APP_LANGUAGE] ?: ""
+    }
+
+    val onboardedSetupFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.ONBOARDED_SETUP] ?: false
+    }
+
     suspend fun setCurrency(currency: String) {
-        context.dataStore.edit { it[PrefKeys.CURRENCY] = if (currency == "USD") "USD" else "INR" }
+        val code = CurrencyCatalog.find(currency).code
+        context.dataStore.edit { it[PrefKeys.CURRENCY] = code }
+    }
+
+    suspend fun setLanguageAndCurrencyOnboarded(languageTag: String, currencyCode: String) {
+        val code = CurrencyCatalog.find(currencyCode).code
+        context.dataStore.edit {
+            it[PrefKeys.APP_LANGUAGE] = languageTag.trim()
+            it[PrefKeys.CURRENCY] = code
+            it[PrefKeys.ONBOARDED_SETUP] = true
+        }
+    }
+
+    suspend fun setLanguage(languageTag: String) {
+        context.dataStore.edit { it[PrefKeys.APP_LANGUAGE] = languageTag.trim() }
     }
 
     suspend fun ackUnofficial() {
@@ -136,6 +165,22 @@ class UserPreferences(private val context: Context) {
             .trim('/')
             .ifBlank { "X-Abhishek-X/Morphe-Automated-Build-Scripts" }
         context.dataStore.edit { it[PrefKeys.MORPHE_REPO_SLUG] = clean }
+    }
+
+    suspend fun incrementLaunchCount(): Int {
+        var updated = 1
+        context.dataStore.edit { prefs ->
+            updated = (prefs[PrefKeys.LAUNCH_COUNT] ?: 0) + 1
+            prefs[PrefKeys.LAUNCH_COUNT] = updated
+        }
+        return updated
+    }
+
+    suspend fun getFeedbackHandledId(): String =
+        context.dataStore.data.map { it[PrefKeys.FEEDBACK_HANDLED_ID].orEmpty() }.first()
+
+    suspend fun markFeedbackHandled(promptId: String) {
+        context.dataStore.edit { it[PrefKeys.FEEDBACK_HANDLED_ID] = promptId }
     }
 }
 

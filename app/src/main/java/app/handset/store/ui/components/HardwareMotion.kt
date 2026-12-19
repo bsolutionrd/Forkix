@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -242,7 +244,7 @@ enum class HardwareKeyTone {
 }
 
 /**
- * Rectangular 6.dp button with a subtle top highlight and press travel.
+ * Rounded capsule action button.
  */
 @Composable
 fun HardwareKeyButton(
@@ -250,7 +252,7 @@ fun HardwareKeyButton(
     tone: HardwareKeyTone,
     modifier: Modifier = Modifier,
     minHeight: Dp = 32.dp,
-    horizontalPad: Dp = 12.dp,
+    horizontalPad: Dp = 14.dp,
     verticalPad: Dp = 6.dp,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -259,33 +261,28 @@ fun HardwareKeyButton(
     val calm = LocalReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val drop by animateDpAsState(
-        targetValue = if (!calm && enabled && pressed) 1.5.dp else 0.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh, dampingRatio = 0.75f),
-        label = "hwKeyTravel",
-    )
     val scale by animateFloatAsState(
-        targetValue = if (!calm && enabled && pressed) 0.965f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh, dampingRatio = 0.75f),
-        label = "hwKeyScale",
+        targetValue = if (!calm && enabled && pressed) 0.94f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.72f),
+        label = "pillScale",
     )
 
-    val shape = RoundedCornerShape(HandsetDimens.KeyRadius)
+    val shape = CircleShape
     val (bg, border, textColor) = when (tone) {
         HardwareKeyTone.PRIMARY_ORANGE -> Triple(
             if (enabled) HandsetColors.SignalOrange else HandsetColors.BgElevated,
-            if (enabled) HandsetColors.SignalOrange else HandsetColors.BorderHairline,
-            if (enabled) HandsetColors.BgChassis else HandsetColors.InkTelemetry,
+            Color.White.copy(alpha = if (enabled) 0.22f else 0.06f),
+            if (enabled) Color.White else HandsetColors.InkTelemetry,
         )
         HardwareKeyTone.DARK_ACTIVE -> Triple(
             HandsetColors.BgElevated,
-            HandsetColors.BorderActive,
+            Color.White.copy(alpha = 0.14f),
             HandsetColors.SignalOrange,
         )
         HardwareKeyTone.MUTED -> Triple(
-            HandsetColors.BgElevated,
+            HandsetColors.BgElevated.copy(alpha = 0.88f),
             HandsetColors.BorderHairline,
-            HandsetColors.InkSecondary,
+            HandsetColors.InkPrimary,
         )
         HardwareKeyTone.DONE_GREEN -> Triple(
             HandsetColors.TrustVerifiedDim,
@@ -294,7 +291,7 @@ fun HardwareKeyButton(
         )
         HardwareKeyTone.DANGER -> Triple(
             HandsetColors.DangerLockedDim,
-            HandsetColors.DangerLocked.copy(alpha = 0.50f),
+            HandsetColors.DangerLocked.copy(alpha = 0.45f),
             HandsetColors.DangerLocked,
         )
     }
@@ -303,27 +300,12 @@ fun HardwareKeyButton(
         modifier = modifier
             .defaultMinSize(minHeight = minHeight)
             .graphicsLayer {
-                translationY = drop.toPx()
                 scaleX = scale
                 scaleY = scale
             }
             .clip(shape)
             .background(bg)
-            .border(1.dp, border, shape)
-            .drawWithCache {
-                val highlightColor = HandsetColors.KeyHighlight
-                onDrawWithContent {
-                    drawContent()
-                    if (enabled && tone != HardwareKeyTone.MUTED) {
-                        drawLine(
-                            color = highlightColor,
-                            start = Offset(1.dp.toPx(), 1.dp.toPx()),
-                            end = Offset(size.width - 1.dp.toPx(), 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                    }
-                }
-            }
+            .border(0.5.dp, border, shape)
             .then(
                 if (enabled) {
                     Modifier.clickable(
@@ -340,7 +322,11 @@ fun HardwareKeyButton(
     ) {
         Text(
             text = label,
-            style = HandsetType.Telemetry.copy(fontSize = 10.5.sp),
+            style = HandsetType.Telemetry.copy(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.1.sp,
+            ),
             color = textColor,
             maxLines = 1,
             softWrap = false,
@@ -350,7 +336,7 @@ fun HardwareKeyButton(
 }
 
 /**
- * Uppercase section header with a leading square accent and trailing rule.
+ * Clean gallery-style section header.
  */
 @Composable
 fun HardwareSectionHeader(
@@ -360,51 +346,50 @@ fun HardwareSectionHeader(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val label = if (count != null) {
-        val formatted = if (count in 0..9) "0$count" else "$count"
-        "${title.uppercase()} · $formatted"
-    } else {
-        title.uppercase()
-    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(
-            modifier = Modifier
-                .size(5.dp)
-                .background(if (active) HandsetColors.SignalOrange else HandsetColors.InkTelemetry),
-        )
-        Spacer(Modifier.width(8.dp))
+        val normalized = remember(title) {
+            title.trim()
+                .lowercase()
+                .split(' ')
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+        }
         Text(
-            text = label,
-            style = HandsetType.Telemetry.copy(
-                fontSize = 11.sp,
-                letterSpacing = 0.9.sp,
+            text = normalized,
+            style = HandsetType.CardTitle.copy(
+                fontSize = 22.sp,
+                lineHeight = 26.sp,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp,
             ),
-            color = if (active) HandsetColors.InkPrimary else HandsetColors.InkTelemetry,
+            color = HandsetColors.InkPrimary,
             maxLines = 1,
-            softWrap = false,
-        )
-        Spacer(Modifier.width(10.dp))
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(HandsetColors.SectionRule),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         if (trailing != null) {
             Spacer(Modifier.width(10.dp))
             trailing()
+        } else if (count != null && count > 0 && active) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "$count",
+                style = HandsetType.BodySmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                color = HandsetColors.InkSecondary,
+                maxLines = 1,
+            )
         }
     }
 }
 
 /**
- * Subtle dot-grid background used behind scanner and plan cards.
+ * Soft subtle gradient card glow for spotlight cards.
  */
 @Composable
 fun DotMatrixSurface(
@@ -413,19 +398,13 @@ fun DotMatrixSurface(
 ) {
     Box(
         modifier = modifier.drawWithCache {
-            val stepPx = 10.dp.toPx()
-            val radiusPx = 0.75.dp.toPx()
-            val dotColor = Color.White.copy(alpha = 0.035f)
+            val glow = Brush.radialGradient(
+                colors = listOf(Color(0x280A84FF), Color.Transparent),
+                center = Offset(size.width * 0.15f, 0f),
+                radius = size.maxDimension.coerceAtLeast(1f) * 0.9f,
+            )
             onDrawBehind {
-                var y = stepPx * 0.5f
-                while (y < size.height) {
-                    var x = stepPx * 0.5f
-                    while (x < size.width) {
-                        drawCircle(dotColor, radius = radiusPx, center = Offset(x, y))
-                        x += stepPx
-                    }
-                    y += stepPx
-                }
+                drawRect(glow)
             }
         },
         content = content,
@@ -433,7 +412,7 @@ fun DotMatrixSurface(
 }
 
 /**
- * Horizontal underline tab bar with an animated active indicator.
+ * Translucent floating category capsule strip.
  */
 @Composable
 fun <T> UnderlineTabRail(
@@ -444,65 +423,56 @@ fun <T> UnderlineTabRail(
     modifier: Modifier = Modifier,
 ) {
     val sounds = LocalHandsetSounds.current
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            items.forEach { item ->
-                val isSelected = item == selected
-                Column(
-                    modifier = Modifier
-                        .width(IntrinsicSize.Max)
-                        .clickable {
-                            sounds?.play(HandsetSoundEvent.DIAL_TICK)
-                            onSelect(item)
-                        }
-                        .padding(top = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = labelOf(item).uppercase(),
-                        style = HandsetType.Telemetry.copy(
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (isSelected) HandsetColors.InkPrimary else HandsetColors.InkTelemetry,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (isSelected) HandsetColors.SignalOrange else Color.Transparent),
-                    )
-                }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { item ->
+            val isSelected = item == selected
+            val bg = if (isSelected) HandsetColors.SignalOrange else Color.White.copy(alpha = 0.09f)
+            val border = if (isSelected) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f)
+            val fg = if (isSelected) Color.White else HandsetColors.InkPrimary
+            Box(
+                modifier = Modifier
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .border(0.5.dp, border, CircleShape)
+                    .clickable {
+                        sounds?.play(HandsetSoundEvent.DIAL_TICK)
+                        onSelect(item)
+                    }
+                    .padding(horizontal = 15.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = labelOf(item),
+                    style = HandsetType.BodySmall.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(HandsetColors.BorderHairline),
-        )
     }
 }
 
 /**
- * Full-width 1.dp row separator.
+ * Inset hairline separator matching iOS grouped list cards.
  */
 @Composable
 fun LedgerHairline(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(1.dp)
+            .height(0.5.dp)
             .background(HandsetColors.LedgerDivider),
     )
 }

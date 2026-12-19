@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.handset.store.data.model.PriceEntry
 import app.handset.store.data.repo.ReceiptEngine
 import app.handset.store.data.repo.ReceiptLineType
 import app.handset.store.data.repo.ReceiptResult
@@ -70,12 +71,12 @@ import kotlinx.coroutines.delay
 @Composable
 fun ThermalReceiptOverlay(
     receipt: ReceiptResult,
+    prices: Map<String, PriceEntry> = emptyMap(),
     animateOnOpen: Boolean,
     haptics: HandsetHaptics,
     reducedMotionPref: Boolean,
     onToggleLine: (String) -> Unit,
     onSelectAlternative: (String, String) -> Unit,
-    onToggleCurrency: () -> Unit,
     onToggleUnofficialInTotal: () -> Unit,
     onShareList: () -> Unit,
     onClose: () -> Unit,
@@ -127,28 +128,13 @@ fun ThermalReceiptOverlay(
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Off-paper controls: Currency & Unofficial Total toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(HandsetDimens.BadgeRadius))
-                        .background(HandsetColors.BgSurface)
-                        .border(1.dp, HandsetColors.BorderActive, RoundedCornerShape(HandsetDimens.BadgeRadius))
-                        .clickable(onClick = onToggleCurrency)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+            // Off-paper control: Unofficial Total toggle
+            if (receipt.hasUnofficial) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (receipt.currency == "INR") "₹ INR ⇄" else "$ USD ⇄",
-                        style = HandsetType.Telemetry,
-                        color = HandsetColors.InkPrimary,
-                    )
-                }
-
-                if (receipt.hasUnofficial) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(HandsetDimens.BadgeRadius))
@@ -234,8 +220,13 @@ fun ThermalReceiptOverlay(
                     )
                     if (receipt.totalSavedYearly > 0.0 || receipt.totalTrackersAvoided > 0) {
                         val headlineLabel = if (receipt.hasOneTimeSavings) "EST. YEAR-1 SAVINGS" else "EST. SAVINGS"
+                        val suffix = if (receipt.hasOneTimeSavings) "" else "/YR"
+                        val usdEquiv = if (!receipt.currency.equals("USD", true) && receipt.totalSavedYearly > 0.0) {
+                            ReceiptEngine.computeUsdTotal(receipt, prices)
+                        } else 0.0
                         val headlineValue = if (receipt.totalSavedYearly > 0.0) {
-                            "${ReceiptEngine.formatMoney(receipt.totalSavedYearly, receipt.currency)}${if (receipt.hasOneTimeSavings) "" else "/YR"}"
+                            val primary = "${ReceiptEngine.formatMoney(receipt.totalSavedYearly, receipt.currency)}$suffix"
+                            if (usdEquiv > 0.0) "$primary (${ReceiptEngine.formatMoney(usdEquiv, "USD")}$suffix)" else primary
                         } else {
                             "${receipt.totalTrackersAvoided}+ TRACKERS BLOCKED"
                         }
@@ -330,6 +321,10 @@ fun ThermalReceiptOverlay(
                     }
                 }
 
+                val footerSuffix = if (receipt.hasOneTimeSavings) "" else "/YR"
+                val footerUsd = if (!receipt.currency.equals("USD", true) && receipt.totalSavedYearly > 0.0) {
+                    ReceiptEngine.computeUsdTotal(receipt, prices)
+                } else 0.0
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -340,11 +335,20 @@ fun ThermalReceiptOverlay(
                         style = HandsetType.ReceiptBody.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
                         color = HandsetColors.PaperInk,
                     )
-                    Text(
-                        text = "${ReceiptEngine.formatMoney(receipt.totalSavedYearly, receipt.currency)}${if (receipt.hasOneTimeSavings) "" else "/YR"}",
-                        style = HandsetType.ReceiptBody.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        color = HandsetColors.PaperStamp,
-                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "${ReceiptEngine.formatMoney(receipt.totalSavedYearly, receipt.currency)}$footerSuffix",
+                            style = HandsetType.ReceiptBody.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                            color = HandsetColors.PaperStamp,
+                        )
+                        if (footerUsd > 0.0) {
+                            Text(
+                                text = "${ReceiptEngine.formatMoney(footerUsd, "USD")}$footerSuffix USD",
+                                style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
+                                color = HandsetColors.PaperInkMuted,
+                            )
+                        }
+                    }
                 }
 
                 if (receipt.hasUnofficial) {

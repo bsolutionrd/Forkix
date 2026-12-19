@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,8 +110,9 @@ fun ScanConfiguratorOverlay(
                     .clickable(onClick = onToggleCurrency)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
+                val curInfo = remember(draft.currency) { app.handset.store.data.model.CurrencyCatalog.find(draft.currency) }
                 Text(
-                    if (draft.currency == "INR") "₹ INR ⇄" else "$ USD ⇄",
+                    "${curInfo.symbol.trim()} ${curInfo.code} ⇄",
                     style = HandsetType.Telemetry.copy(fontSize = 10.sp),
                     color = HandsetColors.InkPrimary,
                 )

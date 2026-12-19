@@ -13,8 +13,8 @@ android {
         applicationId = "app.handset.store"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
@@ -34,12 +34,24 @@ android {
             .orElse(providers.environmentVariable("HANDSET_DATA_ALLOW_UPSTREAM_FALLBACK"))
             .orElse("false")
             .get()
+        val feedbackEndpoint = providers.gradleProperty("handset.feedback.url")
+            .orElse(providers.environmentVariable("HANDSET_FEEDBACK_URL"))
+            .orElse("")
+            .get()
+            .trim()
+        val feedbackKey = providers.gradleProperty("handset.feedback.key")
+            .orElse(providers.environmentVariable("HANDSET_FEEDBACK_KEY"))
+            .orElse("")
+            .get()
+            .trim()
 
         fun escaped(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"")
 
         buildConfigField("String", "HANDSET_DATA_BASE_URL", "\"${escaped(dataBaseUrl)}\"")
         buildConfigField("String", "HANDSET_CATALOG_NAME", "\"${escaped(catalogName)}\"")
         buildConfigField("boolean", "HANDSET_ALLOW_UPSTREAM_FALLBACK", allowUpstream)
+        buildConfigField("String", "HANDSET_FEEDBACK_URL", "\"${escaped(feedbackEndpoint)}\"")
+        buildConfigField("String", "HANDSET_FEEDBACK_KEY", "\"${escaped(feedbackKey)}\"")
     }
 
     buildTypes {
@@ -85,6 +97,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.foundation)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
@@ -108,6 +121,10 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+
+    implementation(libs.kyant.backdrop)
+    implementation(libs.chrisbanes.haze)
+    implementation(libs.chrisbanes.haze.blur)
 
     testImplementation("junit:junit:4.13.2")
 }

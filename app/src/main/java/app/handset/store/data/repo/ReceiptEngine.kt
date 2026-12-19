@@ -1,5 +1,6 @@
 package app.handset.store.data.repo
 
+import app.handset.store.data.model.CurrencyCatalog
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.PriceEntry
 import app.handset.store.data.model.TrustTier
@@ -90,9 +91,19 @@ object ReceiptEngine {
 
     fun computeSavingsDetail(price: PriceEntry?, currency: String): SavingsQuote? {
         if (price == null || !isPriceFresh(price.lastVerifiedDate)) return null
-        val cur = price.currencies[currency] ?: return null
-        val yearly = cur.annual ?: (cur.monthly * 12.0)
-        return SavingsQuote(amount = yearly, planBasis = cur.planBasis, isOneTime = cur.oneTime)
+        val exact = price.currencies[currency]
+        if (exact != null) {
+            val yearly = exact.annual ?: (exact.monthly * 12.0)
+            return SavingsQuote(amount = yearly, planBasis = exact.planBasis, isOneTime = exact.oneTime)
+        }
+        val usdFallback = price.currencies["USD"] ?: return null
+        val usdYearly = usdFallback.annual ?: (usdFallback.monthly * 12.0)
+        val converted = CurrencyCatalog.convertFromUsd(usdYearly, currency)
+        return SavingsQuote(
+            amount = converted,
+            planBasis = "${usdFallback.planBasis} (~converted to $currency)",
+            isOneTime = usdFallback.oneTime,
+        )
     }
 
     fun computeSavings(price: PriceEntry?, currency: String): Pair<Double, String>? {
@@ -109,16 +120,8 @@ object ReceiptEngine {
         return if (isOneTime) "Save $money (once)" else "Save $money/yr"
     }
 
-    fun formatMoney(amount: Double, currency: String): String {
-        return if (currency == "INR") {
-            val nf = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN"))
-            "₹" + nf.format(amount.roundToLong())
-        } else {
-            val rounded = (amount * 100.0).roundToLong() / 100.0
-            val str = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else String.format(Locale.US, "%.2f", rounded)
-            "$$str"
-        }
-    }
+    fun formatMoney(amount: Double, currency: String): String =
+        CurrencyCatalog.format(amount, currency)
 
     fun recalculateTotals(receipt: ReceiptResult): ReceiptResult {
         val total = receipt.lines.sumOf { line ->
@@ -183,7 +186,7 @@ object ReceiptEngine {
         val updatedLines = receipt.lines.map { line ->
             if (line.type != ReceiptLineType.MONEY) line
             else {
-                val key = line.priceKey ?: line.app.savingsKey
+                val key = line.priceKey ?: line.app.savingsKey ?: inferSavingsKey(line.app)
                 val computed = computeSavingsDetail(key?.let { prices[it] }, currency)
                 if (computed != null) {
                     line.copy(
@@ -209,6 +212,18 @@ object ReceiptEngine {
                 includeUnofficialInTotal = includeUnofficial,
             ),
         )
+    }
+
+    fun computeUsdTotal(receipt: ReceiptResult, prices: Map<String, PriceEntry>): Double {
+        if (receipt.currency.equals("USD", ignoreCase = true)) return receipt.totalSavedYearly
+        return receipt.activeLines.sumOf { line ->
+            if (!receipt.includeUnofficialInTotal && line.isUnofficial) 0.0
+            else {
+                val key = line.priceKey ?: line.app.savingsKey ?: inferSavingsKey(line.app)
+                val usdQuote = computeSavingsDetail(key?.let { prices[it] }, "USD")?.amount
+                usdQuote ?: line.yearlySavings?.let { CurrencyCatalog.convertToUsd(it, receipt.currency) } ?: 0.0
+            }
+        }
     }
 
     fun buildFromScanReport(

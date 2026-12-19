@@ -4,7 +4,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.readRawBytes
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -147,5 +152,22 @@ object HttpClientProvider {
             error("HTTP ${resp.status.value} for $url")
         }
         return resp.readRawBytes().decodeToString()
+    }
+
+    suspend fun postJson(
+        url: String,
+        bodyJson: String,
+        headers: Map<String, String> = emptyMap(),
+    ) {
+        val resp = client.post(url) {
+            contentType(ContentType.Application.Json)
+            headers.forEach { (k, v) ->
+                if (v.isNotBlank()) header(k, v)
+            }
+            setBody(bodyJson)
+        }
+        if (!resp.status.isSuccess()) {
+            error("HTTP ${resp.status.value}")
+        }
     }
 }

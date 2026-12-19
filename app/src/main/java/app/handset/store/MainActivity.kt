@@ -33,12 +33,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -46,16 +48,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.chrisbanes.haze.rememberHazeState
+import app.handset.store.ui.components.GlassNavTabSpec
+import app.handset.store.ui.components.IosLiquidGlassNavBar
+import app.handset.store.ui.components.LocalHazeState
+import app.handset.store.ui.components.LocalScreenBackdrop
+import app.handset.store.ui.components.MorpheTabIcon
+import app.handset.store.ui.screens.SettingsModalSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -76,7 +99,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -87,15 +112,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.handset.store.data.model.CurrencyCatalog
+import app.handset.store.data.model.LanguageCatalog
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.engine.ShizukuInstaller
 import app.handset.store.ui.HandsetViewModel
 import app.handset.store.ui.MainTab
 import app.handset.store.ui.components.AnimatedOverlay
+import app.handset.store.ui.components.GlassCircleButton
 import app.handset.store.ui.components.HandsetMotion
 import app.handset.store.ui.components.HardwareKeyButton
 import app.handset.store.ui.components.HardwareKeyTone
@@ -103,6 +132,7 @@ import app.handset.store.ui.components.HorizontalHairline
 import app.handset.store.ui.components.LocalDockVisible
 import app.handset.store.ui.components.LocalNavAnimatedScope
 import app.handset.store.ui.components.LocalOpenDetailKey
+import app.handset.store.ui.components.WavyDownloadBar
 import app.handset.store.ui.components.LocalReducedMotion
 import app.handset.store.ui.components.LocalSharedTransition
 import app.handset.store.ui.screens.AppDetailScreen
@@ -118,6 +148,7 @@ import app.handset.store.ui.theme.HandsetIcon
 import app.handset.store.ui.theme.HandsetTheme
 import app.handset.store.ui.theme.HandsetType
 import app.handset.store.ui.theme.LocalHandsetSounds
+import app.handset.store.ui.theme.LocalStrings
 import app.handset.store.ui.theme.NavIconKind
 import app.handset.store.ui.scanner.DiagnosticSweepOverlay
 import app.handset.store.ui.scanner.InspectOverlay
@@ -138,7 +169,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
-            HandsetTheme(reducedMotion = state.reducedMotion) {
+            HandsetTheme(reducedMotion = state.reducedMotion, languageTag = state.languageTag) {
                 CompositionLocalProvider(LocalHandsetSounds provides vm.sounds) {
                     HandsetRoot(vm) { highRefresh -> setHighRefreshRate(highRefresh) }
                 }
@@ -187,6 +218,7 @@ private fun HandsetRoot(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val tabStateHolder = rememberSaveableStateHolder()
     val view = LocalView.current
+    var showLocaleSetupModal by remember { mutableStateOf(false) }
 
     // Prevent Android system click SFX from doubling up when Handset hardware SFX are active
     SideEffect {
@@ -241,97 +273,32 @@ private fun HandsetRoot(
         state.detailApp?.let { "${state.detailOrigin ?: "app_icon"}:${it.id}" }
     }
 
+    val screenBackdrop = rememberLayerBackdrop()
+    val screenHaze = rememberHazeState()
+
     SharedTransitionLayout {
         CompositionLocalProvider(
             LocalSharedTransition provides this,
             LocalReducedMotion provides state.reducedMotion,
             LocalOpenDetailKey provides activeDetailKey,
             LocalDockVisible provides navShown,
+            LocalScreenBackdrop provides screenBackdrop,
+            LocalHazeState provides screenHaze,
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(HandsetColors.BgChassis),
             ) {
-                Scaffold(
-                    containerColor = Color.Transparent,
-                    topBar = {
-                        Column(modifier = Modifier.statusBarsPadding()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(HandsetDimens.TopBarHeight)
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = buildAnnotatedString {
-                                        append("handset")
-                                        withStyle(SpanStyle(color = HandsetColors.SignalOrange)) {
-                                            append(".")
-                                        }
-                                    },
-                                    style = HandsetType.ScreenTitle.copy(fontSize = 22.sp),
-                                    color = HandsetColors.InkPrimary,
-                                )
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (state.leftoverApkCount > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                                                .background(HandsetColors.BgSurface)
-                                                .border(
-                                                    1.dp,
-                                                    HandsetColors.SignalOrange.copy(alpha = 0.65f),
-                                                    RoundedCornerShape(HandsetDimens.KeyRadius),
-                                                )
-                                                .clickable { vm.cleanDownloadedApks() },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            HandsetIcon(
-                                                kind = NavIconKind.CLEANER,
-                                                tint = HandsetColors.SignalOrange,
-                                                size = 16.dp,
-                                            )
-                                        }
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                                            .background(HandsetColors.BgSurface)
-                                            .border(
-                                                1.dp,
-                                                HandsetColors.BorderHairline,
-                                                RoundedCornerShape(HandsetDimens.KeyRadius),
-                                            )
-                                            .clickable { vm.openSettings() },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        HandsetIcon(
-                                            kind = NavIconKind.SETTINGS,
-                                            tint = HandsetColors.InkSecondary,
-                                            size = 16.dp,
-                                        )
-                                    }
-                                }
-                            }
-                            HorizontalHairline()
-                        }
-                    },
-                ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(hideOnScroll),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(top = innerPadding.calculateTopPadding())
-                            .nestedScroll(hideOnScroll),
+                            .layerBackdrop(screenBackdrop),
                     ) {
                         AnimatedContent(
                             targetState = state.activeTab,
@@ -353,6 +320,8 @@ private fun HandsetRoot(
                                         onOpenScan = vm::startTotalAutoScan,
                                         onOpenPlan = { vm.selectTab(MainTab.PLAN) },
                                         onRefreshCatalog = vm::syncCatalog,
+                                        onOpenSettings = vm::openSettings,
+                                        onOpenReceipt = vm::reopenLastReceipt,
                                     )
                                     MainTab.MORPHE -> MorpheScreen(
                                         state = state,
@@ -362,6 +331,7 @@ private fun HandsetRoot(
                                         onSyncRepo = { vm.syncMorpheRepo(silent = false) },
                                         onChangeRepoSlug = vm::setMorpheRepoSlug,
                                         onDownloadAllMissing = vm::downloadAllMissingMorphe,
+                                        onOpenSettings = vm::openSettings,
                                     )
                                     MainTab.UPGRADE -> UpgradeScreen(
                                         state = state,
@@ -377,6 +347,7 @@ private fun HandsetRoot(
                                         onCancelDownload = vm::cancelDownload,
                                         onTogglePlan = vm::togglePlan,
                                         onLoadCollection = vm::loadStarterCollection,
+                                        onOpenSettings = vm::openSettings,
                                     )
                                     MainTab.PLAN -> PlanScreen(
                                         state = state,
@@ -388,10 +359,12 @@ private fun HandsetRoot(
                                         onInstall = vm::requestInstall,
                                         onCancelDownload = vm::cancelDownload,
                                         onExecutePlan = vm::executePlanBatch,
+                                        onCancelAllDownloads = vm::cancelAllPlanDownloads,
                                         onReprintReceipt = vm::reopenLastReceipt,
                                         onOpenScan = vm::startTotalAutoScan,
                                         onExportObtainium = vm::exportObtainiumJson,
                                         onToast = vm::showToast,
+                                        onOpenSettings = vm::openSettings,
                                     )
                                     MainTab.RADAR -> RadarScreen(
                                         state = state,
@@ -404,6 +377,7 @@ private fun HandsetRoot(
                                         onOpenDetail = vm::openDetail,
                                         onInstall = vm::requestInstall,
                                         onCancelDownload = vm::cancelDownload,
+                                        onOpenSettings = vm::openSettings,
                                     )
                                     MainTab.UPDATES -> UpdatesScreen(
                                         state = state,
@@ -426,22 +400,25 @@ private fun HandsetRoot(
                                         onToggleUseShizuku = vm::toggleUseShizuku,
                                         onCleanApks = vm::cleanDownloadedApks,
                                         onSaveVirusTotalApiKey = vm::saveVirusTotalApiKey,
+                                        onOpenLanguageCurrency = { showLocaleSetupModal = true },
+                                        onOpenSettings = vm::openSettings,
                                     )
                                 }
                             }
                         }
-
-                        // Floating pill dock (slides down on scroll)
-                        FloatingPillDock(
-                            activeTab = state.activeTab,
-                            remainingCount = state.remainingUnswappedCount,
-                            updateCount = state.actionableUpdateCount,
-                            shown = navShown,
-                            reducedMotion = state.reducedMotion,
-                            onSelect = vm::selectTab,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
                     }
+
+                    // True optical Liquid Glass floating 6-tab navigation bar
+                    FloatingPillDock(
+                        activeTab = state.activeTab,
+                        remainingCount = state.remainingUnswappedCount,
+                        updateCount = state.actionableUpdateCount,
+                        shown = navShown,
+                        reducedMotion = state.reducedMotion,
+                        screenBackdrop = screenBackdrop,
+                        onSelect = vm::selectTab,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
 
                 // App detail sheet
@@ -540,7 +517,7 @@ private fun HandsetRoot(
                         reducedMotion = state.reducedMotion,
                         onToggleKeep = vm::toggleDraftKeep,
                         onSelectOption = vm::selectDraftOption,
-                        onToggleCurrency = vm::toggleCurrency,
+                        onToggleCurrency = vm::toggleDraftPreviewCurrency,
                         onFinalizePrintReceipt = vm::finalizeDraftReceipt,
                         onDismiss = vm::dismissDraftConfig,
                     )
@@ -550,12 +527,12 @@ private fun HandsetRoot(
                 AnimatedOverlay(value = state.activeReceipt) { receipt ->
                     ThermalReceiptOverlay(
                         receipt = receipt,
+                        prices = vm.prices,
                         animateOnOpen = state.animateReceipt,
                         haptics = vm.haptics,
                         reducedMotionPref = state.reducedMotion,
                         onToggleLine = vm::toggleReceiptLine,
                         onSelectAlternative = vm::selectReceiptAlternative,
-                        onToggleCurrency = vm::toggleCurrency,
                         onToggleUnofficialInTotal = vm::toggleIncludeUnofficial,
                         onShareList = {
                             vm.closeReceiptAndCommitPlan()
@@ -577,17 +554,18 @@ private fun HandsetRoot(
                         scaleOut(HandsetMotion.fastSpatial(state.reducedMotion), targetScale = 0.92f),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 86.dp, start = 20.dp, end = 20.dp),
+                        .navigationBarsPadding()
+                        .padding(bottom = 102.dp, start = 20.dp, end = 20.dp),
                 ) {
                     state.toastMessage?.let { msg ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                                .background(HandsetColors.BgElevated)
-                                .border(1.dp, HandsetColors.SignalOrange, RoundedCornerShape(HandsetDimens.KeyRadius))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .clip(CircleShape)
+                                .background(Color(0xEB222226))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                                .padding(horizontal = 18.dp, vertical = 10.dp),
                         ) {
-                            Text(msg, style = HandsetType.MonoData, color = HandsetColors.InkPrimary)
+                            Text(msg, color = Color.White, fontSize = 14.sp)
                         }
                     }
                 }
@@ -595,107 +573,23 @@ private fun HandsetRoot(
         }
     }
 
-    // Hardware Settings & Audio Modal Sheet
-    if (state.showSettings) {
-        ModalBottomSheet(
-            onDismissRequest = vm::closeSettings,
-            containerColor = HandsetColors.BgSurface,
-            shape = RoundedCornerShape(topStart = HandsetDimens.CardRadius, topEnd = HandsetDimens.CardRadius),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("HANDSET SYSTEM SETTINGS", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
-                    HardwareKeyButton(label = "DONE", tone = HardwareKeyTone.DARK_ACTIVE, onClick = vm::closeSettings)
-                }
-                HorizontalHairline()
-
-                SettingSheetToggle("TACTILE SOUNDS", if (state.soundEffects) "ON" else "OFF", state.soundEffects) {
-                    vm.toggleSoundEffects()
-                }
-                if (state.soundEffects) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            "SFX VOLUME · ${(state.soundVolume * 100).toInt()}%",
-                            style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                            color = HandsetColors.InkSecondary,
-                        )
-                        Slider(
-                            value = state.soundVolume,
-                            onValueChange = vm::setSoundVolume,
-                            valueRange = 0f..1f,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = HandsetColors.SignalOrange,
-                                activeTrackColor = HandsetColors.SignalOrange,
-                                inactiveTrackColor = HandsetColors.BorderActive,
-                            ),
-                        )
-                    }
-                    SettingSheetToggle("SCROLL DETENT TICKS", if (state.soundScrollTicks) "ON" else "OFF", state.soundScrollTicks) {
-                        vm.toggleSoundScrollTicks()
-                    }
-                    SettingSheetToggle("RESPECT SILENT / DND", if (state.soundRespectSilent) "ON" else "OFF", state.soundRespectSilent) {
-                        vm.toggleSoundRespectSilent()
-                    }
-                }
-
-                SettingSheetToggle(
-                    "SHIZUKU SILENT INSTALLER",
-                    when {
-                        state.useShizuku && ShizukuInstaller.hasPermission() -> "ACTIVE"
-                        ShizukuInstaller.isAvailable() -> "AVAILABLE"
-                        else -> "OFF"
-                    },
-                    state.useShizuku,
-                ) {
-                    vm.toggleUseShizuku()
-                }
-
-                SettingSheetToggle("CURRENCY", state.currency, true) {
-                    vm.toggleCurrency()
-                }
-
-                SettingSheetToggle("REDUCED MOTION", if (state.reducedMotion) "ON" else "OFF", state.reducedMotion) {
-                    vm.setReducedMotion(!state.reducedMotion)
-                }
-
-                if (state.leftoverApkCount > 0) {
-                    HardwareKeyButton(
-                        label = "PURGE ${state.leftoverApkCount} CACHED APKS",
-                        tone = HardwareKeyTone.DANGER,
-                        modifier = Modifier.fillMaxWidth(),
-                        minHeight = 40.dp,
-                        onClick = {
-                            vm.cleanDownloadedApks()
-                            vm.closeSettings()
-                        },
-                    )
-                }
-
-                Text(
-                    text = "Handset Store · GPL-3.0",
-                    style = HandsetType.MonoData.copy(fontSize = 10.sp),
-                    color = HandsetColors.InkTelemetry,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
-                )
-            }
-        }
-    }
+    // Grouped iOS Expandable Settings Modal Sheet
+    SettingsModalSheet(
+        visible = state.showSettings,
+        state = state,
+        onDismiss = vm::closeSettings,
+        onSelectLanguage = vm::setLanguage,
+        onSelectCurrency = vm::setCurrency,
+        onToggleSound = vm::toggleSoundEffects,
+        onToggleReducedMotion = { vm.setReducedMotion(!state.reducedMotion) },
+        onToggleShizuku = vm::toggleUseShizuku,
+        onToggleIncludeUnofficial = vm::toggleIncludeUnofficial,
+        onCleanApks = {
+            vm.cleanDownloadedApks()
+            vm.closeSettings()
+        },
+        onSetVtKey = vm::saveVirusTotalApiKey,
+    )
 
     // One-time Unofficial Warning Bottom Sheet
     state.pendingUnofficialApp?.let { pending ->
@@ -770,6 +664,278 @@ private fun HandsetRoot(
         )
     }
 
+    // First-run Language & Currency setup sheet (or opened from Settings/Tools)
+    if (state.showOnboardingSetup || showLocaleSetupModal) {
+        val str = LocalStrings.current
+        var selectedLang by remember(state.languageTag) { mutableStateOf(state.languageTag) }
+        var selectedCurrency by remember(state.currency) { mutableStateOf(state.currency) }
+        var currencyQuery by remember { mutableStateOf("") }
+        val orderedCurrencies = remember(state.currency) {
+            CurrencyCatalog.orderedForSelection(state.currency)
+        }
+        val filteredCurrencies = remember(currencyQuery, orderedCurrencies) {
+            val q = currencyQuery.trim().lowercase()
+            if (q.isEmpty()) orderedCurrencies
+            else orderedCurrencies.filter {
+                it.code.lowercase().contains(q) ||
+                    it.name.lowercase().contains(q) ||
+                    it.country.lowercase().contains(q)
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = {
+                if (showLocaleSetupModal) showLocaleSetupModal = false
+                else vm.completeOnboardingSetup(selectedLang, selectedCurrency)
+            },
+            containerColor = HandsetColors.BgSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(str.welcomeTitle, style = HandsetType.ScreenTitle.copy(fontSize = 24.sp), color = HandsetColors.InkPrimary)
+                Text(str.welcomeSubtitle, style = HandsetType.BodySmall, color = HandsetColors.InkSecondary)
+
+                Text(str.languageLabel, style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(LanguageCatalog.SUPPORTED, key = { it.tag }) { lang ->
+                        val active = lang.tag == selectedLang
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(CircleShape)
+                                .background(if (active) HandsetColors.SignalOrange else HandsetColors.BgElevated)
+                                .border(0.5.dp, if (active) Color.White.copy(alpha = 0.25f) else HandsetColors.BorderHairline, CircleShape)
+                                .clickable { selectedLang = lang.tag }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = lang.nativeName,
+                                style = HandsetType.BodySmall.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+
+                Text("${str.currencyLabel} · $selectedCurrency", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .background(HandsetColors.BgWell)
+                        .border(0.5.dp, HandsetColors.BorderActive, CircleShape)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (currencyQuery.isEmpty()) {
+                        Text("Search currency or country (USD, INR, EUR…)", style = HandsetType.BodySmall, color = HandsetColors.InkTelemetry)
+                    }
+                    BasicTextField(
+                        value = currencyQuery,
+                        onValueChange = { currencyQuery = it },
+                        singleLine = true,
+                        textStyle = HandsetType.BodySmall.copy(color = HandsetColors.InkPrimary),
+                        cursorBrush = SolidColor(HandsetColors.SignalOrange),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filteredCurrencies, key = { it.code }) { cur ->
+                        val active = cur.code == selectedCurrency
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(CircleShape)
+                                .background(if (active) HandsetColors.SignalOrange else HandsetColors.BgElevated)
+                                .border(0.5.dp, if (active) Color.White.copy(alpha = 0.25f) else HandsetColors.BorderHairline, CircleShape)
+                                .clickable { selectedCurrency = cur.code }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${cur.code} · ${cur.symbol.trim()}",
+                                style = HandsetType.BodySmall.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                HardwareKeyButton(
+                    label = str.continueLabel,
+                    tone = HardwareKeyTone.PRIMARY_ORANGE,
+                    modifier = Modifier.fillMaxWidth(),
+                    minHeight = 46.dp,
+                    onClick = {
+                        vm.completeOnboardingSetup(selectedLang, selectedCurrency)
+                        showLocaleSetupModal = false
+                    },
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
+    if (state.showOnboardingScanPrompt && !state.showOnboardingSetup) {
+        AlertDialog(
+            onDismissRequest = vm::dismissOnboardingScanPrompt,
+            containerColor = HandsetColors.BgSurface,
+            title = {
+                Text("Scan Your Phone?", style = HandsetType.CardTitle, color = HandsetColors.InkPrimary)
+            },
+            text = {
+                Text(
+                    "Scan installed apps now to spot paid subscriptions and trackers you can replace for free, then print your savings receipt.",
+                    style = HandsetType.BodySmall,
+                    color = HandsetColors.InkSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = vm::acceptOnboardingScanPrompt) {
+                    Text("SCAN NOW", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::dismissOnboardingScanPrompt) {
+                    Text("LATER", style = HandsetType.Telemetry, color = HandsetColors.InkSecondary)
+                }
+            },
+        )
+    }
+
+    // Immediate Self-Update Prompt on launch
+    state.selfUpdatePrompt?.let { upd ->
+        val dl = state.downloadStates[upd.app.id] ?: AppInstallProgress.Idle
+        ModalBottomSheet(
+            onDismissRequest = vm::dismissSelfUpdatePrompt,
+            containerColor = HandsetColors.BgSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("UPDATE AVAILABLE", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                Text(
+                    "Handset Store ${upd.latestVersion}",
+                    style = HandsetType.ScreenTitle.copy(fontSize = 24.sp),
+                    color = HandsetColors.InkPrimary,
+                )
+                Text(
+                    "Installed: v${upd.installedVersion} → New: ${upd.latestVersion}",
+                    style = HandsetType.MonoData,
+                    color = HandsetColors.InkSecondary,
+                )
+                if (upd.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = upd.releaseNotes.lines().take(6).joinToString("\n"),
+                        style = HandsetType.BodySmall,
+                        color = HandsetColors.InkSecondary,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (dl.isActiveDownload) {
+                    val frac = if (dl is AppInstallProgress.Downloading && dl.totalBytes > 0L) dl.fraction else null
+                    WavyDownloadBar(
+                        label = "Downloading ${upd.latestVersion}…",
+                        fraction = frac,
+                        onCancel = { vm.cancelDownload(upd.app.id) },
+                    )
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HardwareKeyButton(
+                            label = "Later",
+                            tone = HardwareKeyTone.MUTED,
+                            modifier = Modifier.weight(1f),
+                            minHeight = 44.dp,
+                            onClick = vm::dismissSelfUpdatePrompt,
+                        )
+                        HardwareKeyButton(
+                            label = "Update Now",
+                            tone = HardwareKeyTone.PRIMARY_ORANGE,
+                            modifier = Modifier.weight(1.4f),
+                            minHeight = 44.dp,
+                            onClick = vm::installSelfUpdate,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
+    // Optional Feedback Prompt after 3+ launches
+    state.feedbackPrompt?.let { fp ->
+        var draftFeedback by remember(fp.config.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = vm::dismissFeedbackPrompt,
+            containerColor = HandsetColors.BgSurface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(fp.config.title, style = HandsetType.CardTitle, color = HandsetColors.InkPrimary)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(fp.config.question, style = HandsetType.BodySmall, color = HandsetColors.InkSecondary)
+                    OutlinedTextField(
+                        value = draftFeedback,
+                        onValueChange = { draftFeedback = it },
+                        placeholder = { Text("Share a suggestion…", color = HandsetColors.InkTelemetry) },
+                        singleLine = false,
+                        maxLines = 4,
+                        enabled = !fp.submitting,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = HandsetColors.SignalOrange,
+                            unfocusedBorderColor = HandsetColors.BorderActive,
+                            focusedTextColor = HandsetColors.InkPrimary,
+                            unfocusedTextColor = HandsetColors.InkPrimary,
+                            focusedContainerColor = HandsetColors.BgWell,
+                            unfocusedContainerColor = HandsetColors.BgWell,
+                        ),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
+                    )
+                    if (!fp.error.isNullOrBlank()) {
+                        Text(fp.error, style = HandsetType.MonoData, color = HandsetColors.DangerLocked)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !fp.submitting,
+                    onClick = { vm.submitFeedback(draftFeedback) },
+                ) {
+                    Text(
+                        text = if (fp.submitting) "Sending…" else "Send",
+                        style = HandsetType.Telemetry,
+                        color = HandsetColors.SignalOrange,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !fp.submitting,
+                    onClick = vm::dismissFeedbackPrompt,
+                ) {
+                    Text("Skip", style = HandsetType.Telemetry, color = HandsetColors.InkSecondary)
+                }
+            },
+        )
+    }
+
     // Shared Plan Deep-Link Preview
     state.sharedPlanPreview?.let { sharedApps ->
         AlertDialog(
@@ -798,34 +964,6 @@ private fun HandsetRoot(
     }
 }
 
-@Composable
-private fun SettingSheetToggle(
-    label: String,
-    value: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-            .background(HandsetColors.BgWell)
-            .border(1.dp, if (active) HandsetColors.BorderActive else HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.KeyRadius))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = HandsetType.Telemetry.copy(fontSize = 10.sp), color = HandsetColors.InkPrimary)
-        Text(
-            value,
-            style = HandsetType.Telemetry.copy(fontSize = 10.sp),
-            color = if (active) HandsetColors.SignalOrange else HandsetColors.InkTelemetry,
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FloatingPillDock(
@@ -834,6 +972,7 @@ private fun FloatingPillDock(
     updateCount: Int,
     shown: Boolean,
     reducedMotion: Boolean,
+    screenBackdrop: Backdrop?,
     onSelect: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -844,141 +983,32 @@ private fun FloatingPillDock(
     )
     val density = LocalDensity.current
     val navInsetPx = WindowInsets.navigationBars.getBottom(density)
-    val items = remember {
+    val str = LocalStrings.current
+    val tabSpecs = remember(str, remainingCount, updateCount) {
         listOf(
-            Triple(MainTab.HOME, "Store", NavIconKind.HOME),
-            Triple(MainTab.MORPHE, "Morphe", NavIconKind.MORPHE),
-            Triple(MainTab.UPGRADE, "Upgrade", NavIconKind.UPGRADE),
-            Triple(MainTab.PLAN, "Plan", NavIconKind.PLAN),
-            Triple(MainTab.RADAR, "Radar", NavIconKind.RADAR),
-            Triple(MainTab.UPDATES, "Updates", NavIconKind.UPDATES),
+            GlassNavTabSpec(MainTab.HOME, str.tabStore, Icons.Rounded.Apps),
+            GlassNavTabSpec(MainTab.MORPHE, str.tabMorphe, MorpheTabIcon),
+            GlassNavTabSpec(MainTab.UPGRADE, str.tabUpgrade, Icons.Rounded.Shield),
+            GlassNavTabSpec(MainTab.PLAN, str.tabPlan, Icons.Rounded.Checklist, badgeCount = remainingCount),
+            GlassNavTabSpec(MainTab.RADAR, str.tabRadar, Icons.Rounded.Radar),
+            GlassNavTabSpec(MainTab.UPDATES, str.tabUpdates, Icons.Rounded.SystemUpdate, badgeCount = updateCount),
         )
     }
 
     Box(
         modifier = modifier
+            .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
             .graphicsLayer {
                 translationY = drop * (size.height + navInsetPx + 28.dp.toPx())
             },
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = HandsetColors.DockBg.copy(alpha = 0.96f),
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, HandsetColors.BorderActive),
-        ) {
-            Row(
-                modifier = Modifier.padding(5.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEach { (tab, label, icon) ->
-                    val active = tab == activeTab
-                    val pillBg by animateColorAsState(
-                        targetValue = if (active) HandsetColors.SignalOrangeDim else Color.Transparent,
-                        animationSpec = HandsetMotion.fastEffects(reducedMotion),
-                        label = "dockPillBg",
-                    )
-                    val tint by animateColorAsState(
-                        targetValue = if (active) HandsetColors.SignalOrange else HandsetColors.InkTelemetry,
-                        animationSpec = HandsetMotion.fastEffects(reducedMotion),
-                        label = "dockTint",
-                    )
-                    val iconScale = remember { Animatable(1f) }
-                    LaunchedEffect(active, reducedMotion) {
-                        if (active && !reducedMotion) {
-                            iconScale.snapTo(0.78f)
-                            iconScale.animateTo(1f, HandsetMotion.fastSpatial(false))
-                        } else {
-                            iconScale.snapTo(1f)
-                        }
-                    }
-                    val badgeCount = when (tab) {
-                        MainTab.PLAN -> remainingCount
-                        MainTab.UPDATES -> updateCount
-                        else -> 0
-                    }
-                    val interaction = remember(tab) { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .height(44.dp)
-                            .clip(CircleShape)
-                            .background(pillBg)
-                            .then(
-                                if (active) {
-                                    Modifier.border(1.dp, HandsetColors.SignalOrange.copy(alpha = 0.45f), CircleShape)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .selectable(
-                                selected = active,
-                                interactionSource = interaction,
-                                indication = ripple(color = HandsetColors.SignalOrange),
-                                role = Role.Tab,
-                                onClick = { onSelect(tab) },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = if (active) 13.dp else 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box {
-                                HandsetIcon(
-                                    kind = icon,
-                                    tint = tint,
-                                    size = 18.dp,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = iconScale.value
-                                        scaleY = iconScale.value
-                                    },
-                                )
-                                if (badgeCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 6.dp, y = (-5).dp)
-                                            .size(15.dp)
-                                            .clip(CircleShape)
-                                            .background(HandsetColors.SignalOrange)
-                                            .border(1.5.dp, HandsetColors.DockBg, CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (badgeCount > 9) "9+" else badgeCount.toString(),
-                                            style = HandsetType.Telemetry.copy(fontSize = 7.5.sp),
-                                            color = HandsetColors.BgChassis,
-                                        )
-                                    }
-                                }
-                            }
-                            AnimatedVisibility(
-                                visible = active,
-                                enter = expandHorizontally(HandsetMotion.defaultSpatial(reducedMotion)) +
-                                    fadeIn(HandsetMotion.fastEffects(reducedMotion)),
-                                exit = shrinkHorizontally(HandsetMotion.defaultSpatial(reducedMotion)) +
-                                    fadeOut(HandsetMotion.fastEffects(reducedMotion)),
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = HandsetType.Telemetry.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = HandsetColors.InkPrimary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(start = 6.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        IosLiquidGlassNavBar(
+            tabs = tabSpecs,
+            selected = activeTab,
+            onSelect = onSelect,
+            screenBackdrop = screenBackdrop,
+        )
     }
 }

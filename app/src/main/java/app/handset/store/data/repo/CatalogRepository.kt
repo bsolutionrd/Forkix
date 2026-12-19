@@ -2,6 +2,7 @@ package app.handset.store.data.repo
 
 import android.content.Context
 import android.os.Build
+import app.handset.store.BuildConfig
 import app.handset.store.data.catalog.CatalogDataPlane
 import app.handset.store.data.local.CachedAppEntity
 import app.handset.store.data.local.CartridgeEntity
@@ -11,16 +12,20 @@ import app.handset.store.data.model.CartridgeFeed
 import app.handset.store.data.model.CatalogAppRecord
 import app.handset.store.data.model.CatalogIndex
 import app.handset.store.data.model.EffortLevel
+import app.handset.store.data.model.FeedbackPromptConfig
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.HandsetOverlay
 import app.handset.store.data.model.PriceEntry
 import app.handset.store.data.model.ReleaseBucketEntry
 import app.handset.store.data.model.ResolvedReleaseAsset
+import app.handset.store.data.model.SelfUpdateReleaseInfo
 import app.handset.store.data.model.StarterCollection
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
 import app.handset.store.data.model.UpgradeCategory
 import app.handset.store.data.network.HttpClientProvider
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -373,11 +378,12 @@ class CatalogRepository(
      * Queries GitHub Releases directly for new Handset Store versions so self-updates
      * appear immediately without waiting for CDN caches on `@data` to expire.
      */
-    suspend fun fetchSelfUpdateRelease(): ResolvedReleaseAsset? = withContext(Dispatchers.IO) {
+    suspend fun fetchSelfUpdateReleaseInfo(): SelfUpdateReleaseInfo? = withContext(Dispatchers.IO) {
         runCatching {
             val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$HANDSET_STORE_REPO/releases/latest")
             val ghObj = json.decodeFromString<JsonObject>(ghText)
             val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: return@runCatching null
+            val body = ghObj["body"]?.jsonPrimitive?.content.orEmpty().trim()
             val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
                 val o = el.jsonObject
                 val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
@@ -385,10 +391,60 @@ class CatalogRepository(
                 val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
                 CandidateAsset(n, s, u)
             }.orEmpty()
-            pickBestApkAsset(ghAssets, "apk")?.let { best ->
-                ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
-            }
+            val best = pickBestApkAsset(ghAssets, "apk") ?: return@runCatching null
+            SelfUpdateReleaseInfo(
+                versionTag = tag,
+                releaseNotes = body,
+                asset = ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases"),
+            )
         }.getOrNull()
+    }
+
+    suspend fun fetchSelfUpdateRelease(): ResolvedReleaseAsset? = fetchSelfUpdateReleaseInfo()?.asset
+
+    suspend fun fetchFeedbackConfig(): FeedbackPromptConfig? = withContext(Dispatchers.IO) {
+        val remote = runCatching {
+            val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.MAIN_MIRRORS, "feedback.json")
+            json.decodeFromString<FeedbackPromptConfig>(bytes.decodeToString())
+        }.getOrNull()
+        when {
+            remote != null -> remote
+            BuildConfig.HANDSET_FEEDBACK_URL.isNotBlank() -> FeedbackPromptConfig(
+                endpointUrl = BuildConfig.HANDSET_FEEDBACK_URL,
+                anonKey = BuildConfig.HANDSET_FEEDBACK_KEY,
+            )
+            else -> null
+        }
+    }
+
+    suspend fun submitFeedback(
+        config: FeedbackPromptConfig,
+        message: String,
+        appVersion: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val endpoint = config.endpointUrl.trim()
+            require(endpoint.startsWith("https://")) { "Invalid feedback endpoint" }
+            val trimmed = message.trim()
+            require(trimmed.isNotEmpty()) { "Feedback cannot be empty" }
+            val payload = buildJsonObject {
+                put("message", trimmed)
+                put("prompt_id", config.id)
+                put("app_version", appVersion)
+                put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+                put("android_sdk", Build.VERSION.SDK_INT)
+            }.toString()
+            val headers = buildMap {
+                if (config.anonKey.isNotBlank()) {
+                    put("apikey", config.anonKey)
+                    put("Authorization", "Bearer ${config.anonKey}")
+                }
+                if ("/rest/v1/" in endpoint) {
+                    put("Prefer", "return=minimal")
+                }
+            }
+            HttpClientProvider.postJson(endpoint, payload, headers)
+        }
     }
 
     fun selfStoreFallbackItem(): HandsetAppItem = HandsetAppItem(
@@ -400,7 +456,7 @@ class CatalogRepository(
         iconUrl = "https://raw.githubusercontent.com/$HANDSET_STORE_REPO/main/fastlane/metadata/android/en-US/images/icon.png",
         category = StoreCategory.UTILITY,
         upgradeCategory = UpgradeCategory.OPEN_SOURCE,
-        version = "1.0.1",
+        version = "1.0.2",
         sizeLabel = "2.7 MB",
         repoSlug = HANDSET_STORE_REPO,
         downloadUrl = "https://github.com/$HANDSET_STORE_REPO/releases/latest",

@@ -66,37 +66,37 @@ val JetBrainsMonoFamily = FontFamily(
 
 object HandsetType {
     val HeroTotal = TextStyle(
-        fontFamily = SpaceGroteskFamily,
+        fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.03).sp,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.4).sp,
     )
     val ScreenTitle = TextStyle(
-        fontFamily = SpaceGroteskFamily,
+        fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.02).sp,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp,
     )
     val CardTitle = TextStyle(
-        fontFamily = SpaceGroteskFamily,
+        fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
+        fontSize = 17.sp,
         lineHeight = 22.sp,
-        letterSpacing = (-0.015).sp,
+        letterSpacing = (-0.3).sp,
     )
     val Body = TextStyle(
         fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.5.sp,
-        lineHeight = 21.5.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
     )
     val BodySmall = TextStyle(
         fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 18.5.sp,
+        lineHeight = 18.sp,
     )
     val ReceiptBody = TextStyle(
         fontFamily = JetBrainsMonoFamily,
@@ -107,18 +107,18 @@ object HandsetType {
         fontFeatureSettings = "tnum",
     )
     val Telemetry = TextStyle(
-        fontFamily = JetBrainsMonoFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.5.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.8.sp,
+        fontFamily = PlusJakartaFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.5.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.3.sp,
         fontFeatureSettings = "tnum",
     )
     val MonoData = TextStyle(
-        fontFamily = JetBrainsMonoFamily,
+        fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 16.sp,
         fontFeatureSettings = "tnum",
     )
 }

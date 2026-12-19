@@ -13,16 +13,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -32,6 +40,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,22 +62,24 @@ import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.radar.RadarDiscoveryPreset
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.ui.HandsetUiState
+import app.handset.store.ui.components.ActionPillVariant
 import app.handset.store.ui.components.AppIconWell
-import app.handset.store.ui.components.DotMatrixSurface
-import app.handset.store.ui.components.HandsetMotion
-import app.handset.store.ui.components.HardwareKeyButton
-import app.handset.store.ui.components.HardwareKeyTone
-import app.handset.store.ui.components.HardwareSectionHeader
+import app.handset.store.ui.components.IosAppActionPill
+import app.handset.store.ui.components.IosGroupedCard
+import app.handset.store.ui.components.IosGroupedNavigationRow
+import app.handset.store.ui.components.IosLiquidGlassCircleButton
+import app.handset.store.ui.components.IosLiquidSwitch
+import app.handset.store.ui.components.IosProgressiveStatusBarBlur
+import app.handset.store.ui.components.LargeScreenHeader
+import app.handset.store.ui.components.LocalHazeState
 import app.handset.store.ui.components.StorePtrIndicator
-import app.handset.store.ui.components.bottomHairline
-import app.handset.store.ui.components.hardwarePress
-import app.handset.store.ui.components.reveal
 import app.handset.store.ui.theme.HandsetColors
-import app.handset.store.ui.theme.HandsetDimens
-import app.handset.store.ui.theme.HandsetSoundEvent
 import app.handset.store.ui.theme.HandsetType
 import app.handset.store.ui.theme.LocalHandsetSounds
+import app.handset.store.ui.theme.LocalStrings
 import app.handset.store.ui.theme.ScrollTickEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,8 +94,10 @@ fun RadarScreen(
     onOpenDetail: (HandsetAppItem, String) -> Unit,
     onInstall: (HandsetAppItem) -> Unit,
     onCancelDownload: (String) -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val sounds = LocalHandsetSounds.current
+    val str = LocalStrings.current
     val listState = rememberLazyListState()
     ScrollTickEffect(listState)
     var showAddDialog by remember { mutableStateOf(false) }
@@ -94,202 +111,209 @@ fun RadarScreen(
         }
     }
 
+    val showStatusBlur by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+    }
+    val screenHaze = LocalHazeState.current ?: rememberHazeState()
     val ptrState = rememberPullToRefreshState()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshingRadar,
-            onRefresh = onRefreshRadar,
-            state = ptrState,
-            modifier = Modifier.fillMaxSize(),
-            indicator = {
-                StorePtrIndicator(
-                    state = ptrState,
-                    refreshing = state.isRefreshingRadar,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
-        ) {
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshingRadar,
+        onRefresh = onRefreshRadar,
+        state = ptrState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        indicator = {
+            StorePtrIndicator(
+                state = ptrState,
+                refreshing = state.isRefreshingRadar,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(screenHaze),
+                contentPadding = PaddingValues(bottom = 128.dp),
             ) {
-                item("radar_cockpit") {
-                    DotMatrixSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                            .background(HandsetColors.BgSurface)
-                            .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                            .padding(14.dp),
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("REPO RADAR · TRACKER", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
-                                    Text(
-                                        "${state.radarEntries.size} Custom Sources Tracked",
-                                        style = HandsetType.CardTitle,
-                                        color = HandsetColors.InkPrimary,
-                                    )
-                                }
-                                HardwareKeyButton(
-                                    label = "+ ADD REPO",
-                                    tone = HardwareKeyTone.PRIMARY_ORANGE,
-                                    onClick = { showAddDialog = true },
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Follow any GitHub, GitLab, Codeberg, or F-Droid repository straight from upstream releases.",
-                                style = HandsetType.BodySmall,
-                                color = HandsetColors.InkSecondary,
-                            )
+                item("radar_header") {
+                    LargeScreenHeader(
+                        title = str.tabRadar,
+                        subtitle = "${state.radarEntries.size} Sources Tracked",
+                        actions = {
                             if (state.radarEntries.isNotEmpty()) {
-                                Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(36.dp)
-                                            .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                                            .background(HandsetColors.BgWell)
-                                            .border(1.dp, HandsetColors.BorderActive, RoundedCornerShape(HandsetDimens.KeyRadius))
-                                            .padding(horizontal = 10.dp),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
-                                        if (searchQuery.isEmpty()) {
-                                            Text("Filter tracked repos…", style = HandsetType.MonoData, color = HandsetColors.InkTelemetry)
-                                        }
-                                        BasicTextField(
-                                            value = searchQuery,
-                                            onValueChange = { searchQuery = it },
-                                            singleLine = true,
-                                            textStyle = HandsetType.MonoData.copy(color = HandsetColors.InkPrimary),
-                                            cursorBrush = SolidColor(HandsetColors.SignalOrange),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
-                                    HardwareKeyButton(
-                                        label = if (state.isRefreshingRadar) "SYNCING…" else "REFRESH",
-                                        tone = HardwareKeyTone.DARK_ACTIVE,
-                                        minHeight = 36.dp,
-                                        onClick = onRefreshRadar,
-                                    )
+                                IosLiquidGlassCircleButton(
+                                    onClick = onRefreshRadar,
+                                    size = 38.dp,
+                                    contentDescription = "Refresh Radar",
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
                                 }
                             }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+                            IosLiquidGlassCircleButton(
+                                onClick = { showAddDialog = true },
+                                size = 38.dp,
+                                contentDescription = "Add Repo",
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = HandsetColors.AccentBlue, modifier = Modifier.size(21.dp))
+                            }
+                            IosLiquidGlassCircleButton(
+                                onClick = onOpenSettings,
+                                size = 38.dp,
+                                contentDescription = "Settings",
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+                            }
+                        },
+                    )
                 }
 
-                // Quick-add discovery strip
+                if (state.radarEntries.isNotEmpty()) {
+                    item("radar_search") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 4.dp)
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .padding(horizontal = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = HandsetColors.InkSecondary, modifier = Modifier.size(19.dp))
+                            Spacer(Modifier.width(9.dp))
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = HandsetType.Body.copy(fontSize = 15.sp, color = Color.White),
+                                cursorBrush = SolidColor(HandsetColors.AccentBlue),
+                                modifier = Modifier.fillMaxWidth(),
+                                decorationBox = { inner ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text("Filter tracked repos…", color = HandsetColors.InkSecondary, fontSize = 15.sp)
+                                        }
+                                        inner()
+                                    }
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
+                }
+
                 item("radar_discover") {
-                    HardwareSectionHeader(
-                        title = "DISCOVER UPSTREAM REPOS",
-                        count = discoveryPresets.size,
-                        active = false,
+                    Text(
+                        text = "Discover Repositories",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(discoveryPresets, key = { it.repoUrl }) { preset ->
                             val alreadyAdded = state.radarEntries.any { it.repoUrl.equals(preset.repoUrl, ignoreCase = true) }
-                            Column(
+                            IosGroupedCard(
                                 modifier = Modifier
-                                    .width(224.dp)
-                                    .hardwarePress(
-                                        shape = RoundedCornerShape(HandsetDimens.CardRadius),
-                                        onClick = {
-                                            if (!alreadyAdded) {
-                                                onAddRepo(preset.repoUrl, preset.name, preset.packageName, false)
-                                            }
-                                        },
-                                    )
-                                    .background(HandsetColors.BgSurface)
-                                    .border(
-                                        1.dp,
-                                        if (alreadyAdded) HandsetColors.TrustVerified.copy(alpha = 0.4f) else HandsetColors.BorderHairline,
-                                        RoundedCornerShape(HandsetDimens.CardRadius),
-                                    )
-                                    .padding(12.dp),
+                                    .width(248.dp)
+                                    .clickable(enabled = !alreadyAdded) {
+                                        onAddRepo(preset.repoUrl, preset.name, preset.packageName, false)
+                                    },
+                                cornerRadius = 20.dp,
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = preset.name,
+                                            color = Color.White,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        IosAppActionPill(
+                                            label = if (alreadyAdded) "ADDED" else "TRACK",
+                                            variant = if (alreadyAdded) ActionPillVariant.DONE_GREEN else ActionPillVariant.SECONDARY_GRAY,
+                                            enabled = !alreadyAdded,
+                                            onClick = { onAddRepo(preset.repoUrl, preset.name, preset.packageName, false) },
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
                                     Text(
-                                        preset.name,
-                                        style = HandsetType.CardTitle.copy(fontSize = 14.5.sp),
-                                        color = HandsetColors.InkPrimary,
-                                        maxLines = 1,
+                                        text = preset.description,
+                                        color = HandsetColors.InkSecondary,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        minLines = 2,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    HardwareKeyButton(
-                                        label = if (alreadyAdded) "ADDED" else "+ TRACK",
-                                        tone = if (alreadyAdded) HardwareKeyTone.DONE_GREEN else HardwareKeyTone.DARK_ACTIVE,
-                                        minHeight = 26.dp,
-                                        horizontalPad = 8.dp,
-                                        verticalPad = 4.dp,
-                                        enabled = !alreadyAdded,
-                                        onClick = { onAddRepo(preset.repoUrl, preset.name, preset.packageName, false) },
                                     )
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    preset.description,
-                                    style = HandsetType.BodySmall.copy(fontSize = 11.5.sp),
-                                    color = HandsetColors.InkSecondary,
-                                    minLines = 2,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
 
-                item("radar_list_hdr") {
-                    HardwareSectionHeader(
-                        title = "TRACKED FEEDS",
-                        count = filtered.size,
-                        active = filtered.isNotEmpty(),
-                    )
+                item("radar_feeds_hdr") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Tracked Feeds",
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                        )
+                        Text("${filtered.size}", color = HandsetColors.InkSecondary, fontSize = 14.sp)
+                    }
                 }
 
                 if (filtered.isEmpty()) {
                     item("radar_empty") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                                .background(HandsetColors.BgSurface)
-                                .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                                .padding(16.dp),
-                        ) {
-                            Text(
-                                text = if (state.radarEntries.isEmpty()) "Radar is empty" else "No matching repos",
-                                style = HandsetType.CardTitle,
-                                color = HandsetColors.InkPrimary,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Tap + ADD REPO or pick a repository above to track upstream APK releases.",
-                                style = HandsetType.BodySmall,
-                                color = HandsetColors.InkSecondary,
-                            )
+                        IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text(
+                                    text = if (state.radarEntries.isEmpty()) "Radar is empty" else "No matching repos",
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Tap + above or track a preset repository to follow GitHub, GitLab, Codeberg, or F-Droid releases directly.",
+                                    color = HandsetColors.InkSecondary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                IosAppActionPill(
+                                    label = "Add Repository",
+                                    variant = ActionPillVariant.PRIMARY_BLUE,
+                                    onClick = { showAddDialog = true },
+                                )
+                            }
                         }
                     }
                 } else {
@@ -297,9 +321,9 @@ fun RadarScreen(
                         val app = remember(entry) { toAppItem(entry) }
                         val dl = state.downloadStates[app.id] ?: AppInstallProgress.Idle
                         val isInstalled = app.packageName.isNotBlank() && app.packageName in state.installedPackageNames
-
                         val currentOnRemove by rememberUpdatedState(onRemoveRepo)
                         val dismissState = rememberSwipeToDismissBoxState()
+
                         LaunchedEffect(dismissState.currentValue, entry.id) {
                             if (dismissState.currentValue == SwipeToDismissBoxValue.StartToEnd ||
                                 dismissState.currentValue == SwipeToDismissBoxValue.EndToStart
@@ -311,25 +335,16 @@ fun RadarScreen(
 
                         SwipeToDismissBox(
                             state = dismissState,
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                fadeOutSpec = null,
-                                placementSpec = HandsetMotion.defaultSpatial(),
-                            ),
                             backgroundContent = {
                                 if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .background(HandsetColors.DangerLockedDim)
-                                            .padding(horizontal = 18.dp),
-                                        contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
-                                            Alignment.CenterStart
-                                        } else {
-                                            Alignment.CenterEnd
-                                        },
+                                            .padding(horizontal = 20.dp),
+                                        contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
                                     ) {
-                                        Text("UNTRACK REPO", style = HandsetType.Telemetry, color = HandsetColors.DangerLocked)
+                                        Text("Untrack", color = HandsetColors.DangerLocked, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             },
@@ -337,63 +352,60 @@ fun RadarScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .reveal(idx)
-                                    .background(HandsetColors.BgChassis)
-                                    .bottomHairline()
+                                    .background(Color.Black)
                                     .clickable {
-                                        sounds?.play(HandsetSoundEvent.CLICK)
+                                        sounds?.tap()
                                         onOpenDetail(app, "radar")
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                                    .drawBehind {
+                                        if (idx < filtered.lastIndex) {
+                                            drawLine(
+                                                color = Color.White.copy(alpha = 0.10f),
+                                                start = Offset(70.dp.toPx(), size.height + 10.dp.toPx()),
+                                                end = Offset(size.width, size.height + 10.dp.toPx()),
+                                                strokeWidth = 0.5.dp.toPx(),
+                                            )
+                                        }
+                                    },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                AppIconWell(app = app, sizeDp = 44, sharedKey = "radar:${app.id}")
-                                Spacer(Modifier.width(12.dp))
+                                AppIconWell(app = app, sizeDp = 54, sharedKey = "radar:${app.id}", progress = dl)
+                                Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        entry.name,
-                                        style = HandsetType.CardTitle.copy(fontSize = 15.5.sp),
-                                        color = HandsetColors.InkPrimary,
+                                        text = entry.name,
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val sub = listOfNotNull(
+                                        entry.latestVersion.takeIf { it.isNotBlank() },
+                                        entry.sizeLabel.takeIf { it.isNotBlank() },
+                                        if (entry.includePreReleases) "Pre-releases" else "Stable",
+                                    ).joinToString(" · ")
+                                    Text(
+                                        text = sub.ifBlank { "${entry.sourceKind} · ${app.repoSlug}" },
+                                        color = HandsetColors.InkSecondary,
+                                        fontSize = 13.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        "${entry.sourceKind} · ${app.repoSlug}",
-                                        style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                                        color = HandsetColors.InkTelemetry,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        text = if (entry.includePreReleases) "Switch to Stable" else "Track Pre-releases",
+                                        color = HandsetColors.AccentBlue,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.clickable { onTogglePreRelease(entry) },
                                     )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = listOfNotNull(
-                                                entry.latestVersion.takeIf { it.isNotBlank() },
-                                                entry.sizeLabel.takeIf { it.isNotBlank() },
-                                            ).joinToString(" · "),
-                                            style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                                            color = HandsetColors.SignalOrange,
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            text = if (entry.includePreReleases) "[PRE-RELEASE]" else "[STABLE]",
-                                            style = HandsetType.Telemetry.copy(fontSize = 9.sp),
-                                            color = if (entry.includePreReleases) HandsetColors.TrustUnofficial else HandsetColors.InkTelemetry,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .clickable { onTogglePreRelease(entry) }
-                                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                                        )
-                                    }
                                 }
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(10.dp))
                                 StoreActionPill(
                                     isInstalled = isInstalled,
                                     progress = dl,
                                     subtleGetPill = true,
-                                    compact = true,
                                     onInstall = { onInstall(app) },
                                     onCancel = { onCancelDownload(app.id) },
                                 )
@@ -401,6 +413,13 @@ fun RadarScreen(
                         }
                     }
                 }
+            }
+
+            if (showStatusBlur) {
+                IosProgressiveStatusBarBlur(
+                    hazeState = screenHaze,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
     }
@@ -413,24 +432,26 @@ fun RadarScreen(
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            containerColor = HandsetColors.BgSurface,
-            shape = RoundedCornerShape(HandsetDimens.CardRadius),
-            title = { Text("Add Radar Repository", style = HandsetType.CardTitle, color = HandsetColors.InkPrimary) },
+            containerColor = Color(0xFF1C1C1E),
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("Add Repository", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Enter a GitHub (owner/repo or URL), GitLab, Codeberg, or F-Droid package URL.",
-                        style = HandsetType.BodySmall,
                         color = HandsetColors.InkSecondary,
+                        fontSize = 13.5.sp,
                     )
-                    RadarField(value = repoUrl, onValueChange = { repoUrl = it }, placeholder = "owner/repo or https://github.com/...")
-                    RadarField(value = customName, onValueChange = { customName = it }, placeholder = "Optional custom display name")
-                    RadarField(value = customPkg, onValueChange = { customPkg = it }, placeholder = "Optional Android package ID")
-                    SettingToggleRow(
-                        title = "TRACK PRE-RELEASES",
-                        valueLabel = if (includePre) "ON" else "OFF",
-                        active = includePre,
-                        onClick = { includePre = !includePre },
+                    RadarField(repoUrl, { repoUrl = it }, "owner/repo or https://github.com/...")
+                    RadarField(customName, { customName = it }, "Display name (optional)")
+                    RadarField(customPkg, { customPkg = it }, "Android package ID (optional)")
+                    IosGroupedNavigationRow(
+                        title = "Track Pre-Releases",
+                        showChevron = false,
+                        showDivider = false,
+                        trailing = {
+                            IosLiquidSwitch(checked = includePre, onCheckedChange = { includePre = it })
+                        },
                     )
                 }
             },
@@ -442,12 +463,12 @@ fun RadarScreen(
                         showAddDialog = false
                     },
                 ) {
-                    Text("ADD TO RADAR", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                    Text("Add", color = HandsetColors.AccentBlue, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) {
-                    Text("CANCEL", style = HandsetType.Telemetry, color = HandsetColors.InkSecondary)
+                    Text("Cancel", color = HandsetColors.InkSecondary)
                 }
             },
         )
@@ -464,21 +485,20 @@ private fun RadarField(
         modifier = Modifier
             .fillMaxWidth()
             .height(42.dp)
-            .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-            .background(HandsetColors.BgWell)
-            .border(1.dp, HandsetColors.BorderActive, RoundedCornerShape(HandsetDimens.KeyRadius))
-            .padding(horizontal = 10.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF2C2C2E))
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (value.isEmpty()) {
-            Text(placeholder, style = HandsetType.MonoData, color = HandsetColors.InkTelemetry, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(placeholder, color = HandsetColors.InkTelemetry, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = HandsetType.MonoData.copy(color = HandsetColors.InkPrimary),
-            cursorBrush = SolidColor(HandsetColors.SignalOrange),
+            textStyle = HandsetType.BodySmall.copy(fontSize = 14.sp, color = Color.White),
+            cursorBrush = SolidColor(HandsetColors.AccentBlue),
             modifier = Modifier.fillMaxWidth(),
         )
     }

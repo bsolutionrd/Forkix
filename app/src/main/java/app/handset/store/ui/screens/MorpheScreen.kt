@@ -13,17 +13,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,36 +46,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.ui.HandsetUiState
+import app.handset.store.ui.components.ActionPillVariant
 import app.handset.store.ui.components.AppIconWell
-import app.handset.store.ui.components.DotMatrixSurface
-import app.handset.store.ui.components.HandsetMotion
-import app.handset.store.ui.components.HardwareKeyButton
-import app.handset.store.ui.components.HardwareKeyTone
-import app.handset.store.ui.components.HardwareSectionHeader
+import app.handset.store.ui.components.IosAppActionPill
+import app.handset.store.ui.components.IosCategoryPillRow
+import app.handset.store.ui.components.IosCategoryPillSpec
+import app.handset.store.ui.components.IosGroupedCard
+import app.handset.store.ui.components.IosLiquidGlassCircleButton
+import app.handset.store.ui.components.IosProgressiveStatusBarBlur
+import app.handset.store.ui.components.LargeScreenHeader
+import app.handset.store.ui.components.LocalHazeState
 import app.handset.store.ui.components.StorePtrIndicator
-import app.handset.store.ui.components.UnderlineTabRail
-import app.handset.store.ui.components.hardwarePress
-import app.handset.store.ui.components.reveal
-import app.handset.store.ui.components.segmentedCardShape
 import app.handset.store.ui.theme.HandsetColors
-import app.handset.store.ui.theme.HandsetDimens
-import app.handset.store.ui.theme.HandsetIcon
-import app.handset.store.ui.theme.HandsetSoundEvent
 import app.handset.store.ui.theme.HandsetType
 import app.handset.store.ui.theme.LocalHandsetSounds
-import app.handset.store.ui.theme.NavIconKind
+import app.handset.store.ui.theme.LocalStrings
 import app.handset.store.ui.theme.ScrollTickEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private enum class MorpheFilterGroup(val label: String) {
     ALL("All"),
@@ -69,7 +83,7 @@ private enum class MorpheFilterGroup(val label: String) {
     SOCIAL("Social"),
     PRODUCTIVITY("Productivity"),
     CUSTOMIZATION("Customization"),
-    UTILITY("Utility & Health"),
+    UTILITY("Utility"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,10 +94,12 @@ fun MorpheScreen(
     onInstall: (HandsetAppItem) -> Unit,
     onCancelDownload: (String) -> Unit,
     onSyncRepo: () -> Unit,
-    onChangeRepoSlug: (String) -> Unit,
-    onDownloadAllMissing: (List<HandsetAppItem>) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onChangeRepoSlug: (String) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onDownloadAllMissing: (List<HandsetAppItem>) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val sounds = LocalHandsetSounds.current
+    val str = LocalStrings.current
     val listState = rememberLazyListState()
     ScrollTickEffect(listState)
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -131,231 +147,241 @@ fun MorpheScreen(
         }
     }
 
-    val missingDisplayedCount = remember(displayedBuilds, state.installedPackageNames) {
-        displayedBuilds.count { it.packageName.isBlank() || it.packageName !in state.installedPackageNames }
+    val pills = remember {
+        listOf(
+            IosCategoryPillSpec(MorpheFilterGroup.ALL, "All", Icons.Rounded.Apps),
+            IosCategoryPillSpec(MorpheFilterGroup.MEDIA, "Media", Icons.Rounded.PlayCircleOutline),
+            IosCategoryPillSpec(MorpheFilterGroup.SOCIAL, "Social", Icons.Rounded.AutoAwesome),
+            IosCategoryPillSpec(MorpheFilterGroup.PRODUCTIVITY, "Productivity", Icons.Rounded.TaskAlt),
+            IosCategoryPillSpec(MorpheFilterGroup.CUSTOMIZATION, "Custom", Icons.Rounded.Palette),
+            IosCategoryPillSpec(MorpheFilterGroup.UTILITY, "Utility", Icons.Rounded.Build),
+        )
     }
 
+    val showStatusBlur by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+    }
+    val screenHaze = LocalHazeState.current ?: rememberHazeState()
     val ptrState = rememberPullToRefreshState()
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Pinned Search + Batch Action Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp)
-                    .clip(RoundedCornerShape(HandsetDimens.KeyRadius))
-                    .background(HandsetColors.BgSurface)
-                    .border(1.dp, HandsetColors.BorderActive, RoundedCornerShape(HandsetDimens.KeyRadius))
-                    .padding(start = 12.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HandsetIcon(
-                    kind = NavIconKind.FIND,
-                    tint = if (searchQuery.isNotEmpty()) HandsetColors.SignalOrange else HandsetColors.InkSecondary,
-                    size = 16.dp,
-                )
-                Spacer(Modifier.width(8.dp))
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = HandsetType.Body.copy(fontSize = 14.sp, color = HandsetColors.InkPrimary),
-                    cursorBrush = SolidColor(HandsetColors.SignalOrange),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search ${allMorpheBuilds.size} Morphe builds…",
-                                    style = HandsetType.Body.copy(fontSize = 14.sp),
-                                    color = HandsetColors.InkTelemetry,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            inner()
-                        }
-                    },
-                )
-                if (searchQuery.isNotEmpty()) {
-                    Text(
-                        text = "✕",
-                        style = HandsetType.MonoData.copy(fontSize = 13.sp),
-                        color = HandsetColors.InkSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable {
-                                sounds?.tap()
-                                searchQuery = ""
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            HardwareKeyButton(
-                label = if (missingDisplayedCount > 0) "GET ALL ($missingDisplayedCount)" else "ALL DONE",
-                tone = if (missingDisplayedCount > 0) HardwareKeyTone.PRIMARY_ORANGE else HardwareKeyTone.DONE_GREEN,
-                minHeight = 42.dp,
-                enabled = missingDisplayedCount > 0,
-                onClick = { onDownloadAllMissing(displayedBuilds) },
+    PullToRefreshBox(
+        isRefreshing = state.isSyncingMorphe,
+        onRefresh = onSyncRepo,
+        state = ptrState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        indicator = {
+            StorePtrIndicator(
+                state = ptrState,
+                refreshing = state.isSyncingMorphe,
+                modifier = Modifier.align(Alignment.TopCenter),
             )
-        }
-
-        PullToRefreshBox(
-            isRefreshing = state.isSyncingMorphe,
-            onRefresh = onSyncRepo,
-            state = ptrState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            indicator = {
-                StorePtrIndicator(
-                    state = ptrState,
-                    refreshing = state.isSyncingMorphe,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
-        ) {
+        },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(screenHaze),
+                contentPadding = PaddingValues(bottom = 128.dp),
             ) {
-                item("morphe_cockpit") {
-                    DotMatrixSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(HandsetDimens.CardRadius))
-                            .background(HandsetColors.BgSurface)
-                            .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                            .padding(14.dp),
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                item("morphe_header") {
+                    LargeScreenHeader(
+                        title = str.tabMorphe,
+                        actions = {
+                            IosLiquidGlassCircleButton(
+                                onClick = onSyncRepo,
+                                size = 38.dp,
+                                contentDescription = "Refresh",
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("MORPHE BUILDS · CURATED CHANNEL", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
-                                    Text(
-                                        text = "${allMorpheBuilds.size} Verified Builds",
-                                        style = HandsetType.CardTitle.copy(fontSize = 18.sp),
-                                        color = HandsetColors.InkPrimary,
-                                    )
-                                }
-                                HardwareKeyButton(
-                                    label = if (state.isSyncingMorphe) "CHECKING…" else "REFRESH",
-                                    tone = HardwareKeyTone.DARK_ACTIVE,
-                                    minHeight = 32.dp,
-                                    onClick = onSyncRepo,
-                                )
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Curated Morphe, Piko & patch APKs · Handset Verified",
-                                style = HandsetType.MonoData.copy(fontSize = 11.sp),
-                                color = HandsetColors.InkSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (state.morpheSyncStatus.isNotBlank()) {
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = state.morpheSyncStatus,
-                                    style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                                    color = if (state.morpheLiveAssetCount > 0) HandsetColors.TrustVerified else HandsetColors.InkTelemetry,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            IosLiquidGlassCircleButton(
+                                onClick = onOpenSettings,
+                                size = 38.dp,
+                                contentDescription = "Settings",
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = HandsetColors.AccentBlue, modifier = Modifier.size(19.dp))
                             }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
+                        },
+                    )
                 }
 
-                // Core Companion Runtime (MicroG-RE + Morphe Manager)
-                if (coreApps.isNotEmpty() && searchQuery.isBlank() && activeFilter == MorpheFilterGroup.ALL) {
-                    item("morphe_core") {
-                        HardwareSectionHeader(
-                            title = "CORE RUNTIME",
-                            count = coreApps.size,
-                            active = true,
-                        )
+                item("morphe_search") {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .padding(horizontal = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            coreApps.take(2).forEach { coreApp ->
-                                val installed = coreApp.packageName.isNotBlank() && coreApp.packageName in state.installedPackageNames
-                                val dl = state.downloadStates[coreApp.id] ?: AppInstallProgress.Idle
-                                Row(
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = if (searchQuery.isNotEmpty()) HandsetColors.AccentBlue else HandsetColors.InkSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = HandsetType.Body.copy(fontSize = 15.sp, color = Color.White),
+                                cursorBrush = SolidColor(HandsetColors.AccentBlue),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { inner ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text(
+                                                text = "Search Morphe builds (${allMorpheBuilds.size})",
+                                                fontSize = 15.sp,
+                                                color = HandsetColors.InkSecondary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                },
+                            )
+                            if (searchQuery.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear",
+                                    tint = HandsetColors.InkSecondary,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .hardwarePress(
-                                            shape = RoundedCornerShape(HandsetDimens.CardRadius),
-                                            onClick = { onOpenDetail(coreApp) },
-                                        )
-                                        .background(HandsetColors.BgSurface)
-                                        .border(1.dp, HandsetColors.BorderHairline, RoundedCornerShape(HandsetDimens.CardRadius))
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AppIconWell(app = coreApp, sizeDp = 34, sharedKey = "morphe:${coreApp.id}", progress = dl)
-                                    Spacer(Modifier.width(8.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = coreApp.name.removeSuffix("*"),
-                                            style = HandsetType.CardTitle.copy(fontSize = 13.sp),
-                                            color = HandsetColors.InkPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = displayAssetTelemetry(coreApp),
-                                            style = HandsetType.MonoData.copy(fontSize = 10.sp),
-                                            color = HandsetColors.InkTelemetry,
-                                            maxLines = 1,
+                                        .size(18.dp)
+                                        .clickable {
+                                            sounds?.tap()
+                                            searchQuery = ""
+                                        },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                item("morphe_pills") {
+                    IosCategoryPillRow(
+                        items = pills,
+                        selected = activeFilter,
+                        onSelect = { activeFilter = it },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                if (coreApps.isNotEmpty() && searchQuery.isBlank() && activeFilter == MorpheFilterGroup.ALL) {
+                    item("morphe_core") {
+                        IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            Column(modifier = Modifier.padding(18.dp)) {
+                                Text(
+                                    text = "COMPANION RUNTIME",
+                                    color = HandsetColors.InkSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.4.sp,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "Required for Patched Apps",
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.3).sp,
+                                )
+                                if (state.morpheSyncStatus.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = state.morpheSyncStatus,
+                                        color = if (state.morpheLiveAssetCount > 0) HandsetColors.TrustVerified else HandsetColors.InkSecondary,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                coreApps.take(2).forEachIndexed { idx, coreApp ->
+                                    val installed = coreApp.packageName.isNotBlank() && coreApp.packageName in state.installedPackageNames
+                                    val dl = state.downloadStates[coreApp.id] ?: AppInstallProgress.Idle
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenDetail(coreApp) }
+                                            .padding(vertical = 8.dp)
+                                            .drawBehind {
+                                                if (idx < coreApps.take(2).lastIndex) {
+                                                    drawLine(
+                                                        color = Color.White.copy(alpha = 0.10f),
+                                                        start = Offset(62.dp.toPx(), size.height + 8.dp.toPx()),
+                                                        end = Offset(size.width, size.height + 8.dp.toPx()),
+                                                        strokeWidth = 0.5.dp.toPx(),
+                                                    )
+                                                }
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AppIconWell(app = coreApp, sizeDp = 50, sharedKey = "morphe:${coreApp.id}", progress = dl)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = coreApp.name.removeSuffix("*"),
+                                                color = Color.White,
+                                                fontSize = 15.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = humanPayoffSubtitle(coreApp),
+                                                color = HandsetColors.InkSecondary,
+                                                fontSize = 13.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        StoreActionPill(
+                                            isInstalled = installed,
+                                            progress = dl,
+                                            subtleGetPill = true,
+                                            onInstall = { onInstall(coreApp) },
+                                            onCancel = { onCancelDownload(coreApp.id) },
                                         )
                                     }
-                                    Spacer(Modifier.width(6.dp))
-                                    StoreActionPill(
-                                        isInstalled = installed,
-                                        progress = dl,
-                                        compact = true,
-                                        subtleGetPill = true,
-                                        onInstall = { onInstall(coreApp) },
-                                        onCancel = { onCancelDownload(coreApp.id) },
-                                    )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(22.dp))
                     }
                 }
 
-                item("morphe_tabs") {
-                    UnderlineTabRail(
-                        items = MorpheFilterGroup.entries,
-                        selected = activeFilter,
-                        labelOf = { it.label },
-                        onSelect = { activeFilter = it },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    HardwareSectionHeader(
-                        title = if (searchQuery.isNotBlank()) "MATCHING BUILDS" else "MORPHE RELEASES",
-                        count = displayedBuilds.size,
-                        active = false,
-                    )
+                item("morphe_section_hdr") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (searchQuery.isNotBlank()) "Matching Builds" else "Releases",
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                        )
+                        Text(
+                            text = "${displayedBuilds.size}",
+                            color = HandsetColors.InkSecondary,
+                            fontSize = 14.sp,
+                        )
+                    }
                 }
 
                 itemsIndexed(
@@ -364,77 +390,72 @@ fun MorpheScreen(
                     contentType = { _, _ -> "morphe_row" },
                 ) { idx, app ->
                     val isInstalled = app.packageName.isNotBlank() && app.packageName in state.installedPackageNames
-                    val progress = state.downloadStates[app.id] ?: AppInstallProgress.Idle
-                    val subtitle = remember(app.id, app.summary) { humanPayoffSubtitle(app) }
-                    val meta = remember(app.id, app.version, app.sizeLabel, app.replacesLabel) {
-                        buildAnnotatedString {
-                            append(displayAssetTelemetry(app))
-                            append(" · ")
-                            withStyle(SpanStyle(color = HandsetColors.TrustUnofficial)) {
-                                append("MORPHE")
-                            }
-                            if (app.replacesLabel.isNotBlank() && app.replacesLabel != "Legacy Android App") {
-                                append(" · ${app.replacesLabel.uppercase()}")
-                            }
+                    val dl = state.downloadStates[app.id] ?: AppInstallProgress.Idle
+                    val subtitle = remember(app.id, app.summary, app.replacesLabel) {
+                        if (app.replacesLabel.isNotBlank() && app.replacesLabel != "Legacy Android App") {
+                            "Replaces ${app.replacesLabel}"
+                        } else {
+                            humanPayoffSubtitle(app)
                         }
                     }
 
-                    val rowShape = segmentedCardShape(idx, displayedBuilds.size)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateItem(
-                                fadeInSpec = null,
-                                fadeOutSpec = null,
-                                placementSpec = HandsetMotion.defaultSpatial(state.reducedMotion),
-                            )
-                            .reveal(idx)
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 2.dp)
-                            .clip(rowShape)
-                            .background(HandsetColors.BgSurface)
                             .clickable {
-                                sounds?.play(HandsetSoundEvent.CLICK)
+                                sounds?.tap()
                                 onOpenDetail(app)
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 20.dp, vertical = 9.dp)
+                            .drawBehind {
+                                if (idx < displayedBuilds.lastIndex) {
+                                    drawLine(
+                                        color = Color.White.copy(alpha = 0.10f),
+                                        start = Offset(72.dp.toPx(), size.height + 9.dp.toPx()),
+                                        end = Offset(size.width, size.height + 9.dp.toPx()),
+                                        strokeWidth = 0.5.dp.toPx(),
+                                    )
+                                }
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIconWell(app = app, sizeDp = 46, sharedKey = "morphe:${app.id}", progress = progress)
-                        Spacer(Modifier.width(12.dp))
+                        AppIconWell(app = app, sizeDp = 58, sharedKey = "morphe:${app.id}", progress = dl)
+                        Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = app.name.removeSuffix("*"),
-                                style = HandsetType.CardTitle.copy(fontSize = 15.5.sp),
-                                color = HandsetColors.InkPrimary,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = subtitle,
-                                style = HandsetType.BodySmall.copy(fontSize = 12.sp),
                                 color = HandsetColors.InkSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = meta,
-                                style = HandsetType.MonoData.copy(fontSize = 10.5.sp),
-                                color = HandsetColors.InkTelemetry,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         StoreActionPill(
                             isInstalled = isInstalled,
-                            progress = progress,
+                            progress = dl,
                             subtleGetPill = true,
                             onInstall = { onInstall(app) },
                             onCancel = { onCancelDownload(app.id) },
                         )
                     }
                 }
+            }
+
+            if (showStatusBlur) {
+                IosProgressiveStatusBarBlur(
+                    hazeState = screenHaze,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
     }

@@ -213,8 +213,9 @@ fun CircularDownloadKey(
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(HandsetDimens.WellRadius))
+            .clip(androidx.compose.foundation.shape.CircleShape)
             .background(HandsetColors.BgElevated)
+            .border(0.5.dp, HandsetColors.BorderActive, androidx.compose.foundation.shape.CircleShape)
             .then(if (enabled) Modifier.clickable(onClick = onCancel) else Modifier),
         contentAlignment = Alignment.Center,
     ) {

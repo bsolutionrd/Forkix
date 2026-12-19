@@ -1,0 +1,437 @@
+package app.handset.store.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.handset.store.BuildConfig
+import app.handset.store.data.model.CurrencyCatalog
+import app.handset.store.data.model.LanguageCatalog
+import app.handset.store.ui.HandsetUiState
+import app.handset.store.ui.components.IosExpandableSheetOverlay
+import app.handset.store.ui.components.IosGroupedCard
+import app.handset.store.ui.components.IosGroupedNavigationRow
+import app.handset.store.ui.components.IosLiquidGlassCircleButton
+import app.handset.store.ui.components.IosLiquidSwitch
+import app.handset.store.ui.components.IosSectionTitle
+import app.handset.store.ui.theme.HandsetColors
+import app.handset.store.ui.theme.HandsetType
+import app.handset.store.ui.theme.LocalStrings
+
+private enum class SettingsSubRoute {
+    MAIN,
+    LANGUAGE,
+    CURRENCY,
+}
+
+@Composable
+fun SettingsModalSheet(
+    visible: Boolean,
+    state: HandsetUiState,
+    onDismiss: () -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    onSelectCurrency: (String) -> Unit,
+    onToggleSound: () -> Unit,
+    onToggleReducedMotion: () -> Unit,
+    onToggleShizuku: () -> Unit,
+    onToggleIncludeUnofficial: () -> Unit,
+    onCleanApks: () -> Unit,
+    onSetVtKey: (String) -> Unit,
+    onOpenFeedback: (() -> Unit)? = null,
+) {
+    val str = LocalStrings.current
+    var subRoute by remember(visible) { mutableStateOf(SettingsSubRoute.MAIN) }
+    var showVtDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = visible && subRoute != SettingsSubRoute.MAIN) {
+        subRoute = SettingsSubRoute.MAIN
+    }
+
+    val title = when (subRoute) {
+        SettingsSubRoute.MAIN -> "Settings"
+        SettingsSubRoute.LANGUAGE -> str.languageLabel
+        SettingsSubRoute.CURRENCY -> str.currencyLabel
+    }
+
+    IosExpandableSheetOverlay(
+        visible = visible,
+        title = title,
+        onDismiss = {
+            subRoute = SettingsSubRoute.MAIN
+            onDismiss()
+        },
+        leadingAction = if (subRoute != SettingsSubRoute.MAIN) {
+            { backdrop ->
+                IosLiquidGlassCircleButton(
+                    onClick = { subRoute = SettingsSubRoute.MAIN },
+                    backdrop = backdrop,
+                    size = 38.dp,
+                    contentDescription = "Back",
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+        } else null,
+    ) { topPad, bottomPad ->
+        AnimatedContent(
+            targetState = subRoute,
+            transitionSpec = {
+                val forward = targetState != SettingsSubRoute.MAIN
+                if (forward) {
+                    (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+                } else {
+                    (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+                }
+            },
+            label = "settingsSubRoute",
+        ) { route ->
+            when (route) {
+                SettingsSubRoute.MAIN -> {
+                    val currencyObj = remember(state.currency) { CurrencyCatalog.find(state.currency) }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
+                    ) {
+                        item("sec_locale") {
+                            IosSectionTitle("Appearance & Locale")
+                            IosGroupedCard {
+                                IosGroupedNavigationRow(
+                                    title = str.languageLabel,
+                                    valueText = LanguageCatalog.displayName(state.languageTag),
+                                    icon = Icons.Rounded.Language,
+                                    iconBg = Color(0xFF0A84FF),
+                                    onClick = { subRoute = SettingsSubRoute.LANGUAGE },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = str.currencyLabel,
+                                    valueText = "${currencyObj.code} (${currencyObj.symbol})",
+                                    icon = Icons.Rounded.CurrencyExchange,
+                                    iconBg = Color(0xFF30D158),
+                                    onClick = { subRoute = SettingsSubRoute.CURRENCY },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = "UI Sounds",
+                                    icon = Icons.Rounded.GraphicEq,
+                                    iconBg = Color(0xFFFF375F),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.soundEffects,
+                                            onCheckedChange = { onToggleSound() },
+                                        )
+                                    },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = "Reduce Motion",
+                                    icon = Icons.Rounded.Speed,
+                                    iconBg = Color(0xFF5E5CE6),
+                                    showChevron = false,
+                                    showDivider = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.reducedMotion,
+                                            onCheckedChange = { onToggleReducedMotion() },
+                                        )
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(22.dp))
+                        }
+
+                        item("sec_installer") {
+                            IosSectionTitle("Installer & Safety")
+                            IosGroupedCard {
+                                IosGroupedNavigationRow(
+                                    title = "Shizuku Auto-Install",
+                                    icon = Icons.Rounded.Bolt,
+                                    iconBg = Color(0xFFFF9F0A),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.useShizuku,
+                                            onCheckedChange = { onToggleShizuku() },
+                                        )
+                                    },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = "Include Unofficial in Savings",
+                                    icon = Icons.Rounded.Security,
+                                    iconBg = Color(0xFF64D2FF),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.includeUnofficialInTotal,
+                                            onCheckedChange = { onToggleIncludeUnofficial() },
+                                        )
+                                    },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = "VirusTotal API Key",
+                                    valueText = if (state.virusTotalApiKey.isNotBlank()) "Configured" else "Built-in",
+                                    icon = Icons.Rounded.Security,
+                                    iconBg = Color(0xFF32ADE6),
+                                    onClick = { showVtDialog = true },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = "Clear Downloaded APKs",
+                                    valueText = if (state.leftoverApkCount > 0) "${state.leftoverApkCount} APK" else "Clean",
+                                    valueColor = if (state.leftoverApkCount > 0) HandsetColors.AccentBlue else HandsetColors.InkSecondary,
+                                    icon = Icons.Rounded.CleaningServices,
+                                    iconBg = Color(0xFF8E8E93),
+                                    showDivider = false,
+                                    onClick = onCleanApks,
+                                )
+                            }
+                            Spacer(Modifier.height(22.dp))
+                        }
+
+                        item("sec_about") {
+                            IosSectionTitle("Store")
+                            IosGroupedCard {
+                                if (onOpenFeedback != null) {
+                                    IosGroupedNavigationRow(
+                                        title = "Send Feedback",
+                                        icon = Icons.Rounded.ChatBubbleOutline,
+                                        iconBg = Color(0xFF0A84FF),
+                                        onClick = {
+                                            onDismiss()
+                                            onOpenFeedback()
+                                        },
+                                    )
+                                }
+                                IosGroupedNavigationRow(
+                                    title = "Handset Store Version",
+                                    valueText = BuildConfig.VERSION_NAME,
+                                    showChevron = false,
+                                    showDivider = false,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsSubRoute.LANGUAGE -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
+                    ) {
+                        item("lang_card") {
+                            IosGroupedCard {
+                                LanguageCatalog.SUPPORTED.forEachIndexed { idx, opt ->
+                                    val selected = opt.tag == state.languageTag
+                                    IosGroupedNavigationRow(
+                                        title = if (opt.tag.isBlank()) opt.nativeName else "${opt.nativeName} · ${opt.englishName}",
+                                        showChevron = false,
+                                        showDivider = idx < LanguageCatalog.SUPPORTED.lastIndex,
+                                        onClick = {
+                                            onSelectLanguage(opt.tag)
+                                            subRoute = SettingsSubRoute.MAIN
+                                        },
+                                        trailing = {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = HandsetColors.AccentBlue,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsSubRoute.CURRENCY -> {
+                    var currencyFilter by remember { mutableStateOf("") }
+                    val orderedBase = remember(state.currency) {
+                        CurrencyCatalog.orderedForSelection(state.currency)
+                    }
+                    val filtered = remember(currencyFilter, orderedBase) {
+                        val q = currencyFilter.trim().lowercase()
+                        if (q.isEmpty()) orderedBase
+                        else orderedBase.filter {
+                            it.code.lowercase().contains(q) || it.name.lowercase().contains(q) || it.symbol.lowercase().contains(q)
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
+                    ) {
+                        item("curr_search") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                                    .height(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1C1C1E))
+                                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = HandsetColors.InkSecondary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                BasicTextField(
+                                    value = currencyFilter,
+                                    onValueChange = { currencyFilter = it },
+                                    singleLine = true,
+                                    textStyle = HandsetType.BodySmall.copy(fontSize = 15.sp, color = Color.White),
+                                    cursorBrush = SolidColor(HandsetColors.AccentBlue),
+                                    modifier = Modifier.weight(1f),
+                                    decorationBox = { inner ->
+                                        Box(contentAlignment = Alignment.CenterStart) {
+                                            if (currencyFilter.isEmpty()) {
+                                                Text("Search 50 currencies…", color = HandsetColors.InkSecondary, fontSize = 15.sp)
+                                            }
+                                            inner()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        item("curr_card") {
+                            IosGroupedCard {
+                                filtered.forEachIndexed { idx, opt ->
+                                    val selected = opt.code.equals(state.currency, ignoreCase = true)
+                                    IosGroupedNavigationRow(
+                                        title = "${opt.code} · ${opt.symbol} — ${opt.name}",
+                                        showChevron = false,
+                                        showDivider = idx < filtered.lastIndex,
+                                        onClick = {
+                                            onSelectCurrency(opt.code)
+                                            subRoute = SettingsSubRoute.MAIN
+                                        },
+                                        trailing = {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = HandsetColors.AccentBlue,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showVtDialog) {
+        var keyDraft by remember(showVtDialog) { mutableStateOf(state.virusTotalApiKey) }
+        AlertDialog(
+            onDismissRequest = { showVtDialog = false },
+            containerColor = Color(0xFF1C1C1E),
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("VirusTotal API Key", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Optional personal key for higher scan quota.",
+                        color = HandsetColors.InkSecondary,
+                        fontSize = 13.5.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (keyDraft.isEmpty()) {
+                            Text("Paste VirusTotal API key", color = HandsetColors.InkTelemetry, fontSize = 14.sp)
+                        }
+                        BasicTextField(
+                            value = keyDraft,
+                            onValueChange = { keyDraft = it },
+                            singleLine = true,
+                            textStyle = HandsetType.MonoData.copy(color = Color.White),
+                            cursorBrush = SolidColor(HandsetColors.AccentBlue),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSetVtKey(keyDraft.trim())
+                    showVtDialog = false
+                }) {
+                    Text("Save", color = HandsetColors.AccentBlue, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVtDialog = false }) {
+                    Text("Cancel", color = HandsetColors.InkSecondary)
+                }
+            },
+        )
+    }
+}
