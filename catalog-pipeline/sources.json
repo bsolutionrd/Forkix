@@ -287,7 +287,7 @@
       "category": "anime",
       "author": "aniyomiorg",
       "icon": "https://github.com/aniyomiorg/aniyomi/raw/main/.github/assets/logo.png",
-      "summary": "Full-featured player and reader, based on Tachiyomi Mihon. Discover and watch anime, cartoons, series, and more \u2013 easier than ever on your Android device.",
+      "summary": "Full-featured player and reader, based on Tachiyomi Mihon. Discover and watch anime, cartoons, series, and more – easier than ever on your Android device.",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -512,7 +512,7 @@
       "source": {
         "kind": "github",
         "repo": "utkarshdalal/GameNative",
-        "asset_keyword": "Releases"
+        "asset_keyword": "gamenative-v"
       }
     },
     {
@@ -927,7 +927,7 @@
       "category": "music",
       "author": "HemantKArya",
       "icon": "https://raw.githubusercontent.com/HemantKArya/BloomeeTunes/refs/heads/main/assets/icons/BloomeeTunes4ZoomedOut2.png",
-      "summary": "\ud83c\udf38Bloomee is a cross-platform music app designed to bring you ad-free tunes from various sources. \ud83c\udf3c\ud83c\udfb5",
+      "summary": "🌸Bloomee is a cross-platform music app designed to bring you ad-free tunes from various sources. 🌼🎵",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -1094,7 +1094,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "calistree-",
         "allow_pending": true
       }
@@ -1118,7 +1118,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "camscanner-",
         "allow_pending": true
       }
@@ -1824,7 +1824,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "discord-",
         "allow_pending": true
       }
@@ -1886,7 +1886,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "duolingo-",
         "allow_pending": true
       }
@@ -1998,7 +1998,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "facebook-",
         "allow_pending": true
       }
@@ -2148,7 +2148,7 @@
       "source": {
         "kind": "github",
         "repo": "FlappyRecreator/FlappyB64bitAndroid",
-        "asset_keyword": "FlappyBird"
+        "asset_keyword": ""
       }
     },
     {
@@ -2240,7 +2240,7 @@
       "category": "media",
       "author": "FossifyOrg",
       "icon": "https://play-lh.googleusercontent.com/1t156SNVheLogN4ZEzlCzbgDV6gCZoS8o0WhFek1RNNy6xyzU9mOeRUc1GjB920XbuU=w240-h480-rw",
-      "summary": "Fossify Camera is your go-to app for capturing life\u2019s moments with precision and privacy. Whether you\u2019re snapping photos or recording videos, this fully customizable, privacy-respecting camera app is designed to meet you",
+      "summary": "Fossify Camera is your go-to app for capturing life’s moments with precision and privacy. Whether you’re snapping photos or recording videos, this fully customizable, privacy-respecting camera app is designed to meet you",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -2428,7 +2428,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "fxfile-",
         "allow_pending": true
       }
@@ -2563,7 +2563,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "gboard-",
         "allow_pending": true
       }
@@ -2587,8 +2587,8 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
-        "asset_keyword": "google-photos-",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "google_photos-",
         "allow_pending": true
       }
     },
@@ -2794,7 +2794,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "hevy-",
         "allow_pending": true
       }
@@ -2829,7 +2829,7 @@
       "category": "customization",
       "author": "Diekaiju",
       "icon": "https://raw.githubusercontent.com/diekaiju/homebot/refs/heads/master/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
-      "summary": "HomeBot transforms the long\u2011press home or swipe gesture into a versatile productivity hub, letting you launch any app, run a floating web\u2011search bar, or pull up an overlay calculator without leaving your current screen;",
+      "summary": "HomeBot transforms the long‑press home or swipe gesture into a versatile productivity hub, letting you launch any app, run a floating web‑search bar, or pull up an overlay calculator without leaving your current screen;",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -2865,7 +2865,7 @@
       "source": {
         "kind": "github",
         "repo": "Econ01/HydroTracker",
-        "asset_keyword": "app"
+        "asset_keyword": ""
       }
     },
     {
@@ -2955,7 +2955,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "icon-pack-studio-",
         "allow_pending": true
       }
@@ -3002,7 +3002,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "instagram-",
         "allow_pending": true
       }
@@ -3034,7 +3034,7 @@
       "category": "productivity",
       "author": "anyproto",
       "icon": "https://play-lh.googleusercontent.com/UNWS6sICanBYvKtRxHeRbjMTow69iA102EjduIKm8f85mBZxp8c5td2yoCeJKLCWzHLSvvEHfwpi-_5_3ehu=w480-h960-rw",
-      "summary": "Anytype brings your conversations, docs, notes and databases together in one private app \u2013 offering powerful, local-first collaboration.Everything you create is end-to-end encrypted, accessible offline, synced securely a",
+      "summary": "Anytype brings your conversations, docs, notes and databases together in one private app – offering powerful, local-first collaboration.Everything you create is end-to-end encrypted, accessible offline, synced securely a",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -3083,7 +3083,8 @@
       "source": {
         "kind": "github",
         "repo": "ente-io/ente",
-        "asset_keyword": ""
+        "asset_keyword": "ente-photos",
+        "tag_prefix": "photos-v"
       },
       "screenshots": [
         "https://play-lh.googleusercontent.com/CD0lx-pRib0rTK4jdXChnm56i0RJgJkNKTx1yX1poUlVIY8SxCLbkwXJUMYLs8UlBw=w1052-h592-rw",
@@ -3169,7 +3170,7 @@
       "category": "health",
       "author": "premkumar-1122",
       "icon": "https://raw.githubusercontent.com/premkumar-1122/Japanese-Interval-Walking/main/app%2Fsrc%2Fmain%2Fres%2Fdrawable%2Fjiw.png",
-      "summary": "An advanced, premium scientific fitness tracker designed to help users execute \u4fe1\u5dde\u5927\u5b66 (Shinshu University) style Interval Walking. The app manages and schedules interval profiles, calculates precise metabolic calorie burns",
+      "summary": "An advanced, premium scientific fitness tracker designed to help users execute 信州大学 (Shinshu University) style Interval Walking. The app manages and schedules interval profiles, calculates precise metabolic calorie burns",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -3371,7 +3372,7 @@
       "category": "education",
       "author": "codegeasse1",
       "icon": "https://github.com/codegeasse1/kotoba-learn/raw/refs/heads/main/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png",
-      "summary": "Kotoba - a free, offline-first language-learning Android app. Learn any of 12 languages (Japanese, English, Spanish, Hindi, Arabic\u2026) with everything explained in your own language: vocabulary, example sentences, grammar",
+      "summary": "Kotoba - a free, offline-first language-learning Android app. Learn any of 12 languages (Japanese, English, Spanish, Hindi, Arabic…) with everything explained in your own language: vocabulary, example sentences, grammar",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -3417,7 +3418,7 @@
       "category": "music",
       "author": "knighthat",
       "icon": "https://f-droid.org/repo/me.knighthat.kreate/en-US/icon_Cda6Z-jISXHZzgFgFuRKUauWI2ohdHXgux_5hNU6lG4=.png",
-      "summary": "Kreate is a multilingual YouTube Music frontend for Android, built for speed and customization. \ud83c\udfb5 Play music online or offline with caching and downloads \ud83c\udfa8 Switch between RiMusic and ViMusic styles, customize themes, and",
+      "summary": "Kreate is a multilingual YouTube Music frontend for Android, built for speed and customization. 🎵 Play music online or offline with caching and downloads 🎨 Switch between RiMusic and ViMusic styles, customize themes, and",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -3440,7 +3441,7 @@
       "category": "education",
       "author": "Deadly-ghost311",
       "icon": "https://raw.githubusercontent.com/Deadly-ghost311/kronos-flow-studio/main/assets/logo.jpg",
-      "summary": "\u200b100% offline Glassmorphic & Neumorphic Study OS featuring a 5-mode Chrono-Focus Timer, procedural Web Audio Lo-Fi synthesizer, gamified 10-tier Scholar XP progression, 7-day analytics, 3D flashcards, and multi-tab Markd",
+      "summary": "​100% offline Glassmorphic & Neumorphic Study OS featuring a 5-mode Chrono-Focus Timer, procedural Web Audio Lo-Fi synthesizer, gamified 10-tier Scholar XP progression, 7-day analytics, 3D flashcards, and multi-tab Markd",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -3576,7 +3577,7 @@
       "category": "reading",
       "author": "HapeLee",
       "icon": "https://raw.githubusercontent.com/HapeLee/legado-with-MD3/refs/heads/main/app/src/main/assets/web/uploadBook/img/logo.png",
-      "summary": "Legado with MD3 is a Material Design 3\u2013styled refactor based on the open-source project \ud83d\udc49 Legado (\u9605\u8bfb).",
+      "summary": "Legado with MD3 is a Material Design 3–styled refactor based on the open-source project 👉 Legado (阅读).",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [],
@@ -3734,7 +3735,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "lightroom-",
         "allow_pending": true
       }
@@ -3911,34 +3912,13 @@
       }
     },
     {
-      "id": "lumora",
-      "name": "Lumora",
-      "package": "io.github.nvmorcs.eisenzeit",
-      "category": "health",
-      "author": "nvmor-cs",
-      "icon": "https://raw.githubusercontent.com/nvmor-cs/versuch/refs/heads/claude/fitness-studio-app-mxrssx/icons/icon-512.png",
-      "summary": "Lumora is an offline-first sports app for gym training, nutrition tracking, and health monitoring. All data stays local on the device with no account, server, or cloud sync. Training includes 151 exercises with muscle-gr",
-      "license": "FOSS",
-      "trust": "VERIFIED_SOURCE",
-      "screenshots": [
-        "https://raw.githubusercontent.com/nvmor-cs/versuch/claude/fitness-studio-app-mxrssx/img/Screenshot_2026-09-11-18-19-09-89_a595169bb10fab9e2e3313a36a604fac.jpg",
-        "https://raw.githubusercontent.com/nvmor-cs/versuch/refs/heads/claude/fitness-studio-app-mxrssx/img/Screenshot_2026-09-11-18-19-17-20_a595169bb10fab9e2e3313a36a604fac.jpg",
-        "https://raw.githubusercontent.com/nvmor-cs/versuch/refs/heads/claude/fitness-studio-app-mxrssx/img/Screenshot_2026-09-11-18-19-13-74_a595169bb10fab9e2e3313a36a604fac.jpg"
-      ],
-      "source": {
-        "kind": "github",
-        "repo": "nvmor-cs/versuch",
-        "asset_keyword": "apk"
-      }
-    },
-    {
       "id": "lyrics",
       "name": "Lyrics",
       "package": "sexy.lyrics",
       "category": "music",
       "author": "cvzi",
       "icon": "https://raw.githubusercontent.com/cvzi/Lyrics/refs/heads/master/fastlane/metadata/android/en-US/images/icon.png",
-      "summary": "\ud83d\udcd1 Android app that shows lyrics from the Genius.com-API \ud83c\udfb5",
+      "summary": "📑 Android app that shows lyrics from the Genius.com-API 🎵",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -3993,7 +3973,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "mapy-",
         "allow_pending": true
       }
@@ -4196,7 +4176,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "messenger-",
         "allow_pending": true
       }
@@ -4263,7 +4243,7 @@
       "category": "utility",
       "author": "parallelcc",
       "icon": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS7buSxm_wG49ExQQuaYtsuCsGfL6BBEQ1RIg&usqp=CAU",
-      "summary": "Trigger Circle to Search on any Android 9\u201315 device, without ROOT Permissions.",
+      "summary": "Trigger Circle to Search on any Android 9–15 device, without ROOT Permissions.",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [],
@@ -4280,7 +4260,7 @@
       "category": "anime",
       "author": "mihonapp",
       "icon": "https://github.com/mihonapp/mihon/raw/main/.github/assets/logo.png",
-      "summary": "Discover and read manga, webtoons, comics, and more \u2013 easier than ever on your Android device.",
+      "summary": "Discover and read manga, webtoons, comics, and more – easier than ever on your Android device.",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -4718,7 +4698,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "niagara-",
         "allow_pending": true
       }
@@ -4831,7 +4811,7 @@
       "source": {
         "kind": "github",
         "repo": "cuadratico/NothingK",
-        "asset_keyword": "NothingK"
+        "asset_keyword": ""
       }
     },
     {
@@ -4841,7 +4821,7 @@
       "category": "customization",
       "author": "TheSerphh",
       "icon": "https://image2url.com/r2/default/files/1769280110681-952538f9-038e-4ee9-8af3-798490d5b085.png",
-      "summary": "NothingLand is a project that recreates a Dynamic Island\u2013style interactive bubble that appears around the front camera area and reacts to system events. It provides animated pop-ups for actions such as charging, music pl",
+      "summary": "NothingLand is a project that recreates a Dynamic Island–style interactive bubble that appears around the front camera area and reacts to system events. It provides animated pop-ups for actions such as charging, music pl",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -4920,7 +4900,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "nova-",
         "allow_pending": true
       }
@@ -4932,7 +4912,7 @@
       "category": "media",
       "author": "NuvioMedia",
       "icon": "https://i.ibb.co/fzPTmN1w/shared-img-1785949732824.png",
-      "summary": "Nuvio Media Hub is a cross\u2011platform app for managing, discovering, and streaming your media via a flexible addon ecosystem. Built with React Native + Expo, it integrates providers and sync services while keeping a simple",
+      "summary": "Nuvio Media Hub is a cross‑platform app for managing, discovering, and streaming your media via a flexible addon ecosystem. Built with React Native + Expo, it integrates providers and sync services while keeping a simple",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -4955,7 +4935,7 @@
       "category": "media",
       "author": "dev-alessiorizzo",
       "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEdElEQVR4AZ2XRbAjNxCGPRqNx/IyMzONN4z3e/ASZk7uFbxfnZzCyYMwMzPTsh9Wrrks7x6n0y3365K2x052VfVVi6b7n5askWvdkmiry1JjzO3IgDHprjRNDyHAHML+XTbLBrIsu73ZbC5FH5GXqBUPqBINosMLMcBLPpAhDAfVWGsB50/xUmazCyUIUR2kZ5c1adqOgxgwJqhXCbAUPKJdSxKrc9Gn1PN6gSn9C51GAbttE7YjbMYZUNi/6vV60T/lSXcss/ZSdHYY0YFEgH57vQSEtIF8ovtLg3C6Uq/nBSo9TA8oAZwJGqNAnowtg8/2IfciKBMqEdyyzrm/XKNBzvQmM0xqVIqtZYuCXMNBo9FQYGCek/1FsVR8DN7myeSQgkqaZ83MoPP5KmHki9VdvlwNHalPtdf49oJ5TQ7uIgG8SdunBr+QJjkWEGbgglYTHrp3HsDEBqFk6xknpF/GHn1gAVx8ziyY8puTgHhfXCgLgZNe6qoVAfLmD92DwUc3IpvYCtJXxv3S99j9C2E+ZkIyIEvl7UteAJ1aNEEy4EQAdD5cA9DZqBmJ66Was0ns2MdrRYCVJejSnIYnZp7nt1NQWS9EBLy/Bsr96EyxBeDkPoDJywEOSL/Uw2fGPhQBsgQkhOu313BgAIF6jgQ2SRLovLsWYM9mgN0IWmHvVvDln8dRxPW+r0SggrH311Ew8ll1fA/QBtzl39452bE0iFsDOm+jgF1bKtgGUo7/Qm3u14y+s+6UoCY81HbhsZsfivZAKOCtdQB/bI0oyf65XeKXbKkvnrvN29G31nNAjcGvaI2DMqEAXII31gP8vg1Bh78F/L5DIos9ipno3EDjEaNv9BUAtW76JXicgVc3APy8DYSf2P5SSGTJwJFfcRPeyHO3yjOjr20IAuqlqOW8BA4J90BCAl5GAT9u7/IDWWIHUoAq1MdzS7bE6CsbJFiE8faQbEIMrjMwvAng+x0VtEDKYXzz71rReMkWvtsBoy9t1MEZulnV+BqlPqH0MxwZRAHfFJ6SrefbneDL308A7LqJ+0NaTAFjQ5vkKxphvR2o0T2PU6I2SOdFFPBVC0oEviq6fN1CUMCxfbjJrqZxRRnURwc2y11BNjzvuzyv3+4vm71uOJ3nNwN83lKUZD/TdWkz1D/6ggiINrpDptHllQpfOtUmmT09g4evWwzw6c4z4tHrlpAPJYB5ST7HfPOFKs7fMh0euXYJwMdnnRYU/AJ8ljNLax4JoCtAdB3DSW3TQ8RMfIvRp/FQeQp5ehuMTfEU2RiaQ8yZnqn7YhC8Xaso1pj0r/jA0GC21Fqy9W+pnzGxAOeCK5kuRWrM4czaXiKqL5y5WDXfBMIRvpQmff+dXGpQxOlmgAhu0wrySb5VvEopic/EX8qJFkBoATo4pb3Q0frLsLQxqzLg1AfM9RPQ7rnmCRG3VYIs/zk17NByBkIBrjoDL/HNVwVVMqpEVP89T2+n85s+YLlcZPyResi5xq4sswN0tNPc0FGS9Pb/L6bpl88XOjZeAAAAAElFTkSuQmCC",
-      "summary": "Movies, TV Shows, Anime, K-Drama, and more \u2013 All in One Place. Enjoy seamless streaming on your phone, tablet, or even big screen Android TVs. One of the best entertainment platforms, now in your pocket.",
+      "summary": "Movies, TV Shows, Anime, K-Drama, and more – All in One Place. Enjoy seamless streaming on your phone, tablet, or even big screen Android TVs. One of the best entertainment platforms, now in your pocket.",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [],
@@ -5302,7 +5282,8 @@
       "source": {
         "kind": "github",
         "repo": "ossappscollective/OSS-DocumentScanner",
-        "asset_keyword": ""
+        "asset_keyword": "",
+        "tag_prefix": "com.akylas.documentscanner/android/"
       },
       "screenshots": [
         "https://raw.githubusercontent.com/ossappscollective/OSS-DocumentScanner/main/fastlane/metadata/com.akylas.documentscanner/android/en-US/images/phoneScreenshots/1_en-US.png",
@@ -5334,7 +5315,7 @@
       "category": "social",
       "author": "Pachli",
       "icon": "https://raw.githubusercontent.com/pachli/pachli-android/main/fastlane/metadata/android/en-US/images/icon.png",
-      "summary": "A full-featured Android client for Mastodon and similar servers. Pachli is a full-featured client for Mastodon and similar servers. \u2022 Read, reply, filter, post, favourite, and boost posts \u2022 Translate posts from other lan",
+      "summary": "A full-featured Android client for Mastodon and similar servers. Pachli is a full-featured client for Mastodon and similar servers. • Read, reply, filter, post, favourite, and boost posts • Translate posts from other lan",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -5357,7 +5338,7 @@
       "category": "education",
       "author": "Aditya Saini",
       "icon": "https://raw.githubusercontent.com/adityasaini404/PadhteRaho-Apk/main/Icon.png",
-      "summary": "PadhteRaho \u2013 Free Android educational app for courses, playlists and study resources.",
+      "summary": "PadhteRaho – Free Android educational app for courses, playlists and study resources.",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -5447,7 +5428,7 @@
       "category": "privacy",
       "author": "hardalgorithm",
       "icon": "https://f-droid.org/repo/com.paranoid.privacylock/en-US/icon_0hxjUaIglXNwYsZ2ctIcTb8Eo-3E2tQEcQa7-F2nKNw=.png",
-      "summary": "It\u2019s important to lock your Android device when you aren\u2019t using it so that nobody else can get access to your apps and data. Features such as - instant lock with shake, quick tile settings, shortcuts,modern UI, work",
+      "summary": "It’s important to lock your Android device when you aren’t using it so that nobody else can get access to your apps and data. Features such as - instant lock with shake, quick tile settings, shortcuts,modern UI, work",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -5493,7 +5474,7 @@
       "category": "health",
       "author": "sidhant947",
       "icon": "https://raw.githubusercontent.com/sidhant947/Path/refs/heads/main/fastlane/metadata/android/en-US/images/icon.png",
-      "summary": "Path is a lightweight step tracking app built for people who want a simple and private way to monitor daily activity. It tracks your steps using your phone\u2019s hardware sensors while keeping everything stored locally on yo",
+      "summary": "Path is a lightweight step tracking app built for people who want a simple and private way to monitor daily activity. It tracks your steps using your phone’s hardware sensors while keeping everything stored locally on yo",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -5548,7 +5529,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "photomath-",
         "allow_pending": true
       }
@@ -5582,7 +5563,7 @@
       "category": "social",
       "author": "Handset Builds (Morphe/Piko)",
       "icon": "https://lh3.googleusercontent.com/RHxJoFYLUtCLDgNV64uYMTgTu6NeJpmyV5zAGPcm2H7-WeKEDiDjOsbmpCHhTwhqishCR70OZgXUBWXiyimTTRP7=s120",
-      "summary": "Looking for creative ideas? Whether you\u2019re planning your next big travel adventure, searching for home design concepts, looking for fashion & fitness tips or checking out new recipes, find lifestyle inspiration on Pinter",
+      "summary": "Looking for creative ideas? Whether you’re planning your next big travel adventure, searching for home design concepts, looking for fashion & fitness tips or checking out new recipes, find lifestyle inspiration on Pinter",
       "license": "GPL-3.0",
       "trust": "UNOFFICIAL",
       "screenshots": [
@@ -5594,7 +5575,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "pinterest-",
         "allow_pending": true
       }
@@ -5725,7 +5706,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "proton-mail-",
         "allow_pending": true
       }
@@ -5749,7 +5730,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "proton-vpn-",
         "allow_pending": true
       }
@@ -5784,7 +5765,7 @@
       "category": "social",
       "author": "particle-box",
       "icon": "https://raw.githubusercontent.com/Xposed-Modules-Repo/me.eternal.purrfectsnap/master/logo.png",
-      "summary": "A fork of Snapenhance made to meow your Snapchat experience. \ud83d\ude09",
+      "summary": "A fork of Snapenhance made to meow your Snapchat experience. 😉",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [],
@@ -5823,7 +5804,7 @@
       "category": "productivity",
       "author": "BioHazard786",
       "icon": "https://apt.izzysoft.de/fdroid/repo/com.biohazard786.quickupi/en-US/icon.png",
-      "summary": "Quick UPI \u26a1",
+      "summary": "Quick UPI ⚡",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -5901,7 +5882,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "rar-",
         "allow_pending": true
       }
@@ -5969,7 +5950,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "reddit-",
         "allow_pending": true
       }
@@ -6379,29 +6360,6 @@
       }
     },
     {
-      "id": "scanly",
-      "name": "Scanly",
-      "package": "com.skeler.scanely",
-      "category": "productivity",
-      "author": "Azyrn",
-      "icon": "https://image2url.com/r2/default/files/1769451632532-5aed7299-e2f1-48d6-8a7c-903c09140ae2.png",
-      "summary": "AI-powered scanner that extracts text from images and PDFs, works offline, and offers smart QR/Barcode actions - all in a smooth Material 3 design.",
-      "license": "FOSS",
-      "trust": "VERIFIED_SOURCE",
-      "screenshots": [
-        "https://image2url.com/r2/default/files/1769451839711-78e6dd09-6d7b-43be-8737-97f855d64090.jpg",
-        "https://image2url.com/r2/default/files/1769451849767-8538ee8c-4fa2-4bd2-b8bf-b6d3d6713e18.jpg",
-        "https://image2url.com/r2/default/files/1769451859587-5e1a78f6-b572-414c-b8dc-2bd4c52a11d0.jpg",
-        "https://image2url.com/r2/default/files/1769451869923-884c052d-8a0a-43c6-be72-788af1f634f3.jpg",
-        "https://image2url.com/r2/default/files/1769451897143-90950a6f-54fa-4b05-9405-fc9741b87e3a.jpg"
-      ],
-      "source": {
-        "kind": "github",
-        "repo": "Azyrn/Scanly",
-        "asset_keyword": "app"
-      }
-    },
-    {
       "id": "sd-maid-se",
       "name": "SD Maid SE",
       "package": "eu.darken.sdmse",
@@ -6561,7 +6519,7 @@
     },
     {
       "id": "sigma",
-      "name": "\u9605\u8bfbSigma",
+      "name": "阅读Sigma",
       "package": "io.legado.app.release",
       "category": "reading",
       "author": "Luoyacheng",
@@ -6761,7 +6719,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "smart_launcher-",
         "allow_pending": true
       }
@@ -6808,8 +6766,8 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
-        "asset_keyword": "solid-",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "solid_explorer-",
         "allow_pending": true
       }
     },
@@ -6902,7 +6860,7 @@
       "category": "health",
       "author": "nvllz",
       "icon": "https://raw.githubusercontent.com/nvllz/stepsy/refs/heads/master/fastlane/metadata/android/en-US/images/icon.png",
-      "summary": "If you want a clean and simple way to track your daily steps, Stepsy is a perfect choice. It uses your phone\u2019s built-in sensors to count steps accurately while keeping battery usage extremely low. With a privacy-focused",
+      "summary": "If you want a clean and simple way to track your daily steps, Stepsy is a perfect choice. It uses your phone’s built-in sensors to count steps accurately while keeping battery usage extremely low. With a privacy-focused",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [
@@ -6937,7 +6895,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "strava-",
         "allow_pending": true
       }
@@ -7245,7 +7203,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "tasker-",
         "allow_pending": true
       }
@@ -7290,7 +7248,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "telegram-",
         "allow_pending": true
       }
@@ -7380,7 +7338,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "ticktick-",
         "allow_pending": true
       }
@@ -7404,7 +7362,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "tiktok-",
         "allow_pending": true
       }
@@ -7472,7 +7430,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "truecaller-",
         "allow_pending": true
       }
@@ -7513,7 +7471,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "tumblr-",
         "allow_pending": true
       }
@@ -7560,8 +7518,8 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
-        "asset_keyword": "x-new-",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "twitter-morphe",
         "allow_pending": true
       }
     },
@@ -7616,7 +7574,7 @@
       "category": "utility",
       "author": "Jman-Github",
       "icon": "https://raw.githubusercontent.com/Jman-Github/Universal-ReVanced-Manager/HEAD/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
-      "summary": "A beginner\u2011friendly Android tool to patch apps using ReVanced Patcher. It supports inbuilt split\u2011APK patching, third\u2011party patch bundles, custom bundle names, smarter patch selection, bundle organization, and an improved",
+      "summary": "A beginner‑friendly Android tool to patch apps using ReVanced Patcher. It supports inbuilt split‑APK patching, third‑party patch bundles, custom bundle names, smarter patch selection, bundle organization, and an improved",
       "license": "FOSS",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [],
@@ -7668,7 +7626,7 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "viber-",
         "allow_pending": true
       }
@@ -7927,8 +7885,8 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
-        "asset_keyword": "wps-office-",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "wps_office-",
         "allow_pending": true
       }
     },
@@ -7962,7 +7920,7 @@
       "category": "productivity",
       "author": "Handset Builds (Morphe/Piko)",
       "icon": "https://play-lh.googleusercontent.com/P4ka1WmoPb6zvl7h7Tzb3M6LE2bK9vCLrdTAHGVMup2lEUEOXxonQWbDd-sf-nY6vbs=s48-rw",
-      "summary": "Optimise business workflows with PDF fillable forms, smart annotations, and redaction features. This all-in-one document reader, editor and converter increases efficiency on mobile and tablet. Whether it\u2019s to boost produ",
+      "summary": "Optimise business workflows with PDF fillable forms, smart annotations, and redaction features. This all-in-one document reader, editor and converter increases efficiency on mobile and tablet. Whether it’s to boost produ",
       "license": "GPL-3.0",
       "trust": "UNOFFICIAL",
       "screenshots": [
@@ -7974,8 +7932,8 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
-        "asset_keyword": "xodo-",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "xodo_pdf-",
         "allow_pending": true
       }
     },
@@ -8021,8 +7979,8 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
-        "asset_keyword": "youtube-universal",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "youtube-morphe",
         "allow_pending": true
       }
     },
@@ -8045,8 +8003,8 @@
       ],
       "source": {
         "kind": "github",
-        "repo": "sunrakudev7/handset-builds",
-        "asset_keyword": "youtube-music-",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "music-morphe",
         "allow_pending": true
       }
     },
@@ -8110,6 +8068,312 @@
         "kind": "github",
         "repo": "sunraku-dev7/handset-store",
         "asset_keyword": "apk"
+      }
+    },
+    {
+      "id": "amazon-music-morphe",
+      "name": "Amazon Music Morphe",
+      "package": "com.amazon.mp3",
+      "category": "music",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/9v2z1-7g8pWbxek8IW3Q9gGsAqD-YkTvy_rmyd4Cfb-OkpVR2T6jt-Ev2eKDcvx72njhCQ_4fEd9qg8-T9AaDA=w240-h240-rw",
+      "summary": "Patched Amazon Music with ad-free playback unlocks",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "amazon_music-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "angulus-morphe",
+      "name": "Angulus Morphe",
+      "package": "com.drinkplusplus.angulus",
+      "category": "health",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/gvwf6SzxzTgTba1-l4nqbR0S-gBD-77OmKyXFkU-n2VqCwPk5L_21XxWcZpemSCAozyrN9OzAjevk21ud7KiRg=w240-h240-rw",
+      "summary": "Clinical angle measurement tool with pro unlocks",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "angulus-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "bandcamp-morphe",
+      "name": "Bandcamp Morphe",
+      "package": "com.bandcamp.android",
+      "category": "music",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/GuwW4t4kL9xNB1n154mlaBRQyAeotQvo0Pcx6iVGQqe38JkGQ6JbUM11TjNC7lVxwpJaz9-CVSrEPGFtE8h2ng=w240-h240-rw",
+      "summary": "Patched Bandcamp client removing tracking and limits",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "bandcamp-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "fotmob-morphe",
+      "name": "FotMob Morphe",
+      "package": "com.mobilefootie.wc2010",
+      "category": "media",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/uA97ujyyS5PtfLsJviTN7tW1vcSQgRoN_wM0IMEO3tzn_JUAJGGMv66YxSzPF5uiP2Ysjh_F9YZzknOwKrSS=w240-h240-rw",
+      "summary": "Live football scores & stats patched ad-free",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "fotmob-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "gboard-pixelboard-morphe",
+      "name": "PixelBoard Morphe",
+      "package": "com.google.android.inputmethod.latin",
+      "category": "utility",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/J4vZ82VsZjnsRsI6ckQFXlO36_52QJerqG5-HfLgHffS34I4EfoAFfNdbf6s4wBAsUEf8DOJVEDEHh5tzWbrnA=w240-h240-rw",
+      "summary": "Google Keyboard patched with Pixel theme & unlocked features",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "gboard_pixelboard-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "gmx-mail-morphe",
+      "name": "GMX Mail Morphe",
+      "package": "de.gmx.mobile.android.mail",
+      "category": "productivity",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/Jsup6nEx4CAAcBLKlPryyoYa9LLx0OOVxbesw7FP-mr4YrW1ZMS1wI86rrYFG_-ODarLjD1bZmULs3BMLuy1=w240-h240-rw",
+      "summary": "GMX email client with ads removed",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "gmx_mail-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "google-recorder-morphe",
+      "name": "Recorder Morphe",
+      "package": "com.google.android.apps.recorder",
+      "category": "utility",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/Ek8WD_0JmEqezNGbwzw1AdtsJomBhgE9qFwmsvMBZSoWygtPIU12YuOtJXWuUg5y4C1aKFH7xxUdppTQsKj8sw=w240-h240-rw",
+      "summary": "Google Pixel Recorder unlocked for any Android device",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "google_rec-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "hex-editor-morphe",
+      "name": "Hex Editor Morphe",
+      "package": "com.myprog.hexedit",
+      "category": "development",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/oT6eaOs3OCltogTK5CsjFBOoAxoL2wLGAz5_giQ9lnvyRsUVC-MYF52uRNvpXT6_e3_nRC7hYYAxC14kLPixAw=w240-h240-rw",
+      "summary": "Binary hex editor for Android patched ad-free",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "hex_editor-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "irplus-morphe",
+      "name": "irplus Morphe",
+      "package": "net.binarymode.android.irplus",
+      "category": "utility",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/lzmZWQV41lnj2Achj9RacELpaVEgNA5kk6JnVFEqPz-wK3DE1rm_JVqHHUeYXhN5E6CAcrLKqmIdRaBeDqM-TUw=w240-h240-rw",
+      "summary": "Universal IR remote controller patched ad-free",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "irplus-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "letterboxd-morphe",
+      "name": "Letterboxd Morphe",
+      "package": "com.letterboxd.letterboxd",
+      "category": "media",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/2MmhfegR5NlTay7FQjgEfBR83-sBuGdyMVlNvpSKVmW3EjbI762_va69gxmoI0P5BfIGDWtlpXU7qYg_zxE2Kl0=w240-h240-rw",
+      "summary": "Film discovery & diary client patched ad-free",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "letterboxd-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "nothing-x-morphe",
+      "name": "Nothing X Morphe",
+      "package": "com.nothing.smartcenter",
+      "category": "utility",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/AkF6hnTA2q6eNW2c6OsmxYM5YBz-BWIU_d-5Mw3GBa3XGkwnGBEOsJ96R3BbomDMk2qugt-SdCzLzoO6cqNo=w240-h240-rw",
+      "summary": "Patched Nothing audio companion with unlocked tweaks",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "nothing_x-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "pandora-morphe",
+      "name": "Pandora Morphe",
+      "package": "com.pandora.android",
+      "category": "music",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/XgDrpaSgIZyml9rjxwY2ZIkVQvhqrSh7FCkD2FDYUJgUWZt33gbVaeqMZLl8UhJGkmObLwivCMPAPY-jlpcp_PQ=w240-h240-rw",
+      "summary": "Patched Pandora streaming without ads and skips",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "pandora-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "pixiv-morphe",
+      "name": "Pixiv Morphe",
+      "package": "jp.pxv.android",
+      "category": "media",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/-7vjLWB0DG6YiOdB5_NSvAE8eturKHOM8tXZf8fNTzF98HqAkas2RVSOeXjMoKh00atOidjWY7ilRK4qDogQXg=w240-h240-rw",
+      "summary": "Patched Pixiv art community client without ads",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "pixiv-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "podcast-addict-morphe",
+      "name": "Podcast Addict Morphe",
+      "package": "com.bambuna.podcastaddict",
+      "category": "media",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/l-QEyMvM3s6v_YHEau0IcmjWMDbK-FT1kLcCWqPXZSTbFBcMnsSRQu8geMGsnY_BwlDBVyObs2S6Ds9gh5bv5A=w240-h240-rw",
+      "summary": "Feature-packed podcast manager patched ad-free",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "podcast_addict-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "sofascore-morphe",
+      "name": "SofaScore Morphe",
+      "package": "com.sofascore.results",
+      "category": "media",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/V5evYzdmAVEFl9Gy9fh4-XTIb_mPnMPzNdV8rhDyZ31yftOncktYxWnI5xbX4QlAnoCd1fcBvGTzGJU_MxtY=w240-h240-rw",
+      "summary": "Live multi-sport scores and stats patched ad-free",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "sofascore-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "tiktok-lite-morphe",
+      "name": "TikTok Lite Morphe",
+      "package": "com.zhiliaoapp.musically.go",
+      "category": "social",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/BmUViDVOKNJe0GYJe22hsr7juFndRVbvr1fGmHGXqHfJjNAXjd26bfuGRQpVrpJ6YbA=w240-h240-rw",
+      "summary": "Lightweight TikTok client patched ad-free",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "tiktok_lite-",
+        "allow_pending": true
+      }
+    },
+    {
+      "id": "windy-morphe",
+      "name": "Windy.com Morphe",
+      "package": "com.windyty.android",
+      "category": "customization",
+      "author": "Morphe Builds",
+      "icon": "https://play-lh.googleusercontent.com/u-KmXMFiH9SLeIpYeNBKzHrwRX3Fi53H4ij3240cuOqxnrMMTpb8n0bVEC25VzqTKU90m43l4UaBg8ahP9RcUg=w240-h240-rw",
+      "summary": "Wind, wave, and weather radar forecast client",
+      "license": "Morphe",
+      "trust": "UNOFFICIAL",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
+        "asset_keyword": "windy-",
+        "allow_pending": true
       }
     }
   ]

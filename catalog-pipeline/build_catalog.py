@@ -328,29 +328,51 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
     if not candidates:
         return None
     if keyword:
-        hits = [a for a in candidates if keyword.lower() in (a.get("name") or "").lower()]
+        kw = keyword.lower()
+        hits = [a for a in candidates if kw in (a.get("name") or "").lower()]
         if not hits:
             return None
-        candidates = hits
+        prefix_hits = [a for a in hits if (a.get("name") or "").lower().startswith(kw)]
+        candidates = prefix_hits or hits
 
     def score(asset: dict) -> int:
         name = (asset.get("name") or "").lower()
+        base = 55
         if "universal" in name:
-            return 60
-        for token, value in ABI_SCORE:
-            if token in name:
-                return value
-        # No ABI token usually means a plain, device-agnostic build.
-        return 55
+            base = 60
+        else:
+            for token, value in ABI_SCORE:
+                if token in name:
+                    base = value
+                    break
+        if "-legacy" in name or "_legacy" in name:
+            base -= 25
+        return base
 
     return max(candidates, key=score)
 
 
 def normalize_version(tag: str, asset_name: str) -> str:
     tag = (tag or "").strip()
-    if tag and tag.lower() != "latest":
-        return tag[1:] if tag[0] in "vV" else tag
     stem = re.sub(r"\.apk$", "", asset_name or "", flags=re.IGNORECASE)
+    # Multi-app bundle releases (e.g., morphe-apps-v2026.12.19) carry per-app version in asset_name.
+    if tag.lower().startswith("morphe-apps"):
+        m_asset = re.search(r"-[vV](\d[\d.]*(?:\.prod\.\d+|-prod\.\d+)?)", stem)
+        if m_asset:
+            return m_asset.group(1).rstrip(".-")
+        m_date = re.search(r"(\d{4}\.\d{2}\.\d{2})$", stem)
+        if m_date:
+            return m_date.group(1)
+    if tag and tag.lower() != "latest":
+        # Monorepo tag like "photos-v1.3.72" or "com.akylas.documentscanner/android/github/2.00.3/169"
+        if "/" in tag:
+            m_slash = re.search(r"/(\d+\.\d+(?:\.\d+)*)(?:/|$)", tag)
+            if m_slash:
+                return m_slash.group(1)
+        m_prefixed = re.match(r"^[a-zA-Z_-]+[vV](\d[\d.]*(?:[-+._][a-zA-Z0-9]+)*)$", tag)
+        if m_prefixed:
+            return m_prefixed.group(1)
+        return tag[1:] if tag[0] in "vV" else tag
     match = re.search(r"[vV](\d[\d.]*)", stem)
     return match.group(1).rstrip(".-") if match else "Latest"
 
@@ -437,6 +459,43 @@ class Resolver:
             self._memo[key] = (tag, assets)
         return tag, assets
 
+    def releases_matching(self, kind: str, repo: str, keyword: str, tag_prefix: str = "") -> tuple[str, list[dict]]:
+        if not tag_prefix:
+            tag, assets = self.releases(kind, repo)
+            if pick_asset(assets, keyword) is not None or kind != "github":
+                return tag, assets
+        if kind != "github":
+            return self.releases(kind, repo)
+        key = ("github_list", repo.lower())
+        with self._lock:
+            cached = self._memo.get(key)
+        if cached is not None:
+            releases_list = cached[1]
+        else:
+            releases_list = self.fetcher.json(
+                f"https://api.github.com/repos/{repo}/releases?per_page=20",
+                f"github-list-{repo}",
+            )
+            with self._lock:
+                self._memo[key] = ("list", releases_list if isinstance(releases_list, list) else [])
+        for rel in releases_list if isinstance(releases_list, list) else []:
+            if rel.get("draft") or rel.get("prerelease"):
+                continue
+            rtag = rel.get("tag_name") or ""
+            if tag_prefix and not rtag.startswith(tag_prefix):
+                continue
+            rassets = [
+                {
+                    "name": a.get("name", ""),
+                    "size": int(a.get("size") or 0),
+                    "url": a.get("browser_download_url", ""),
+                }
+                for a in rel.get("assets") or []
+            ]
+            if pick_asset(rassets, keyword) is not None:
+                return rtag or "latest", rassets
+        return self.releases(kind, repo)
+
     def fdroid(self, package: str) -> tuple[str, str]:
         data = self.fetcher.json(
             f"https://f-droid.org/api/v1/packages/{package}",
@@ -475,7 +534,8 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
         elif kind == "fdroid":
             version, download_url = resolver.fdroid(package or spec.get("package", ""))
         else:
-            tag, assets = resolver.releases(kind, repo)
+            tag_prefix = (spec.get("tag_prefix") or "").strip()
+            tag, assets = resolver.releases_matching(kind, repo, keyword, tag_prefix)
             if repo:
                 rel_info = (repo.lower(), tag, assets)
             best = pick_asset(assets, keyword)
@@ -714,6 +774,17 @@ def self_test() -> int:
             assert expected == actual, f"{key}: {expected!r} != {actual!r}"
     assert part_of("youtube-revanced", 1) == part_of("youtube-revanced", 1)
     assert len(part_of("x", 1)) == 2 and len(shard_of("x")) == 2
+    assert normalize_version("morphe-apps-v2026.12.19", "youtube-morphe-v21.23.492-arm64-v8a-2026.12.15.apk") == "21.23.492"
+    assert normalize_version("photos-v1.3.72", "ente-photos-v1.3.72.apk") == "1.3.72"
+    assert normalize_version("com.akylas.documentscanner/android/github/2.00.3/169", "app-arm64-v8a-release.apk") == "2.00.3"
+    picked_music = pick_asset(
+        [
+            {"name": "amazon_music-morphe-v26.36.1-universal-2026.12.15.apk", "size": 1, "url": "u1"},
+            {"name": "music-morphe-v9.35.54-arm64-v8a-2026.12.15.apk", "size": 1, "url": "u2"},
+        ],
+        "music-morphe",
+    )
+    assert picked_music and picked_music["name"].startswith("music-morphe"), picked_music
     print("self-test ok")
     return 0
 
