@@ -1,0 +1,92 @@
+name: Refresh catalog
+
+# Builds the catalog data files from upstream releases and pushes them to the
+# `data` branch, which the app reads via jsDelivr:
+#   https://cdn.jsdelivr.net/gh/<owner>/<repo>@data/
+#
+# Run manually when needed to refresh catalog assets on the `data` branch.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches:
+      - main
+    paths:
+      - "catalog-pipeline/sources.json"
+  schedule:
+    - cron: "0 4 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build data plane
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HANDSET_REPO: ${{ github.repository }}
+        run: python3 catalog-pipeline/build_catalog.py --out dist --min-apps 80
+
+      - name: Publish to data branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd dist
+          git init -q
+          git config user.name "handset-catalog-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "catalog: refresh $(date -u +%FT%TZ)"
+          git push -f \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            HEAD:data
+
+      - name: Purge jsDelivr CDN cache
+        if: success()
+        env:
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          python3 - << 'PY'
+          import json, os, urllib.request
+          repo = os.environ["REPO_SLUG"]
+          paths = [
+              f"/gh/{repo}@data/apps.json",
+              f"/gh/{repo}@data/index.json",
+          ] + [f"/gh/{repo}@data/versions/{i:02x}.bin" for i in range(256)] \
+            + [f"/gh/{repo}@data/catalog/{i:02x}.bin" for i in range(256)]
+          for start in range(0, len(paths), 50):
+              batch = paths[start:start + 50]
+              req = urllib.request.Request(
+                  "https://purge.jsdelivr.net/",
+                  data=json.dumps({"path": batch}).encode("utf-8"),
+                  headers={"Content-Type": "application/json", "User-Agent": "handset-catalog-bot"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      print("Purged batch", start, len(batch), resp.status)
+              except Exception as exc:
+                  print("Purge warning:", start, exc)
+          PY
+
+      - name: Upload build artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-manifest
+          path: dist/catalog-manifest.json
+          if-no-files-found: ignore

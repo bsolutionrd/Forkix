@@ -1,0 +1,1162 @@
+package app.handset.store.data.repo
+
+import android.content.Context
+import android.os.Build
+import app.handset.store.data.catalog.CatalogDataPlane
+import app.handset.store.data.local.CachedAppEntity
+import app.handset.store.data.local.CartridgeEntity
+import app.handset.store.data.local.HandsetDao
+import app.handset.store.data.model.AppTierDetail
+import app.handset.store.data.model.CartridgeFeed
+import app.handset.store.data.model.CatalogAppRecord
+import app.handset.store.data.model.CatalogIndex
+import app.handset.store.data.model.EffortLevel
+import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.HandsetOverlay
+import app.handset.store.data.model.PriceEntry
+import app.handset.store.data.model.ReleaseBucketEntry
+import app.handset.store.data.model.ResolvedReleaseAsset
+import app.handset.store.data.model.StarterCollection
+import app.handset.store.data.model.StoreCategory
+import app.handset.store.data.model.TrustTier
+import app.handset.store.data.model.UpgradeCategory
+import app.handset.store.data.network.HttpClientProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+class CatalogRepository(
+    private val context: Context,
+    private val dao: HandsetDao,
+) {
+    private val json = HttpClientProvider.json
+    private val cachedDetails = ConcurrentHashMap<String, AppTierDetail>()
+
+    @Volatile
+    var morpheRepoSlug: String = DEFAULT_MORPHE_BUILDS_REPO
+
+    data class MorpheRepoAsset(
+        val tag: String,
+        val assetName: String,
+        val downloadUrl: String,
+        val sizeBytes: Long,
+        val sizeLabel: String,
+        val repoSlug: String = DEFAULT_MORPHE_BUILDS_REPO,
+    )
+
+    val overlays: List<HandsetOverlay> by lazy {
+        loadAsset("handset_overlay.json")
+    }
+    val bundledCatalog: List<CatalogAppRecord> by lazy {
+        runCatching { loadAsset<List<CatalogAppRecord>>("catalog.json") }.getOrDefault(emptyList())
+    }
+    private val bundledAsEntities: List<CachedAppEntity> by lazy {
+        bundledCatalog.map { a ->
+            val repo = when {
+                !a.githubRepo.isNullOrBlank() -> a.githubRepo.lowercase(Locale.ROOT)
+                !a.gitlabRepo.isNullOrBlank() -> a.gitlabRepo.lowercase(Locale.ROOT)
+                !a.codebergRepo.isNullOrBlank() -> a.codebergRepo.lowercase(Locale.ROOT)
+                else -> ""
+            }
+            if (a.screenshots.isNotEmpty() || a.description.isNotBlank() || a.officialSite.isNotBlank()) {
+                cachedDetails.putIfAbsent(
+                    a.id,
+                    AppTierDetail(
+                        description = a.description,
+                        screenshots = a.screenshots,
+                        officialSite = a.officialSite,
+                    ),
+                )
+            }
+            CachedAppEntity(
+                id = a.id,
+                name = a.name,
+                packageName = a.packageName,
+                author = a.author,
+                description = a.description,
+                iconUrl = a.icon,
+                category = a.category,
+                version = a.latestVersion.ifBlank { a.version },
+                size = a.size,
+                repo = repo,
+                downloadUrl = a.downloadUrl,
+                releaseKeyword = a.releaseKeyword.orEmpty(),
+            )
+        }
+    }
+    val overlayById: Map<String, HandsetOverlay> by lazy {
+        overlays.associateBy { it.appId }
+    }
+    val overlayByPackage: Map<String, HandsetOverlay> by lazy {
+        overlays.associateBy { it.packageName }
+    }
+    val prices: Map<String, PriceEntry> by lazy {
+        loadAsset("prices.json")
+    }
+    val diagnoses: Map<String, List<String>> by lazy {
+        loadAsset("diagnoses.json")
+    }
+    val collections: List<StarterCollection> by lazy {
+        loadAsset("collections.json")
+    }
+
+    private inline fun <reified T> loadAsset(filename: String): T {
+        val text = context.assets.open(filename).bufferedReader().use { it.readText() }
+        return json.decodeFromString(text)
+    }
+
+    fun observeAllApps(): Flow<List<HandsetAppItem>> {
+        return combine(dao.observeCachedApps(), dao.observeCartridges()) { cached, cartridges ->
+            val enabledCartridges = cartridges.filter { it.enabled }.map { it.title }.toSet()
+            val merged = LinkedHashMap<String, HandsetAppItem>()
+
+            // 1. Seed curated overlays so featured replacements work offline
+            for (ov in overlays) {
+                merged[ov.appId] = buildFromOverlayOnly(ov)
+            }
+
+            // 2. Merge bundled catalog
+            for (row in bundledAsEntities) {
+                if (row.id in EXCLUDED_APP_IDS) continue
+                val ov = overlayById[row.id] ?: overlayByPackage[row.packageName]
+                val canonicalId = ov?.appId ?: row.id
+                merged[canonicalId] = mergeCachedWithOverlay(row.copy(id = canonicalId), ov)
+            }
+
+            // 3. Overlay cached Room entries and enabled feeds
+            for (row in cached) {
+                if (row.cartridgeName != null && row.cartridgeName !in enabledCartridges) continue
+                if (isLegacyUpstreamRow(row) || row.id in EXCLUDED_APP_IDS) continue
+                val ov = overlayById[row.id] ?: overlayByPackage[row.packageName]
+                val canonicalId = ov?.appId ?: row.id
+                merged[canonicalId] = mergeCachedWithOverlay(row.copy(id = canonicalId), ov)
+            }
+
+            merged.values.sortedWith(
+                compareByDescending<HandsetAppItem> { it.isRecommended }
+                    .thenByDescending { it.isCurated }
+                    .thenBy { it.name.lowercase(Locale.ROOT) },
+            )
+        }.flowOn(Dispatchers.Default)
+    }
+
+    private fun buildFromOverlayOnly(ov: HandsetOverlay): HandsetAppItem {
+        val tier = if (ov.trustTier == "UNOFFICIAL") TrustTier.UNOFFICIAL else TrustTier.VERIFIED_SOURCE
+        return HandsetAppItem(
+            id = ov.appId,
+            name = ov.fallbackName,
+            packageName = ov.packageName,
+            author = ov.fallbackAuthor,
+            summary = ov.fallbackSummary,
+            iconUrl = ov.fallbackIconUrl,
+            category = StoreCategory.fromId(ov.handsetCategory),
+            upgradeCategory = UpgradeCategory.fromId(ov.upgradeCategory.ifBlank { ov.handsetCategory }),
+            version = "Latest",
+            sizeLabel = "Varies",
+            repoSlug = ov.fallbackRepo.lowercase(Locale.ROOT),
+            downloadUrl = ov.fallbackUrl.ifBlank { "#" },
+            releaseKeyword = "",
+            screenshots = emptyList(),
+            replaces = ov.replaces,
+            replacesLabel = normalizeReplacesLabel(ov.replacesLabel),
+            effort = EffortLevel.fromId(ov.effort),
+            tradeoffGain = ov.tradeoffGain,
+            tradeoffLoss = ov.tradeoffLoss,
+            trustTier = tier,
+            signingFingerprint = ov.signingFingerprint,
+            savingsKey = ov.savingsKey,
+            shortCode = ov.shortCode,
+            license = ov.license,
+            permissionsNote = ov.permissionsNote,
+            cartridgeName = null,
+            isCurated = true,
+            isRecommended = ov.appId in RECOMMENDED_IDS,
+        )
+    }
+
+    private fun mergeCachedWithOverlay(row: CachedAppEntity, ov: HandsetOverlay?): HandsetAppItem {
+        val isCartridge = row.cartridgeName != null
+        val tier = when {
+            ov?.trustTier == "UNOFFICIAL" -> TrustTier.UNOFFICIAL
+            ov != null -> TrustTier.VERIFIED_SOURCE
+            isCartridge -> TrustTier.EXTERNAL_CARTRIDGE
+            row.repo.contains("handset-builds", ignoreCase = true) ||
+                row.name.contains("Morphe", ignoreCase = true) ||
+                row.name.contains("Piko", ignoreCase = true) ||
+                row.name.contains("Mod", ignoreCase = true) -> TrustTier.UNOFFICIAL
+            else -> TrustTier.VERIFIED_SOURCE
+        }
+        val dynSwap = if (ov == null) DYNAMIC_APP_SWAPS[row.id] else null
+        val storeCat = ov?.let { StoreCategory.fromId(it.handsetCategory) }
+            ?: StoreCategory.mapCategory(row.category, row.name, row.description)
+        val upCat = ov?.let { UpgradeCategory.fromId(it.upgradeCategory.ifBlank { it.handsetCategory }) }
+            ?: dynSwap?.first
+            ?: UpgradeCategory.fromStoreCategory(storeCat)
+        val normalizedReplacesLabel = normalizeReplacesLabel(
+            ov?.replacesLabel ?: dynSwap?.second ?: "Legacy Android App",
+        )
+
+        return HandsetAppItem(
+            id = row.id,
+            name = if (tier == TrustTier.UNOFFICIAL && !row.name.endsWith("*")) "${row.name}*" else row.name,
+            packageName = row.packageName,
+            author = row.author.ifBlank { ov?.fallbackAuthor.orEmpty() },
+            summary = ov?.fallbackSummary?.ifBlank { row.description } ?: row.description.ifBlank { "Community Android release." },
+            iconUrl = row.iconUrl.ifBlank { ov?.fallbackIconUrl.orEmpty() },
+            category = storeCat,
+            upgradeCategory = upCat,
+            version = row.version,
+            sizeLabel = row.size,
+            repoSlug = row.repo.ifBlank { ov?.fallbackRepo.orEmpty() }.lowercase(Locale.ROOT),
+            downloadUrl = row.downloadUrl.ifBlank { ov?.fallbackUrl ?: "#" },
+            releaseKeyword = row.releaseKeyword,
+            screenshots = emptyList(),
+            replaces = ov?.replaces ?: emptyList(),
+            replacesLabel = normalizedReplacesLabel,
+            effort = ov?.let { EffortLevel.fromId(it.effort) } ?: EffortLevel.NEEDS_SIDELOAD,
+            tradeoffGain = ov?.tradeoffGain ?: "Open / alternative Android release without Play Store lock-in.",
+            tradeoffLoss = ov?.tradeoffLoss ?: if (tier == TrustTier.UNOFFICIAL) {
+                "Unofficial community build; verify source before installing."
+            } else {
+                "Updates arrive via Handset or Obtainium instead of Play Store."
+            },
+            trustTier = tier,
+            signingFingerprint = ov?.signingFingerprint.orEmpty(),
+            savingsKey = ov?.savingsKey ?: DYNAMIC_SAVINGS_KEYS[row.id],
+            shortCode = ov?.shortCode ?: "",
+            license = ov?.license ?: if (tier == TrustTier.UNOFFICIAL) "Unofficial" else "FOSS / Public",
+            permissionsNote = ov?.permissionsNote ?: "Inspect Android permissions during install.",
+            cartridgeName = row.cartridgeName,
+            isCurated = ov != null,
+            isRecommended = row.id in RECOMMENDED_IDS ||
+                (dynSwap != null && (row.name.contains("Morphe", true) || row.name.contains("Piko", true) || row.name.contains("Revanced", true))),
+        )
+    }
+
+    /**
+     * Fetches the catalog from `apps.json` and falls back to Schema-3 shards if needed.
+     */
+    suspend fun syncCatalogData(fullCatalog: Boolean = true): Result<Int> = withContext(Dispatchers.IO) {
+        dao.removeLegacyPlanItems()
+        dao.purgeLegacyUpstreamRows()
+        runCatching {
+            val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.MAIN_MIRRORS, "apps.json")
+            val catalogApps = json.decodeFromString<List<CatalogAppRecord>>(bytes.decodeToString())
+            val entities = catalogApps
+                .filter { it.platform.equals("Android", ignoreCase = true) || it.platform.isBlank() }
+                .map { a ->
+                    val repo = when {
+                        !a.githubRepo.isNullOrBlank() -> a.githubRepo.lowercase(Locale.ROOT)
+                        !a.gitlabRepo.isNullOrBlank() -> a.gitlabRepo.lowercase(Locale.ROOT)
+                        !a.codebergRepo.isNullOrBlank() -> a.codebergRepo.lowercase(Locale.ROOT)
+                        else -> ""
+                    }
+                    if (a.screenshots.isNotEmpty() || a.description.isNotBlank() || a.officialSite.isNotBlank()) {
+                        cachedDetails[a.id] = AppTierDetail(
+                            description = a.description,
+                            screenshots = a.screenshots,
+                            officialSite = a.officialSite,
+                        )
+                    }
+                    CachedAppEntity(
+                        id = a.id,
+                        name = a.name,
+                        packageName = a.packageName,
+                        author = a.author,
+                        description = a.description,
+                        iconUrl = a.icon,
+                        category = a.category,
+                        version = a.latestVersion.ifBlank { a.version },
+                        size = a.size,
+                        repo = repo,
+                        downloadUrl = a.downloadUrl,
+                        releaseKeyword = a.releaseKeyword.orEmpty(),
+                    )
+                }
+            if (entities.isNotEmpty()) {
+                dao.replacePrimaryCatalog(entities)
+            }
+            entities.size
+        }.recoverCatching {
+            val indexBytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.DATA_MIRRORS, "index.json")
+            val index = json.decodeFromString<CatalogIndex>(indexBytes.decodeToString())
+            val partBytes = index.part_bytes.coerceAtLeast(1)
+            val allParts = if (fullCatalog) {
+                (0 until 256).map { "%02x".format(it) }
+            } else {
+                overlays.map { CatalogDataPlane.partOf(it.appId, partBytes) }.distinct()
+            }
+            val collected = ArrayList<CachedAppEntity>(1800)
+            allParts.chunked(32).forEach { batch ->
+                collected.addAll(fetchPartsDecoded(batch))
+            }
+            if (collected.isNotEmpty()) {
+                dao.replacePrimaryCatalog(collected)
+            }
+            dao.getCachedApps().size.coerceAtLeast(bundledAsEntities.size)
+        }.recover {
+            bundledAsEntities.size
+        }
+    }
+
+    private suspend fun fetchPartsDecoded(parts: List<String>): List<CachedAppEntity> = coroutineScope {
+        val decoded = parts.map { part ->
+            async {
+                runCatching {
+                    val bin = HttpClientProvider.fetchWithFailover(
+                        HttpClientProvider.DATA_MIRRORS,
+                        "catalog/$part.bin",
+                    )
+                    CatalogDataPlane.decodeCatalog(bin)
+                }.getOrDefault(emptyList())
+            }
+        }.awaitAll().flatten()
+
+        decoded
+            .filter { it.platform.equals("Android", ignoreCase = true) || it.platform == "Unknown" }
+            .map { app ->
+                CachedAppEntity(
+                    id = app.id,
+                    name = app.name,
+                    packageName = app.packageName,
+                    author = app.author,
+                    description = "",
+                    iconUrl = app.icon,
+                    category = app.category,
+                    version = app.version,
+                    size = app.size,
+                    repo = app.repo,
+                    downloadUrl = app.downloadUrl,
+                    releaseKeyword = app.releaseKeyword,
+                )
+            }
+    }
+
+    /**
+     * Loads app description and screenshots from detail shards or cached catalog entries.
+     */
+    suspend fun fetchAppDetail(appId: String): AppTierDetail? = withContext(Dispatchers.IO) {
+        val local = cachedDetails[appId]
+        val remote = runCatching {
+            val path = CatalogDataPlane.detailPath(appId)
+            val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.DATA_MIRRORS, path)
+            val obj = json.decodeFromString<JsonObject>(bytes.decodeToString())
+            val elem = obj[appId] ?: return@runCatching null
+            json.decodeFromJsonElement<AppTierDetail>(elem)
+        }.getOrNull()
+
+        when {
+            remote != null && remote.screenshots.isNotEmpty() -> remote
+            remote != null && local != null -> remote.copy(
+                screenshots = local.screenshots,
+                officialSite = remote.officialSite.ifBlank { local.officialSite },
+            )
+            remote != null -> remote
+            else -> local
+        }
+    }
+
+    /**
+     * Queries GitHub Releases directly for new Handset Store versions so self-updates
+     * appear immediately without waiting for CDN caches on `@data` to expire.
+     */
+    suspend fun fetchSelfUpdateRelease(): ResolvedReleaseAsset? = withContext(Dispatchers.IO) {
+        runCatching {
+            val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$HANDSET_STORE_REPO/releases/latest")
+            val ghObj = json.decodeFromString<JsonObject>(ghText)
+            val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: return@runCatching null
+            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                val o = el.jsonObject
+                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                CandidateAsset(n, s, u)
+            }.orEmpty()
+            pickBestApkAsset(ghAssets, "apk")?.let { best ->
+                ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+            }
+        }.getOrNull()
+    }
+
+    fun selfStoreFallbackItem(): HandsetAppItem = HandsetAppItem(
+        id = HANDSET_STORE_APP_ID,
+        name = "Handset Store",
+        packageName = HANDSET_STORE_PACKAGE,
+        author = "sunraku-dev7",
+        summary = "Open-source Android app store, local upgrade scanner, and direct GitHub release tracker.",
+        iconUrl = "https://raw.githubusercontent.com/$HANDSET_STORE_REPO/main/fastlane/metadata/android/en-US/images/icon.png",
+        category = StoreCategory.UTILITY,
+        upgradeCategory = UpgradeCategory.OPEN_SOURCE,
+        version = "1.0.1",
+        sizeLabel = "2.7 MB",
+        repoSlug = HANDSET_STORE_REPO,
+        downloadUrl = "https://github.com/$HANDSET_STORE_REPO/releases/latest",
+        releaseKeyword = "apk",
+        screenshots = emptyList(),
+        replaces = emptyList(),
+        replacesLabel = "Play Store",
+        effort = EffortLevel.NEEDS_SIDELOAD,
+        tradeoffGain = "Direct open-source APK catalog and local device upgrade scanner.",
+        tradeoffLoss = "Sideload updates arrive from GitHub Releases instead of Play Store.",
+        trustTier = TrustTier.VERIFIED_SOURCE,
+        signingFingerprint = "",
+        savingsKey = null,
+        shortCode = "HS",
+        license = "GPL-3.0",
+        permissionsNote = "Uses QUERY_ALL_PACKAGES locally to detect installed apps and available updates.",
+        isCurated = true,
+        isRecommended = false,
+    )
+
+    /**
+     * Tier 1: O(installed apps) update check via `versions/<pp>.bin`, plus a direct
+     * live check against GitHub Releases for `app.handset.store` itself.
+     */
+    suspend fun checkLatestVersions(appIds: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        if (appIds.isEmpty()) return@withContext emptyMap()
+        val parts = appIds.map { CatalogDataPlane.partOf(it, 1) }.distinct()
+        val out = HashMap<String, String>()
+        coroutineScope {
+            val selfDeferred = if (HANDSET_STORE_APP_ID in appIds) {
+                async { fetchSelfUpdateRelease() }
+            } else {
+                null
+            }
+            val maps = parts.map { part ->
+                async {
+                    runCatching {
+                        val bytes = HttpClientProvider.fetchWithFailover(
+                            HttpClientProvider.DATA_MIRRORS,
+                            "versions/$part.bin",
+                        )
+                        CatalogDataPlane.decodeVersions(bytes)
+                    }.getOrDefault(emptyMap())
+                }
+            }.awaitAll()
+            maps.forEach { out.putAll(it) }
+            selfDeferred?.await()?.let { selfRel ->
+                if (selfRel.versionTag.isNotBlank()) {
+                    out[HANDSET_STORE_APP_ID] = selfRel.versionTag
+                }
+            }
+        }
+        out
+    }
+
+    /**
+     * Tier 3 + Direct Host Fallback: Resolves best APK download URL for this device's CPU ABI,
+     * strictly excluding non-APK files (.idsig, .sha256, .sig, .asc, .zip).
+     */
+    suspend fun resolveBestApk(app: HandsetAppItem): Result<ResolvedReleaseAsset> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (app.id == HANDSET_STORE_APP_ID || app.packageName == HANDSET_STORE_PACKAGE) {
+                fetchSelfUpdateRelease()?.let { return@runCatching it }
+            }
+
+            // 1. Direct .apk URL already provided (e.g. F-Droid official or Codeberg direct link)
+            if (app.downloadUrl.startsWith("https://") &&
+                app.downloadUrl.substringBefore("?").lowercase(Locale.ROOT).endsWith(".apk")
+            ) {
+                return@runCatching ResolvedReleaseAsset(
+                    versionTag = app.version,
+                    assetName = app.downloadUrl.substringAfterLast('/').substringBefore('?'),
+                    downloadUrl = app.downloadUrl,
+                    sizeBytes = 0L,
+                    abiMatch = "universal",
+                    hostLabel = hostLabelFor(app.downloadUrl),
+                )
+            }
+
+            val rawRepo = app.repoSlug.trim().lowercase(Locale.ROOT)
+            val repo = if (rawRepo.isEmpty() || rawRepo == LEGACY_DEAD_MORPHE_REPO) {
+                morpheRepoSlug.trim().lowercase(Locale.ROOT).ifBlank { DEFAULT_MORPHE_BUILDS_REPO.lowercase(Locale.ROOT) }
+            } else {
+                rawRepo
+            }
+            if (repo.isNotEmpty()) {
+                // 2. Try Tier 3 releases/<h1/h2>.json
+                val tier3 = runCatching {
+                    val path = CatalogDataPlane.releasesPath(repo)
+                    val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.DATA_MIRRORS, path)
+                    val bucket = json.decodeFromString<JsonObject>(bytes.decodeToString())
+                    val entryElem = bucket[repo] ?: return@runCatching null
+                    json.decodeFromJsonElement<ReleaseBucketEntry>(entryElem)
+                }.getOrNull()
+
+                if (tier3 != null && tier3.r.isNotEmpty()) {
+                    val release = tier3.r.firstOrNull { it.p == 0 } ?: tier3.r.first()
+                    val repoPrefix = tier3.p.ifEmpty { "https://github.com/$repo/releases/download/" }
+                    val base = CatalogDataPlane.releaseBase(repoPrefix, release.t, release.b)
+                    val best = pickBestApkAsset(
+                        assets = release.a.map {
+                            CandidateAsset(
+                                name = it.n,
+                                size = it.s,
+                                url = CatalogDataPlane.assetUrl(base, it.n, it.u),
+                            )
+                        },
+                        keyword = app.releaseKeyword,
+                    )
+                    if (best != null) {
+                        return@runCatching ResolvedReleaseAsset(
+                            versionTag = release.t,
+                            assetName = best.name,
+                            downloadUrl = best.url,
+                            sizeBytes = best.size,
+                            abiMatch = best.abiLabel,
+                            hostLabel = hostLabelFor(best.url),
+                        )
+                    }
+                }
+
+                // 3. Direct Host API fallback (GitHub / GitLab / Codeberg) if repo missing from Tier 3
+                val hostResolved = resolveFromHostApi(repo, app.releaseKeyword)
+                if (hostResolved != null) {
+                    return@runCatching hostResolved
+                }
+            }
+
+            // 4. F-Droid Package API fallback when package name exists
+            if (app.packageName.isNotBlank() && app.repoSlug.isBlank()) {
+                val fdroidResolved = resolveFromFdroidApi(app.packageName)
+                if (fdroidResolved != null) {
+                    return@runCatching fdroidResolved
+                }
+            }
+
+            error("No compatible APK found for ${app.name}")
+        }
+    }
+
+    private suspend fun resolveFromHostApi(repo: String, keyword: String): ResolvedReleaseAsset? {
+        // GitHub Releases API (latest release first, then multi-release scan for Morphe/Piko tags)
+        runCatching {
+            val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
+            val ghObj = json.decodeFromString<JsonObject>(ghText)
+            val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                val o = el.jsonObject
+                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                CandidateAsset(n, s, u)
+            }.orEmpty()
+            pickBestApkAsset(ghAssets, keyword)?.let { best ->
+                return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+            }
+        }
+
+        runCatching {
+            val relText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases?per_page=8")
+            val releases = json.decodeFromString<JsonArray>(relText)
+            for (relEl in releases) {
+                val ghObj = relEl.jsonObject
+                val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+                val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                    val o = el.jsonObject
+                    val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                    val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                    val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                    CandidateAsset(n, s, u)
+                }.orEmpty()
+                pickBestApkAsset(ghAssets, keyword)?.let { best ->
+                    return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+                }
+            }
+        }
+
+        // GitLab Releases API
+        runCatching {
+            val encoded = repo.replace("/", "%2F")
+            val glText = HttpClientProvider.fetchAbsoluteText("https://gitlab.com/api/v4/projects/$encoded/releases")
+            val arr = json.decodeFromString<kotlinx.serialization.json.JsonArray>(glText)
+            val rel = arr.firstOrNull()?.jsonObject ?: return@runCatching null
+            val tag = rel["tag_name"]?.jsonPrimitive?.content ?: "latest"
+            val links = rel["assets"]?.jsonObject?.get("links")?.jsonArray.orEmpty()
+            val glAssets = links.mapNotNull { el ->
+                val o = el.jsonObject
+                val u = o["direct_asset_url"]?.jsonPrimitive?.content
+                    ?: o["url"]?.jsonPrimitive?.content
+                    ?: return@mapNotNull null
+                val n = o["name"]?.jsonPrimitive?.content ?: u.substringAfterLast('/')
+                CandidateAsset(n, 0L, u)
+            }
+            pickBestApkAsset(glAssets, keyword)?.let { best ->
+                return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitLab Releases")
+            }
+        }
+
+        // Codeberg Releases API
+        runCatching {
+            val cbText = HttpClientProvider.fetchAbsoluteText("https://codeberg.org/api/v1/repos/$repo/releases/latest")
+            val cbObj = json.decodeFromString<JsonObject>(cbText)
+            val tag = cbObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+            val cbAssets = cbObj["assets"]?.jsonArray?.mapNotNull { el ->
+                val o = el.jsonObject
+                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                CandidateAsset(n, s, u)
+            }.orEmpty()
+            pickBestApkAsset(cbAssets, keyword)?.let { best ->
+                return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "Codeberg Releases")
+            }
+        }
+
+        return null
+    }
+
+    suspend fun fetchMorpheBuildsFromRepo(repoSlug: String): Result<List<MorpheRepoAsset>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanRepo = repoSlug.trim()
+                .removePrefix("https://github.com/")
+                .removePrefix("http://github.com/")
+                .trim('/')
+            require(cleanRepo.contains('/')) { "Enter repo as owner/repo" }
+
+            val targetRepos = if (cleanRepo.equals(DEFAULT_MORPHE_BUILDS_REPO, ignoreCase = true)) {
+                listOf(cleanRepo) + SECONDARY_MORPHE_REPOS
+            } else {
+                listOf(cleanRepo)
+            }
+
+            val found = mutableListOf<MorpheRepoAsset>()
+            val seenAssets = HashSet<String>()
+            var primarySucceeded = false
+
+            coroutineScope {
+                val perRepo = targetRepos.map { repoName ->
+                    async {
+                        runCatching {
+                            val text = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repoName/releases?per_page=8")
+                            val arr = json.decodeFromString<JsonArray>(text)
+                            val items = mutableListOf<MorpheRepoAsset>()
+                            for (rel in arr) {
+                                val obj = rel.jsonObject
+                                val tag = obj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+                                val assets = obj["assets"]?.jsonArray.orEmpty()
+                                for (el in assets) {
+                                    val o = el.jsonObject
+                                    val n = o["name"]?.jsonPrimitive?.content ?: continue
+                                    val u = o["browser_download_url"]?.jsonPrimitive?.content ?: continue
+                                    val low = n.lowercase(Locale.ROOT)
+                                    if (!low.endsWith(".apk") || low.contains("debug")) continue
+                                    if (low.contains("disney_plus") || low.contains("disney+")) continue
+                                    val sz = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                                    val szLabel = if (sz > 0L) String.format(Locale.US, "%.1f MB", sz / (1024.0 * 1024.0)) else "ARM64"
+                                    items.add(MorpheRepoAsset(tag = tag, assetName = n, downloadUrl = u, sizeBytes = sz, sizeLabel = szLabel, repoSlug = repoName))
+                                }
+                            }
+                            repoName to items
+                        }
+                    }
+                }.awaitAll()
+
+                perRepo.forEachIndexed { index, res ->
+                    res.onSuccess { (repoName, items) ->
+                        if (index == 0) primarySucceeded = true
+                        for (a in items) {
+                            val norm = a.assetName.lowercase(Locale.ROOT)
+                            if (seenAssets.add("$repoName:$norm")) {
+                                found.add(a)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!primarySucceeded && found.isEmpty()) {
+                error("Could not reach $cleanRepo")
+            }
+            found
+        }
+    }
+
+    private suspend fun resolveFromFdroidApi(packageName: String): ResolvedReleaseAsset? = runCatching {
+        val text = HttpClientProvider.fetchAbsoluteText("https://f-droid.org/api/v1/packages/$packageName")
+        val obj = json.decodeFromString<JsonObject>(text)
+        val verCode = obj["suggestedVersionCode"]?.jsonPrimitive?.content ?: return@runCatching null
+        val verName = obj["packages"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("versionName")?.jsonPrimitive?.content ?: verCode
+        val apkName = "${packageName}_$verCode.apk"
+        ResolvedReleaseAsset(
+            versionTag = verName,
+            assetName = apkName,
+            downloadUrl = "https://f-droid.org/repo/$apkName",
+            sizeBytes = 0L,
+            abiMatch = "universal",
+            hostLabel = "F-Droid Official",
+        )
+    }.getOrNull()
+
+    private data class CandidateAsset(
+        val name: String,
+        val size: Long,
+        val url: String,
+        val abiLabel: String = "universal",
+    )
+
+    private fun pickBestApkAsset(assets: List<CandidateAsset>, keyword: String): CandidateAsset? {
+        val apks = assets.filter { asset ->
+            val lower = asset.name.lowercase(Locale.ROOT)
+            lower.endsWith(".apk") &&
+                !lower.contains("debug") &&
+                !lower.contains(".idsig") &&
+                !lower.contains(".sha256") &&
+                !lower.contains(".sig")
+        }
+        if (apks.isEmpty()) return null
+
+        val kwFiltered = if (keyword.isNotBlank()) {
+            val normKw = keyword.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+            val hits = apks.filter { asset ->
+                asset.name.contains(keyword, ignoreCase = true) ||
+                    (normKw.length >= 3 && asset.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "").contains(normKw))
+            }
+            if (hits.isEmpty()) return null
+            hits
+        } else {
+            apks
+        }
+
+        val deviceAbis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
+        val scored = kwFiltered.map { asset ->
+            val lower = asset.name.lowercase(Locale.ROOT)
+            var score = 0
+            var abiLabel = "universal"
+
+            when {
+                deviceAbis.any { lower.contains(it) } -> {
+                    val matched = deviceAbis.first { lower.contains(it) }
+                    score += if (matched == deviceAbis.firstOrNull()) 100 else 80
+                    abiLabel = matched
+                }
+                lower.contains("universal") || lower.contains("all") -> {
+                    score += 65
+                    abiLabel = "universal"
+                }
+                !lower.contains("arm64") && !lower.contains("armeabi") && !lower.contains("x86") -> {
+                    score += 55
+                    abiLabel = "universal"
+                }
+                else -> {
+                    // Explicit incompatible ABI penalty
+                    score -= 100
+                    abiLabel = "other-abi"
+                }
+            }
+            if (lower.contains("foss") || lower.contains("fdroid")) score += 5
+            asset.copy(abiLabel = abiLabel) to score
+        }
+
+        return scored.maxByOrNull { it.second }?.first
+    }
+
+    private fun hostLabelFor(url: String): String = when {
+        url.contains("github.com", ignoreCase = true) -> "GitHub Releases"
+        url.contains("gitlab.com", ignoreCase = true) -> "GitLab Releases"
+        url.contains("codeberg.org", ignoreCase = true) -> "Codeberg Releases"
+        url.contains("f-droid.org", ignoreCase = true) -> "F-Droid Official"
+        else -> "Official Host"
+    }
+    // Modular Cartridges (handset://repo/add?url=...)
+
+    fun observeCartridges(): Flow<List<CartridgeEntity>> = dao.observeCartridges()
+
+    suspend fun addOrSyncCartridge(url: String): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val text = HttpClientProvider.fetchAbsoluteText(url)
+            val feed = runCatching {
+                json.decodeFromString<CartridgeFeed>(text)
+            }.getOrElse {
+                val list = json.decodeFromString<List<CatalogAppRecord>>(text)
+                CartridgeFeed(name = url.substringAfter("://").substringBefore('/'), apps = list)
+            }
+            dao.clearCartridgeApps(feed.name)
+            val entities = feed.apps.map { a ->
+                val repo = a.githubRepo ?: a.gitlabRepo ?: a.codebergRepo ?: ""
+                CachedAppEntity(
+                    id = "${feed.name}:${a.id.ifBlank { a.packageName }}",
+                    name = a.name,
+                    packageName = a.packageName,
+                    author = a.author,
+                    description = a.description,
+                    iconUrl = a.icon,
+                    category = a.category,
+                    version = a.latestVersion.ifBlank { a.version },
+                    size = a.size,
+                    repo = repo.lowercase(Locale.ROOT),
+                    downloadUrl = a.downloadUrl,
+                    releaseKeyword = a.releaseKeyword.orEmpty(),
+                    cartridgeName = feed.name,
+                )
+            }
+            dao.upsertApps(entities)
+            dao.upsertCartridge(
+                CartridgeEntity(
+                    url = url,
+                    title = feed.name,
+                    enabled = true,
+                    appCount = entities.size,
+                    lastSyncedAt = System.currentTimeMillis(),
+                ),
+            )
+            entities.size
+        }
+    }
+
+    suspend fun toggleCartridge(cartridge: CartridgeEntity) {
+        dao.upsertCartridge(cartridge.copy(enabled = !cartridge.enabled))
+    }
+
+    suspend fun removeCartridge(cartridge: CartridgeEntity) {
+        dao.clearCartridgeApps(cartridge.title)
+        dao.deleteCartridge(cartridge.url)
+    }
+
+    companion object {
+        const val HANDSET_STORE_APP_ID = "handset-store"
+        const val HANDSET_STORE_PACKAGE = "app.handset.store"
+        const val HANDSET_STORE_REPO = "sunraku-dev7/handset-store"
+        const val DEFAULT_MORPHE_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
+        const val LEGACY_DEAD_MORPHE_REPO = "sunrakudev7/handset-builds"
+        val SECONDARY_MORPHE_REPOS = listOf("krvstek/uni-apks", "nullcpy/rvb")
+        private val LEGACY_UPSTREAM_TOKENS = listOf("grininja", "community-builds")
+
+        private fun isLegacyUpstreamRow(row: CachedAppEntity): Boolean {
+            val repo = row.repo.lowercase(Locale.ROOT)
+            val url = row.downloadUrl.lowercase(Locale.ROOT)
+            return LEGACY_UPSTREAM_TOKENS.any { token ->
+                repo.contains(token) || url.contains(token)
+            }
+        }
+
+        private val EXCLUDED_APP_IDS: Set<String> = setOf(
+            "disney-plus-revanced",
+            "prime-video-revanced",
+            "crunchyroll-revanced",
+            "twitch-revanced",
+        )
+
+        private val RECOMMENDED_IDS: Set<String> = setOf(
+            // Media, music, and reading picks
+            "youtube-revanced", "yt-music-revanced", "newpipe", "outertune", "metrolist",
+            "spotube", "simpmusic", "auxio", "antennapod", "seal",
+            "stremio-android", "cloudstream", "watchwave", "findroid", "jellyfin-android", "kodi",
+            "dantotsu", "aniyomi", "xtra",
+            "lightroom-revanced", "strava-revanced", "hevy-revanced", "duolingo-revanced",
+            "photomath-revanced", "opentracks", "fitotrack", "loop-habit-tracker",
+            // Social and privacy tools
+            "instagram-piko", "facebook-revanced", "messenger-revanced",
+            "twitter-revanced", "reddit-revanced", "tiktok-revanced",
+            "discord-revanced", "purrfectsnap", "telegram-revanced", "nekogram",
+            "bluesky", "mastodon", "pachli", "session",
+            "proton-vpn", "bitwarden", "aegis-authenticator", "keepassdx",
+            "rethink-app", "trucaller-revanced", "spamblocker", "fossify-contacts", "signal-android",
+            // DeGoogle -> Morphe / top replacements
+            "google-photos-revanced", "io.ente.photos.independent", "proton-mail-revanced", "thunderbird-android",
+            "google-keyboard", "brave", "cromite", "organic-maps", "osmand", "nextcloud", "rtranslator",
+            // Customization -> Morphe Pro launchers & icons first, then FOSS launchers
+            "smart-launcher-revanced", "niagara-revanced", "nova-launcher-revanced",
+            "icon-revanced", "app.lawnchair", "kvaesitso", "breezy-weather", "colorblendr",
+            // Utilities -> Morphe Pro utilities first, then Sheet FOSS picks
+            "wps-office", "camscanner-revanced", "soild-explorer-revanced", "fx-file-explorer-indrastorms", "rar-revanced",
+            "ticktick-revanced", "xodo-revanced", "tasker-revanced", "macrodroid-revanced",
+            "oss-documentscanner", "pocketpal-ai", "cashew", "tasks-org", "super-productivity",
+            "mj-pdf", "librera-reader", "koreader", "logseq", "markor", "joplin", "saber", "standard-notes",
+            "amaze-file-manager", "material-files", "sd-maid-se", "fossify-gallery", "localsend", "syncthing-android",
+            "rustdesk", "gadgetbridge", "feeder", "readyou", "vlc",
+            // Open Source
+            "obtainium", "microG-re", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
+            // AI & Trending Gems
+            "rikkahub", "imagetoolbox", "book-story", "capyreader", "mpvex", "streamyfin", "vivi-music", "kreate", "pixelplay",
+            // Privacy extras
+            "pinterest-morphe", "stratum", "ente-auth", "keyguard", "shizuwall", "ironfox",
+        )
+
+        private fun normalizeReplacesLabel(raw: String): String = when (raw.trim()) {
+            "Gmail App" -> "Gmail"
+            "Netflix / Hotstar", "Netflix", "Prime Video / Plex" -> "Netflix & Streaming"
+            "Chrome Passwords", "Cloud Password Sync" -> "Password Manager"
+            "Xiaomi File Manager", "OEM File Manager" -> "File Explorers"
+            "Cluttered Home Grid" -> "Niagara Launcher"
+            "Adobe Scan" -> "CamScanner / Adobe Scan"
+            else -> raw
+        }
+
+        private val DYNAMIC_APP_SWAPS: Map<String, Pair<UpgradeCategory, String>> = mapOf(
+            // DeGoogle
+            "brave" to (UpgradeCategory.DEGOOGLE to "Chrome"),
+            "ironfox" to (UpgradeCategory.DEGOOGLE to "Chrome"),
+            "com.duckduckgo.mobile.android" to (UpgradeCategory.DEGOOGLE to "Chrome"),
+            "elixer-browser" to (UpgradeCategory.DEGOOGLE to "Chrome"),
+            "weblibre" to (UpgradeCategory.DEGOOGLE to "Chrome"),
+            "proton-mail-revanced" to (UpgradeCategory.DEGOOGLE to "Gmail"),
+            "fairemail" to (UpgradeCategory.DEGOOGLE to "Gmail"),
+            "google-photos-revanced" to (UpgradeCategory.DEGOOGLE to "Google Photos"),
+            "app.alextran.immich" to (UpgradeCategory.DEGOOGLE to "Google Photos"),
+            "google-keyboard" to (UpgradeCategory.DEGOOGLE to "Gboard"),
+            "heliboard" to (UpgradeCategory.DEGOOGLE to "Gboard"),
+            "heli-board" to (UpgradeCategory.DEGOOGLE to "Gboard"),
+            "heliboardl" to (UpgradeCategory.DEGOOGLE to "Gboard"),
+            "florisboard" to (UpgradeCategory.DEGOOGLE to "Gboard"),
+            "thumb-key" to (UpgradeCategory.DEGOOGLE to "Gboard"),
+            "mapy-revanced" to (UpgradeCategory.DEGOOGLE to "Google Maps"),
+            "rtranslator" to (UpgradeCategory.DEGOOGLE to "Google Translate"),
+            "firefox-translator" to (UpgradeCategory.DEGOOGLE to "Google Translate"),
+            "cryptomator" to (UpgradeCategory.DEGOOGLE to "Google Drive"),
+            "immich" to (UpgradeCategory.DEGOOGLE to "Google Photos"),
+
+            // Cancel Subscriptions (Morphe recommended first, then alternatives!)
+            "libre-tube" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "YouTube"),
+            "noutube" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "YouTube"),
+            "ytdlnis" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "YouTube"),
+            "grayjay" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "YouTube"),
+            "outertune" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "metrolist" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "archivetune" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "kreate" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "bloomee" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "riplay" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "musify" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "vivi-music" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Spotify"),
+            "auxio" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Poweramp & Audio"),
+            "pixelplay" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Poweramp & Audio"),
+            "symphony" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Poweramp & Audio"),
+            "retro-music-player" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Poweramp & Audio"),
+            "chocola" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Poweramp & Audio"),
+            "antennapod" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Audible & Podcasts"),
+            "podaura" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Audible & Podcasts"),
+            "transistor" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Audible & Podcasts"),
+            "voice" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Audible & Podcasts"),
+            "stremio-android" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "findroid" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "afinity" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "streamyfin" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "m3uandroid" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "kodi" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "vlc" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "mpvex" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "mpvkt" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "nextplayer" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "nuvio" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "cloudstream" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Netflix & Streaming"),
+            "dantotsu" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Crunchyroll & Anime"),
+            "aniyomi" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Crunchyroll & Anime"),
+            "mihon" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Crunchyroll & Anime"),
+            "kotatsu" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Crunchyroll & Anime"),
+            "xtra" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Twitch"),
+            "lightroom-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Lightroom"),
+            "strava-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "hevy-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "opentracks" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "fitotrack" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "runnerup" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "drip" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "gadgetbridge" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "calistree-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "macrofactor-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Strava & Fitness"),
+            "duolingo-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Duolingo"),
+            "photomath-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Duolingo"),
+            "mimo-revanced" to (UpgradeCategory.SUBSCRIPTIONS_MEDIA to "Duolingo"),
+
+            // Privacy (Mainstream Piko/Morphe social apps + vaults/trackers/VPN)
+            "instagram-piko" to (UpgradeCategory.PRIVACY to "Instagram"),
+            "facebook-revanced" to (UpgradeCategory.PRIVACY to "Facebook"),
+            "nobook" to (UpgradeCategory.PRIVACY to "Facebook"),
+            "messenger-revanced" to (UpgradeCategory.PRIVACY to "Messenger"),
+            "twitter-revanced" to (UpgradeCategory.PRIVACY to "X / Twitter"),
+            "bluesky" to (UpgradeCategory.PRIVACY to "X / Twitter"),
+            "mastodon" to (UpgradeCategory.PRIVACY to "X / Twitter"),
+            "pachli" to (UpgradeCategory.PRIVACY to "X / Twitter"),
+            "reddit-revanced" to (UpgradeCategory.PRIVACY to "Reddit"),
+            "ml.docilealligator.infinityforreddit" to (UpgradeCategory.PRIVACY to "Reddit"),
+            "pinterest-morphe" to (UpgradeCategory.PRIVACY to "Pinterest"),
+            "tiktok-revanced" to (UpgradeCategory.PRIVACY to "TikTok"),
+            "discord-revanced" to (UpgradeCategory.PRIVACY to "Discord"),
+            "purrfectsnap" to (UpgradeCategory.PRIVACY to "Snapchat"),
+            "telegram-revanced" to (UpgradeCategory.PRIVACY to "Telegram"),
+            "nekogram" to (UpgradeCategory.PRIVACY to "Telegram"),
+            "trucaller-revanced" to (UpgradeCategory.PRIVACY to "Truecaller"),
+            "spamblocker" to (UpgradeCategory.PRIVACY to "Truecaller"),
+            "keepassxc" to (UpgradeCategory.PRIVACY to "Password Manager"),
+            "2fas-android" to (UpgradeCategory.PRIVACY to "Google Authenticator"),
+            "ente-auth" to (UpgradeCategory.PRIVACY to "Google Authenticator"),
+            "stratum" to (UpgradeCategory.PRIVACY to "Google Authenticator"),
+            "keyguard" to (UpgradeCategory.PRIVACY to "Password Manager"),
+            "keepassdx" to (UpgradeCategory.PRIVACY to "Password Manager"),
+            "iyps" to (UpgradeCategory.PRIVACY to "Password Manager"),
+            "flauth" to (UpgradeCategory.PRIVACY to "Google Authenticator"),
+            "adaway" to (UpgradeCategory.PRIVACY to "App Trackers"),
+            "dnsnet" to (UpgradeCategory.PRIVACY to "App Trackers"),
+            "shizuwall" to (UpgradeCategory.PRIVACY to "App Trackers"),
+            "wgtunnel" to (UpgradeCategory.PRIVACY to "Ad-Filled Free VPNs"),
+            "proton-vpn" to (UpgradeCategory.PRIVACY to "Ad-Filled Free VPNs"),
+            "signal-foss" to (UpgradeCategory.PRIVACY to "WhatsApp / Chat"),
+            "voyager" to (UpgradeCategory.PRIVACY to "Reddit"),
+            "redreader" to (UpgradeCategory.PRIVACY to "Reddit"),
+            "nora" to (UpgradeCategory.PRIVACY to "Instagram"),
+            "signal-android" to (UpgradeCategory.PRIVACY to "WhatsApp / Chat"),
+            "session" to (UpgradeCategory.PRIVACY to "WhatsApp / Chat"),
+            "io.element.android.x" to (UpgradeCategory.PRIVACY to "WhatsApp / Chat"),
+
+            // Open Source
+            "shizustore" to (UpgradeCategory.OPEN_SOURCE to "Google Play Store"),
+            "droid-ify" to (UpgradeCategory.OPEN_SOURCE to "Google Play Store"),
+            "neo-store" to (UpgradeCategory.OPEN_SOURCE to "Google Play Store"),
+            "accrescent" to (UpgradeCategory.OPEN_SOURCE to "Google Play Store"),
+            "repo-store" to (UpgradeCategory.OPEN_SOURCE to "Google Play Store"),
+            "morphe" to (UpgradeCategory.OPEN_SOURCE to "Patch Managers"),
+            "upm" to (UpgradeCategory.OPEN_SOURCE to "Patch Managers"),
+            "urv-manager" to (UpgradeCategory.OPEN_SOURCE to "Patch Managers"),
+
+            // Customization (Smart Launcher Morphe, Niagara Morphe, Nova Morphe, Icon Pack Studio Morphe...)
+            "smart-launcher-revanced" to (UpgradeCategory.CUSTOMIZATION to "Smart Launcher"),
+            "nova-launcher-revanced" to (UpgradeCategory.CUSTOMIZATION to "Nova Launcher"),
+            "niagara-revanced" to (UpgradeCategory.CUSTOMIZATION to "Niagara Launcher"),
+            "olauncher" to (UpgradeCategory.CUSTOMIZATION to "OEM Home Launcher"),
+            "escape-launcher" to (UpgradeCategory.CUSTOMIZATION to "OEM Home Launcher"),
+            "app.olauncher" to (UpgradeCategory.CUSTOMIZATION to "OEM Home Launcher"),
+            "fossify-launcher" to (UpgradeCategory.CUSTOMIZATION to "OEM Home Launcher"),
+            "victoria-launcher" to (UpgradeCategory.CUSTOMIZATION to "OEM Home Launcher"),
+            "lawnicons" to (UpgradeCategory.CUSTOMIZATION to "Noisy OEM Icons"),
+            "icon-revanced" to (UpgradeCategory.CUSTOMIZATION to "Noisy OEM Icons"),
+            "weathermaster" to (UpgradeCategory.CUSTOMIZATION to "Ad-Filled Weather"),
+            "ventusky-revanced" to (UpgradeCategory.CUSTOMIZATION to "Ad-Filled Weather"),
+            "colorblendr" to (UpgradeCategory.CUSTOMIZATION to "System Styling"),
+            "smartspacer" to (UpgradeCategory.CUSTOMIZATION to "System Styling"),
+            "wall-you" to (UpgradeCategory.CUSTOMIZATION to "System Styling"),
+            "paperize" to (UpgradeCategory.CUSTOMIZATION to "System Styling"),
+
+            // Utilities (WPS Office Morphe + Libreon, CamScanner Morphe, Solid Explorer Morphe, RAR Morphe, TickTick Morphe...)
+            "wps-office" to (UpgradeCategory.UTILITIES to "WPS Office"),
+            "libreon" to (UpgradeCategory.UTILITIES to "WPS Office"),
+            "fadocx" to (UpgradeCategory.UTILITIES to "WPS Office"),
+            "camscanner-revanced" to (UpgradeCategory.UTILITIES to "CamScanner / Adobe Scan"),
+            "document-scanner-morphe" to (UpgradeCategory.UTILITIES to "CamScanner / Adobe Scan"),
+            "openscan" to (UpgradeCategory.UTILITIES to "CamScanner / Adobe Scan"),
+            "fairscan" to (UpgradeCategory.UTILITIES to "CamScanner / Adobe Scan"),
+            "oss-docscan" to (UpgradeCategory.UTILITIES to "CamScanner / Adobe Scan"),
+            "makeacopy" to (UpgradeCategory.UTILITIES to "CamScanner / Adobe Scan"),
+            "scanly" to (UpgradeCategory.UTILITIES to "CamScanner / Adobe Scan"),
+            "soild-explorer-revanced" to (UpgradeCategory.UTILITIES to "Solid / File Explorers"),
+            "fx-file-explorer-indrastorms" to (UpgradeCategory.UTILITIES to "Solid / File Explorers"),
+            "amaze-file-manager" to (UpgradeCategory.UTILITIES to "Solid / File Explorers"),
+            "material-files" to (UpgradeCategory.UTILITIES to "Solid / File Explorers"),
+            "prism-files" to (UpgradeCategory.UTILITIES to "Solid / File Explorers"),
+            "gander" to (UpgradeCategory.UTILITIES to "Solid / File Explorers"),
+            "rar-revanced" to (UpgradeCategory.UTILITIES to "WinRAR / Archives"),
+            "ticktick-revanced" to (UpgradeCategory.UTILITIES to "TickTick & Tasks"),
+            "tasks-org" to (UpgradeCategory.UTILITIES to "TickTick & Tasks"),
+            "super-productivity" to (UpgradeCategory.UTILITIES to "TickTick & Tasks"),
+            "tomato" to (UpgradeCategory.UTILITIES to "TickTick & Tasks"),
+            "loop-habit-tracker" to (UpgradeCategory.UTILITIES to "TickTick & Tasks"),
+            "loop-habit" to (UpgradeCategory.UTILITIES to "TickTick & Tasks"),
+            "xodo-revanced" to (UpgradeCategory.UTILITIES to "Xodo / PDF & Ebooks"),
+            "mj-pdf" to (UpgradeCategory.UTILITIES to "Xodo / PDF & Ebooks"),
+            "book-story" to (UpgradeCategory.UTILITIES to "Xodo / PDF & Ebooks"),
+            "librera" to (UpgradeCategory.UTILITIES to "Xodo / PDF & Ebooks"),
+            "librera-reader" to (UpgradeCategory.UTILITIES to "Xodo / PDF & Ebooks"),
+            "koreader" to (UpgradeCategory.UTILITIES to "Xodo / PDF & Ebooks"),
+            "pdfreaderpro" to (UpgradeCategory.UTILITIES to "Xodo / PDF & Ebooks"),
+            "pocketpal-ai" to (UpgradeCategory.UTILITIES to "ChatGPT / Cloud AI"),
+            "rikkahub" to (UpgradeCategory.UTILITIES to "ChatGPT / Cloud AI"),
+            "gpt-mobile" to (UpgradeCategory.UTILITIES to "ChatGPT / Cloud AI"),
+            "cashew" to (UpgradeCategory.UTILITIES to "YNAB / Budget Apps"),
+            "osmand" to (UpgradeCategory.DEGOOGLE to "Google Maps"),
+            "rustdesk" to (UpgradeCategory.UTILITIES to "TeamViewer / Remote"),
+            "tasker-revanced" to (UpgradeCategory.UTILITIES to "Tasker"),
+            "macrodroid-revanced" to (UpgradeCategory.UTILITIES to "Tasker"),
+            "notesnook" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "obsidian" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "logseq" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "markor" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "joplin" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "saber" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "standard-notes" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "quillpad" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "easynotes" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "notallyx" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "com.philkes.notallyx" to (UpgradeCategory.UTILITIES to "Google Keep & Notes"),
+            "feeder" to (UpgradeCategory.UTILITIES to "RSS & News"),
+            "readyou" to (UpgradeCategory.UTILITIES to "RSS & News"),
+            "capyreader" to (UpgradeCategory.UTILITIES to "RSS & News"),
+            "feedflow" to (UpgradeCategory.UTILITIES to "RSS & News"),
+            "imagetoolbox" to (UpgradeCategory.UTILITIES to "OEM Ad Gallery"),
+        )
+
+        private val DYNAMIC_SAVINGS_KEYS: Map<String, String> = mapOf(
+            "youtube-revanced" to "youtube",
+            "newpipe" to "youtube",
+            "pipepipe" to "youtube",
+            "libre-tube" to "youtube",
+            "noutube" to "youtube",
+            "yt-music-revanced" to "yt_music",
+            "outertune" to "spotify",
+            "metrolist" to "spotify",
+            "spotube" to "spotify",
+            "simpmusic" to "spotify",
+            "riplay" to "spotify",
+            "musify" to "spotify",
+            "vivi-music" to "spotify",
+            "pixelplay" to "poweramp",
+            "auxio" to "poweramp",
+            "stremio-android" to "netflix",
+            "cloudstream" to "netflix",
+            "watchwave" to "netflix",
+            "jellyfin-android" to "netflix",
+            "findroid" to "netflix",
+            "kodi" to "netflix",
+            "nuvio" to "netflix",
+            "dantotsu" to "crunchyroll",
+            "aniyomi" to "crunchyroll",
+            "google-photos-revanced" to "google_one",
+            "io.ente.photos.independent" to "google_one",
+            "app.alextran.immich" to "google_one",
+            "smart-launcher-revanced" to "smart_launcher",
+            "nova-launcher-revanced" to "nova_launcher",
+            "niagara-revanced" to "niagara",
+            "soild-explorer-revanced" to "solid_explorer",
+            "fx-file-explorer-indrastorms" to "fx_explorer",
+            "pocketpal-ai" to "chatgpt",
+            "cashew" to "ynab",
+            "sd-maid-se" to "sd_maid",
+            "librera-reader" to "moon_reader",
+            "koreader" to "moon_reader",
+            "mj-pdf" to "xodo",
+            "wps-office" to "wps_office",
+            "trucaller-revanced" to "truecaller",
+            "spamblocker" to "truecaller",
+            "camscanner-revanced" to "camscanner",
+            "oss-documentscanner" to "camscanner",
+            "document-scanner-morphe" to "camscanner",
+            "duolingo-revanced" to "duolingo",
+            "photomath-revanced" to "photomath",
+            "lightroom-revanced" to "lightroom",
+            "strava-revanced" to "strava",
+            "opentracks" to "strava",
+            "fitotrack" to "strava",
+            "runnerup" to "strava",
+            "hevy-revanced" to "hevy",
+            "ticktick-revanced" to "ticktick",
+            "tasks-org" to "ticktick",
+            "super-productivity" to "ticktick",
+            "xodo-revanced" to "xodo",
+            "tasker-revanced" to "tasker",
+            "macrodroid-revanced" to "macrodroid",
+        )
+    }
+}

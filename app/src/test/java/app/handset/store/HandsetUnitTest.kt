@@ -1,0 +1,316 @@
+package app.handset.store
+
+import app.handset.store.data.local.PlanItemEntity
+import app.handset.store.data.model.CurrencyPrice
+import app.handset.store.data.model.EffortLevel
+import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.PriceEntry
+import app.handset.store.data.model.StoreCategory
+import app.handset.store.data.model.TrustTier
+import app.handset.store.data.model.UpgradeCategory
+import app.handset.store.data.model.CatalogAppRecord
+import app.handset.store.data.network.HttpClientProvider
+import app.handset.store.data.repo.QuizInput
+import app.handset.store.data.repo.ReceiptEngine
+import app.handset.store.data.radar.RadarRepository
+import app.handset.store.engine.ApkInsights
+import app.handset.store.engine.Bundles
+import app.handset.store.engine.DeviceScannerEngine
+import app.handset.store.engine.InstalledAppMatch
+import app.handset.store.ui.PlanProgressHelper
+import app.handset.store.ui.screens.displayAssetTelemetry
+import app.handset.store.ui.screens.humanPayoffSubtitle
+import app.handset.store.ui.screens.sortAppsForUpgradeCategory
+import app.handset.store.ui.scanner.ReceiptCanvasExporter
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HandsetUnitTest {
+
+    private fun fakeApp(
+        id: String,
+        name: String,
+        pkg: String,
+        upgradeCategory: UpgradeCategory,
+        trustTier: TrustTier = TrustTier.VERIFIED_SOURCE,
+        savingsKey: String? = null,
+        isRecommended: Boolean = true,
+        isCurated: Boolean = true,
+        replacesLabel: String = "Legacy App",
+    ) = HandsetAppItem(
+        id = id,
+        name = name,
+        packageName = pkg,
+        author = "Handset",
+        summary = "Summary",
+        iconUrl = "",
+        category = StoreCategory.UTILITY,
+        upgradeCategory = upgradeCategory,
+        version = "1.0.0",
+        sizeLabel = "10.0 MB",
+        repoSlug = "org/repo",
+        downloadUrl = "https://github.com/org/repo/releases/download/v1.0.0/app.apk",
+        releaseKeyword = "apk",
+        screenshots = emptyList(),
+        replaces = listOf(replacesLabel),
+        replacesLabel = replacesLabel,
+        effort = EffortLevel.TWO_MIN_SWAP,
+        tradeoffGain = "Gain",
+        tradeoffLoss = "Loss",
+        trustTier = trustTier,
+        signingFingerprint = "",
+        savingsKey = savingsKey,
+        shortCode = "1",
+        license = "FOSS",
+        permissionsNote = "None",
+        isCurated = isCurated,
+        isRecommended = isRecommended,
+    )
+
+    @Test
+    fun oneTimePro_formatsWithOnceAndSetsYear1TotalFlag() {
+        val nova = fakeApp(
+            id = "nova-launcher-revanced",
+            name = "Nova Launcher Morphe",
+            pkg = "com.teslacoilsw.launcher",
+            upgradeCategory = UpgradeCategory.CUSTOMIZATION,
+            trustTier = TrustTier.UNOFFICIAL,
+            savingsKey = "nova_launcher",
+            replacesLabel = "Nova Launcher",
+        )
+        val youtube = fakeApp(
+            id = "youtube-revanced",
+            name = "YouTube Morphe*",
+            pkg = "app.morphe.android.youtube",
+            upgradeCategory = UpgradeCategory.SUBSCRIPTIONS_MEDIA,
+            trustTier = TrustTier.UNOFFICIAL,
+            savingsKey = "youtube",
+            replacesLabel = "YouTube",
+        )
+        val prices = mapOf(
+            "nova_launcher" to PriceEntry(
+                serviceLabel = "Nova Launcher Prime",
+                lastVerifiedDate = "2026-12-07",
+                currencies = mapOf(
+                    "INR" to CurrencyPrice(annual = 300.0, oneTime = true, planBasis = "Prime ₹300 one-time"),
+                    "USD" to CurrencyPrice(annual = 29.99, oneTime = true, planBasis = "Prime $29.99 one-time"),
+                ),
+            ),
+            "youtube" to PriceEntry(
+                serviceLabel = "YouTube Premium",
+                lastVerifiedDate = "2026-12-07",
+                currencies = mapOf(
+                    "USD" to CurrencyPrice(monthly = 15.99, planBasis = "Individual at $15.99/mo"),
+                ),
+            ),
+        )
+
+        val receipt = ReceiptEngine.buildFromPlanApps(
+            planApps = listOf(nova, youtube),
+            prices = prices,
+            diagnoses = emptyMap(),
+            currency = "USD",
+            includeUnofficial = true,
+        )
+
+        val novaLine = receipt.lines.first { it.appId == "nova-launcher-revanced" }
+        val ytLine = receipt.lines.first { it.appId == "youtube-revanced" }
+
+        assertEquals("SAVE $29.99 (ONCE)", novaLine.payoffText)
+        assertTrue(novaLine.isOneTime)
+        assertEquals("NOVA LAUNCHER MORPHE*", novaLine.displayToLabel)
+
+        assertEquals("SAVE $191.88/YR", ytLine.payoffText)
+        assertFalse(ytLine.isOneTime)
+        assertEquals("YOUTUBE MORPHE*", ytLine.displayToLabel)
+
+        assertTrue(receipt.hasOneTimeSavings)
+        assertEquals(221.87, receipt.totalSavedYearly, 0.01)
+
+        val quoteInr = ReceiptEngine.computeSavingsDetail(prices["nova_launcher"], "INR")
+        assertNotNull(quoteInr)
+        assertEquals("SAVE ₹300 (ONCE)", ReceiptEngine.formatSavingsBadge(quoteInr!!.amount, "INR", quoteInr.isOneTime))
+    }
+
+    @Test
+    fun categorySorting_keepsMorpheFirstOnlyInCancelSubscriptions_andFossFirstInDeGoogleAndPrivacy() {
+        val gboardMorphe = fakeApp("google-keyboard", "Gboard Morphe", "dev.gboard", UpgradeCategory.DEGOOGLE, TrustTier.UNOFFICIAL)
+        val heliboard = fakeApp("heliboard", "HeliBoard", "org.dslul.openboard", UpgradeCategory.DEGOOGLE, TrustTier.VERIFIED_SOURCE)
+        val instaMorphe = fakeApp("instagram-piko", "Instagram Morphe", "com.instagram.android", UpgradeCategory.PRIVACY, TrustTier.UNOFFICIAL)
+        val signal = fakeApp("signal-android", "Signal", "org.thoughtcrime.securesms", UpgradeCategory.PRIVACY, TrustTier.VERIFIED_SOURCE)
+        val ytMorphe = fakeApp("youtube-revanced", "YouTube Morphe*", "app.morphe.android.youtube", UpgradeCategory.SUBSCRIPTIONS_MEDIA, TrustTier.UNOFFICIAL)
+        val newpipe = fakeApp("newpipe", "NewPipe", "org.schabi.newpipe", UpgradeCategory.SUBSCRIPTIONS_MEDIA, TrustTier.VERIFIED_SOURCE)
+
+        val degoogleSorted = sortAppsForUpgradeCategory(UpgradeCategory.DEGOOGLE, listOf(gboardMorphe, heliboard))
+        assertEquals("heliboard", degoogleSorted.first().id)
+
+        val privacySorted = sortAppsForUpgradeCategory(UpgradeCategory.PRIVACY, listOf(instaMorphe, signal))
+        assertEquals("signal-android", privacySorted.first().id)
+
+        val subsSorted = sortAppsForUpgradeCategory(UpgradeCategory.SUBSCRIPTIONS_MEDIA, listOf(newpipe, ytMorphe))
+        assertEquals("youtube-revanced", subsSorted.first().id)
+    }
+
+    @Test
+    fun unifiedPlanProgress_autoChecksInstalledPackagesAndComputesRemainingCount() {
+        val yt = fakeApp("yt", "YouTube Morphe", "app.morphe.android.youtube", UpgradeCategory.SUBSCRIPTIONS_MEDIA)
+        val brave = fakeApp("brave", "Brave", "com.brave.browser", UpgradeCategory.DEGOOGLE)
+        val rar = fakeApp("rar", "RAR Morphe", "com.rarlab.rar", UpgradeCategory.UTILITIES)
+
+        val appsById = listOf(yt, brave, rar).associateBy { it.id }
+        val planEntities = listOf(
+            PlanItemEntity(appId = "yt", completed = false),
+            PlanItemEntity(appId = "brave", completed = false),
+            PlanItemEntity(appId = "rar", completed = false),
+        )
+
+        val resolved = PlanProgressHelper.resolvePlanApps(
+            planItems = planEntities,
+            appsById = appsById,
+            installedPackageNames = setOf("com.brave.browser", "app.morphe.android.youtube"),
+        )
+
+        val doneCount = resolved.count { it.second }
+        val total = resolved.size
+        val remaining = (total - doneCount).coerceAtLeast(0)
+
+        assertEquals(3, total)
+        assertEquals(2, doneCount)
+        assertEquals(1, remaining)
+    }
+
+    @Test
+    fun updatesLogic_excludesQueuedPendingBuildsAndStockPlayCollisions() {
+        val (hasUpdQueued, pendingQueued) = DeviceScannerEngine.computeUpdateState("Queued", "21.46.522")
+        assertFalse(hasUpdQueued)
+        assertTrue(pendingQueued)
+
+        val (hasUpdLatest, pendingLatest) = DeviceScannerEngine.computeUpdateState("Latest", "1.0.0")
+        assertFalse(hasUpdLatest)
+        assertTrue(pendingLatest)
+
+        val (hasUpdReal, pendingReal) = DeviceScannerEngine.computeUpdateState("v2.10.2", "2.7.0-dev.7")
+        assertTrue(hasUpdReal)
+        assertFalse(pendingReal)
+
+        val (hasUpdSame, pendingSame) = DeviceScannerEngine.computeUpdateState("v1.0.0", "1.0.0")
+        assertFalse(hasUpdSame)
+        assertFalse(pendingSame)
+
+        val (hasUpdDowngrade, pendingDowngrade) = DeviceScannerEngine.computeUpdateState("v1.0.0", "1.0.1")
+        assertFalse(hasUpdDowngrade)
+        assertFalse(pendingDowngrade)
+
+        val (hasUpdSelf, pendingSelf) = DeviceScannerEngine.computeUpdateState("v1.0.1", "1.0.0")
+        assertTrue(hasUpdSelf)
+        assertFalse(pendingSelf)
+
+        val matches = listOf(
+            InstalledAppMatch(
+                app = fakeApp("yt", "YouTube Morphe", "app.morphe.android.youtube", UpgradeCategory.SUBSCRIPTIONS_MEDIA),
+                installedVersion = "21.0",
+                latestVersion = "Building",
+                hasUpdate = hasUpdQueued,
+                isPendingBuild = pendingQueued,
+            ),
+            InstalledAppMatch(
+                app = fakeApp("morphe", "Morphe", "app.morphe.manager", UpgradeCategory.OPEN_SOURCE),
+                installedVersion = "2.7.0-dev.7",
+                latestVersion = "2.10.2",
+                hasUpdate = hasUpdReal,
+                isPendingBuild = pendingReal,
+            ),
+        )
+        val updatable = matches.filter { it.hasUpdate && !it.isPendingBuild }
+        assertEquals(1, updatable.size)
+        assertEquals("morphe", updatable.first().app.id)
+
+        // Stock Play Store install collides for Unofficial Morphe app, but never for Verified FOSS
+        assertTrue(
+            DeviceScannerEngine.isStockAppCollisionForMod(
+                trustTier = TrustTier.UNOFFICIAL,
+                isSystemApp = false,
+                installerPackage = "com.android.vending",
+                certSha256 = null,
+                pinnedSha256 = "",
+            ),
+        )
+        assertFalse(
+            DeviceScannerEngine.isStockAppCollisionForMod(
+                trustTier = TrustTier.VERIFIED_SOURCE,
+                isSystemApp = false,
+                installerPackage = "com.android.vending",
+                certSha256 = null,
+                pinnedSha256 = "",
+            ),
+        )
+        assertFalse(
+            DeviceScannerEngine.isStockAppCollisionForMod(
+                trustTier = TrustTier.UNOFFICIAL,
+                isSystemApp = false,
+                installerPackage = "app.handset.store",
+                certSha256 = "abcd",
+                pinnedSha256 = "abcd",
+            ),
+        )
+    }
+
+    @Test
+    fun packageMetadata_andDeterministicReceiptBarcode() {
+        val morpheVariesWithVersion = fakeApp(
+            id = "niagara-revanced",
+            name = "Niagara Morphe*",
+            pkg = "bitpit.launcher",
+            upgradeCategory = UpgradeCategory.CUSTOMIZATION,
+            trustTier = TrustTier.UNOFFICIAL,
+        ).copy(sizeLabel = "Varies", version = "1.13.4", summary = "Minimalist one-hand launcher")
+        assertEquals("v1.13.4", displayAssetTelemetry(morpheVariesWithVersion))
+        assertEquals("Minimalist one-hand launcher", humanPayoffSubtitle(morpheVariesWithVersion))
+
+        val noVersionOrSize = morpheVariesWithVersion.copy(version = "Latest", sizeLabel = "Varies")
+        assertEquals("ARM64", displayAssetTelemetry(noVersionOrSize))
+
+        val r1 = ReceiptEngine.buildFromPlanApps(listOf(morpheVariesWithVersion), emptyMap(), emptyMap(), "USD", true)
+        val r2 = ReceiptEngine.buildFromPlanApps(listOf(morpheVariesWithVersion), emptyMap(), emptyMap(), "USD", true)
+        assertArrayEquals(
+            ReceiptCanvasExporter.deterministicBarcodeBars(r1),
+            ReceiptCanvasExporter.deterministicBarcodeBars(r2),
+        )
+    }
+
+    @Test
+    fun apkEngines_radarSlug_bundlesAbiSelection_andApkInsightsTrackers() {
+        assertEquals("ImranR98/Obtainium", RadarRepository.parseSlug("https://github.com/ImranR98/Obtainium"))
+        assertEquals("maxrave-dev/SimpMusic", RadarRepository.parseSlug("maxrave-dev/SimpMusic"))
+        assertEquals("com.maxrave.simpmusic", RadarRepository.parseSlug("https://f-droid.org/packages/com.maxrave.simpmusic"))
+
+        val splits = listOf("base.apk", "split_config.arm64_v8a.apk", "split_config.armeabi_v7a.apk", "split_config.xxhdpi.apk", "split_config.mdpi.apk")
+        val chosen = Bundles.choose(splits, listOf("arm64-v8a"), 480)
+        assertTrue("base.apk" in chosen)
+        assertTrue("split_config.arm64_v8a.apk" in chosen)
+        assertFalse("split_config.armeabi_v7a.apk" in chosen)
+        assertTrue("split_config.xxhdpi.apk" in chosen)
+        assertFalse("split_config.mdpi.apk" in chosen)
+
+        val trackers = ApkInsights.trackers(setOf("com/google/firebase/analytics", "com/appsflyer/internal", "org/fossify/commons"))
+        assertEquals(2, trackers.size)
+        assertEquals("Google Firebase Analytics", trackers[0].first)
+        assertEquals("AppsFlyer", trackers[1].first)
+    }
+
+    @Test
+    fun bundledCatalogJson_parsesCleanlyAndContains150PlusApps() {
+        val catalogFile = java.io.File("src/main/assets/catalog.json")
+        assertTrue("catalog.json must exist", catalogFile.exists())
+        val parsed = HttpClientProvider.json.decodeFromString<List<CatalogAppRecord>>(catalogFile.readText())
+        assertTrue("Expected >150 apps in catalog.json, got ${parsed.size}", parsed.size >= 150)
+        assertTrue(parsed.any { it.id == "rikkahub" })
+        assertTrue(parsed.any { it.id == "imagetoolbox" })
+        assertTrue(parsed.any { it.id == "book-story" })
+        assertTrue(parsed.any { it.id == "handset-store" && it.packageName == "app.handset.store" })
+    }
+}

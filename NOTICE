@@ -1,0 +1,33 @@
+Handset Store
+Copyright (C) 2026 Handset Contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+See <https://www.gnu.org/licenses/gpl-3.0.txt>.
+
+---------------------------------------------------------------------------
+Component credits
+---------------------------------------------------------------------------
+
+Orion Store Android client architecture, Orbit tracker, ApkInsights, split bundle session install, and Shizuku integration
+    Adapted from RookieEnough/Orion-Store (GPL-3.0).
+    https://github.com/RookieEnough/Orion-Store
+
+Schema-3 data-plane wire format and reference decoder
+    Adapted from RookieEnough/Orion-Data (GPL-3.0).
+    https://github.com/RookieEnough/Orion-Data
+
+OEM bloatware safety tiers
+    Derived from Universal Android Debloater Next Generation (UAD-ng).
+    https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation
+
+Morphe patch metadata and community builds
+    Linked from their respective upstream release channels. Handset does not
+    redistribute or relicense third-party patched applications.

@@ -1,0 +1,326 @@
+package app.handset.store.data.local
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.util.Locale
+
+private val Context.dataStore by preferencesDataStore(name = "handset_prefs")
+
+object PrefKeys {
+    val CURRENCY = stringPreferencesKey("currency")
+    val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+    val SOUND_EFFECTS = booleanPreferencesKey("sound_effects")
+    val SOUND_VOLUME = floatPreferencesKey("sound_volume")
+    val SOUND_RESPECT_SILENT = booleanPreferencesKey("sound_respect_silent")
+    val SOUND_SCROLL_TICKS = booleanPreferencesKey("sound_scroll_ticks")
+    val USE_SHIZUKU = booleanPreferencesKey("use_shizuku")
+    val UNOFFICIAL_ACK = booleanPreferencesKey("unofficial_ack")
+    val INCLUDE_UNOFFICIAL_IN_TOTAL = booleanPreferencesKey("include_unofficial_total")
+    val VIRUSTOTAL_API_KEY = stringPreferencesKey("virustotal_api_key")
+    val MORPHE_REPO_SLUG = stringPreferencesKey("morphe_repo_slug")
+}
+
+class UserPreferences(private val context: Context) {
+    private val defaultCurrency: String
+        get() = if (Locale.getDefault().country.equals("IN", ignoreCase = true)) "INR" else "USD"
+
+    val currencyFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.CURRENCY] ?: defaultCurrency
+    }
+
+    val unofficialAckFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.UNOFFICIAL_ACK] ?: false
+    }
+
+    val includeUnofficialFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.INCLUDE_UNOFFICIAL_IN_TOTAL] ?: true
+    }
+
+    val reducedMotionFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.REDUCED_MOTION] ?: false
+    }
+
+    val soundEffectsFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.SOUND_EFFECTS] ?: true
+    }
+
+    val soundVolumeFlow: Flow<Float> = context.dataStore.data.map { prefs ->
+        (prefs[PrefKeys.SOUND_VOLUME] ?: 0.72f).coerceIn(0f, 1f)
+    }
+
+    val soundRespectSilentFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.SOUND_RESPECT_SILENT] ?: true
+    }
+
+    val soundScrollTicksFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.SOUND_SCROLL_TICKS] ?: true
+    }
+
+    val useShizukuFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.USE_SHIZUKU] ?: false
+    }
+
+    val virusTotalApiKeyFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.VIRUSTOTAL_API_KEY] ?: ""
+    }
+
+    val morpheRepoSlugFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        val raw = prefs[PrefKeys.MORPHE_REPO_SLUG]?.trim().orEmpty()
+        if (raw.isBlank() || raw.equals("sunrakudev7/handset-builds", ignoreCase = true)) {
+            "X-Abhishek-X/Morphe-Automated-Build-Scripts"
+        } else {
+            raw
+        }
+    }
+
+    suspend fun setCurrency(currency: String) {
+        context.dataStore.edit { it[PrefKeys.CURRENCY] = if (currency == "USD") "USD" else "INR" }
+    }
+
+    suspend fun ackUnofficial() {
+        context.dataStore.edit { it[PrefKeys.UNOFFICIAL_ACK] = true }
+    }
+
+    suspend fun setIncludeUnofficial(include: Boolean) {
+        context.dataStore.edit { it[PrefKeys.INCLUDE_UNOFFICIAL_IN_TOTAL] = include }
+    }
+
+    suspend fun setReducedMotion(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.REDUCED_MOTION] = enabled }
+    }
+
+    suspend fun setSoundEffects(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.SOUND_EFFECTS] = enabled }
+    }
+
+    suspend fun setSoundVolume(vol: Float) {
+        context.dataStore.edit { it[PrefKeys.SOUND_VOLUME] = vol.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setSoundRespectSilent(respect: Boolean) {
+        context.dataStore.edit { it[PrefKeys.SOUND_RESPECT_SILENT] = respect }
+    }
+
+    suspend fun setSoundScrollTicks(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.SOUND_SCROLL_TICKS] = enabled }
+    }
+
+    suspend fun setUseShizuku(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.USE_SHIZUKU] = enabled }
+    }
+
+    suspend fun setVirusTotalApiKey(key: String) {
+        context.dataStore.edit { it[PrefKeys.VIRUSTOTAL_API_KEY] = key.trim() }
+    }
+
+    suspend fun setMorpheRepoSlug(slug: String) {
+        val clean = slug.trim()
+            .removePrefix("https://github.com/")
+            .removePrefix("http://github.com/")
+            .trim('/')
+            .ifBlank { "X-Abhishek-X/Morphe-Automated-Build-Scripts" }
+        context.dataStore.edit { it[PrefKeys.MORPHE_REPO_SLUG] = clean }
+    }
+}
+
+@Entity(tableName = "cached_apps")
+data class CachedAppEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val packageName: String,
+    val author: String,
+    val description: String,
+    val iconUrl: String,
+    val category: String,
+    val version: String,
+    val size: String,
+    val repo: String,
+    val downloadUrl: String,
+    val releaseKeyword: String,
+    val cartridgeName: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "plan_items")
+data class PlanItemEntity(
+    @PrimaryKey val appId: String,
+    val completed: Boolean = false,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "bookmarks")
+data class BookmarkEntity(
+    @PrimaryKey val appId: String,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "cartridges")
+data class CartridgeEntity(
+    @PrimaryKey val url: String,
+    val title: String,
+    val enabled: Boolean = true,
+    val appCount: Int = 0,
+    val lastSyncedAt: Long = 0L,
+)
+
+@Entity(tableName = "orbit_repos")
+data class OrbitRepoEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val author: String,
+    val repoUrl: String,
+    val sourceKind: String = "GITHUB",
+    val packageName: String = "",
+    val latestVersion: String = "Latest",
+    val sizeLabel: String = "",
+    val downloadUrl: String = "",
+    val iconUrl: String = "",
+    val description: String = "",
+    val includePreReleases: Boolean = false,
+    val releaseDate: String = "",
+    val notes: String = "",
+    val addedAt: Long = System.currentTimeMillis(),
+    val lastCheckedAt: Long = 0L,
+)
+
+@Dao
+interface HandsetDao {
+    @Query("SELECT * FROM cached_apps")
+    fun observeCachedApps(): Flow<List<CachedAppEntity>>
+
+    @Query("SELECT * FROM cached_apps")
+    suspend fun getCachedApps(): List<CachedAppEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertApps(items: List<CachedAppEntity>)
+
+    @Query("DELETE FROM cached_apps WHERE cartridgeName IS NULL")
+    suspend fun clearPrimaryCatalogApps()
+
+    @Query(
+        """
+        DELETE FROM plan_items WHERE appId = 'netflix-mod' OR appId IN (
+            SELECT id FROM cached_apps WHERE
+                lower(repo) LIKE '%grininja%' OR
+                lower(repo) LIKE '%community-builds%' OR
+                lower(downloadUrl) LIKE '%grininja%' OR
+                lower(downloadUrl) LIKE '%community-builds%'
+        )
+        """,
+    )
+    suspend fun removeLegacyPlanItems()
+
+    @Query(
+        """
+        DELETE FROM cached_apps WHERE
+            lower(repo) LIKE '%grininja%' OR
+            lower(repo) LIKE '%community-builds%' OR
+            lower(downloadUrl) LIKE '%grininja%' OR
+            lower(downloadUrl) LIKE '%community-builds%'
+        """,
+    )
+    suspend fun purgeLegacyUpstreamRows()
+
+    @Transaction
+    suspend fun replacePrimaryCatalog(items: List<CachedAppEntity>) {
+        removeLegacyPlanItems()
+        clearPrimaryCatalogApps()
+        upsertApps(items)
+        purgeLegacyUpstreamRows()
+    }
+
+    @Query("DELETE FROM cached_apps WHERE cartridgeName = :cartridge")
+    suspend fun clearCartridgeApps(cartridge: String)
+
+    @Query("SELECT * FROM plan_items ORDER BY addedAt ASC")
+    fun observePlan(): Flow<List<PlanItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlanItem(item: PlanItemEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPlanItems(items: List<PlanItemEntity>)
+
+    @Query("UPDATE plan_items SET completed = :completed WHERE appId = :appId")
+    suspend fun setPlanCompleted(appId: String, completed: Boolean)
+
+    @Query("DELETE FROM plan_items WHERE appId = :appId")
+    suspend fun removePlanItem(appId: String)
+
+    @Query("DELETE FROM plan_items")
+    suspend fun clearPlan()
+
+    @Query("SELECT * FROM bookmarks ORDER BY addedAt DESC")
+    fun observeBookmarks(): Flow<List<BookmarkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addBookmark(item: BookmarkEntity)
+
+    @Query("DELETE FROM bookmarks WHERE appId = :appId")
+    suspend fun removeBookmark(appId: String)
+
+    @Query("SELECT * FROM cartridges")
+    fun observeCartridges(): Flow<List<CartridgeEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCartridge(cartridge: CartridgeEntity)
+
+    @Query("DELETE FROM cartridges WHERE url = :url")
+    suspend fun deleteCartridge(url: String)
+
+    @Query("SELECT * FROM orbit_repos ORDER BY addedAt DESC")
+    fun observeOrbitRepos(): Flow<List<OrbitRepoEntity>>
+
+    @Query("SELECT * FROM orbit_repos ORDER BY addedAt DESC")
+    suspend fun getOrbitRepos(): List<OrbitRepoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOrbitRepo(repo: OrbitRepoEntity)
+
+    @Query("DELETE FROM orbit_repos WHERE id = :id")
+    suspend fun deleteOrbitRepo(id: String)
+}
+
+@Database(
+    entities = [
+        CachedAppEntity::class,
+        PlanItemEntity::class,
+        BookmarkEntity::class,
+        CartridgeEntity::class,
+        OrbitRepoEntity::class,
+    ],
+    version = 3,
+    exportSchema = false,
+)
+abstract class HandsetDatabase : RoomDatabase() {
+    abstract fun dao(): HandsetDao
+
+    companion object {
+        @Volatile private var instance: HandsetDatabase? = null
+
+        fun get(context: Context): HandsetDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    HandsetDatabase::class.java,
+                    "handset_store.db",
+                ).fallbackToDestructiveMigration(true).build().also { instance = it }
+            }
+    }
+}

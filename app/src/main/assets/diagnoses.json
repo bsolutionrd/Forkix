@@ -1,0 +1,57 @@
+{
+  "xiaomi": [
+    "MIUI and HyperOS bundle preinstalled system apps and ads across stock tools.",
+    "Stock file manager and gallery apps include promotional placements that can be replaced.",
+    "Swapping out bundled apps removes most preinstalled trackers and ads."
+  ],
+  "samsung": [
+    "Samsung phones ship duplicate browsers, app stores, and cloud sync defaults.",
+    "Replacing stock duplicates keeps one clean set of apps with fewer background services.",
+    "Most bundled Samsung utilities have lightweight open-source alternatives."
+  ],
+  "pixel": [
+    "Stock Pixel builds ship tight Google integration across photos, keyboard, and browsing.",
+    "Open-source replacements keep the clean hardware feel without cloud lock-in.",
+    "You can swap out core Google defaults one app at a time."
+  ],
+  "oneplus": [
+    "OxygenOS and ColorOS include background recommendation services out of the box.",
+    "Replacing bundled tools cuts unnecessary notifications and preinstalled bloat.",
+    "Clean stock utilities help keep background wakeups low."
+  ],
+  "realme": [
+    "Realme UI includes Hot Apps folders and promotional notifications by default.",
+    "Swapping out preinstalled utilities removes most ad-supported system apps.",
+    "Open alternatives keep the same features without store upsells."
+  ],
+  "3plus_subs": [
+    "Multiple monthly app subscriptions add up quickly over a year.",
+    "Open-source and community alternatives cover most of those same daily apps.",
+    "Even replacing a couple of paid subscriptions saves money long term."
+  ],
+  "chrome": [
+    "Chrome includes Google telemetry and ad measurement APIs enabled by default.",
+    "Switching to Cromite or Brave blocks third-party trackers out of the box.",
+    "Your browser handles everything you open, so it is the easiest privacy win."
+  ],
+  "google_photos": [
+    "Storing camera roll backups in Google Photos ties your library to cloud storage tiers.",
+    "End-to-end encrypted backup or local galleries keep your photos under your control.",
+    "You can move backups over gradually without losing existing albums."
+  ],
+  "truecaller": [
+    "Truecaller collects and indexes contacts and call metadata on external servers.",
+    "Community patches and minimal caller tools cut down on contact uploads.",
+    "Caller lookup does not require sharing your full address book."
+  ],
+  "zero_savings": [
+    "No paid subscriptions detected, so focus on privacy and ad-free upgrades.",
+    "Even without paid plans, replacing stock apps removes several tracker SDKs.",
+    "Zero recurring fees found. Remaining swaps target trackers and bloat."
+  ],
+  "almost_nothing": [
+    "Your setup is already fairly clean compared to most stock phones.",
+    "Only a few optional privacy or UI tweaks left to consider.",
+    "Try one of the starter kits if you want a curated set of FOSS apps."
+  ]
+}

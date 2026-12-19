@@ -1,0 +1,26 @@
+[
+  {
+    "id": "privacy_setup",
+    "title": "Privacy Essentials",
+    "subtitle": "Firewall, password manager, 2FA, and browser basics in ~12 min.",
+    "duration": "12 MIN",
+    "accentHex": "#22C55E",
+    "appIds": ["rethink-app", "bitwarden", "aegis-authenticator", "brave", "fossify-contacts", "mullvad-vpn"]
+  },
+  {
+    "id": "google_free_phone",
+    "title": "DeGoogle Starter Kit",
+    "subtitle": "Swap out Photos, Mail, Maps, Chrome, and Gboard.",
+    "duration": "20 MIN",
+    "accentHex": "#38BDF8",
+    "appIds": ["io.ente.photos.independent", "tutanota", "organic-maps", "cromite", "org.futo.inputmethod.latin", "obtainium"]
+  },
+  {
+    "id": "minimalist_phone",
+    "title": "Minimal Setup",
+    "subtitle": "Clean home screen, monochrome icons, and no ads.",
+    "duration": "8 MIN",
+    "accentHex": "#FF4D00",
+    "appIds": ["app.lawnchair", "kvaesitso", "arcticons", "breezy-weather"]
+  }
+]

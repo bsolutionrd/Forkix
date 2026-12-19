@@ -1,0 +1,227 @@
+package app.handset.store.engine
+
+import android.content.Context
+import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.TrustTier
+import app.handset.store.data.network.HttpClientProvider
+import app.handset.store.data.repo.CatalogRepository
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.contentLength
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
+
+sealed interface AppInstallProgress {
+    data object Idle : AppInstallProgress
+    data object Resolving : AppInstallProgress
+    data class Downloading(val downloadedBytes: Long, val totalBytes: Long) : AppInstallProgress {
+        val fraction: Float
+            get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+    }
+    data object VerifyingSignature : AppInstallProgress
+    data object Installing : AppInstallProgress
+    data object Installed : AppInstallProgress
+    data class Failed(val reason: String) : AppInstallProgress
+
+    val isActiveDownload: Boolean
+        get() = this is Resolving || this is Downloading || this is VerifyingSignature
+}
+
+class ApkDownloadManager(
+    private val context: Context,
+    private val repo: CatalogRepository,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _states = MutableStateFlow<Map<String, AppInstallProgress>>(emptyMap())
+    val states: StateFlow<Map<String, AppInstallProgress>> = _states.asStateFlow()
+
+    private val _leftoverApkCount = MutableStateFlow(0)
+    val leftoverApkCount: StateFlow<Int> = _leftoverApkCount.asStateFlow()
+
+    data class CompletedApk(
+        val appId: String,
+        val appName: String,
+        val file: File,
+    )
+
+    private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val activeFiles = ConcurrentHashMap<String, File>()
+    private val completedApkFiles = ConcurrentHashMap<String, CompletedApk>()
+    private val pkgToAppId = ConcurrentHashMap<String, String>()
+
+    init {
+        refreshLeftoverApkCount()
+        scope.launch {
+            InstallEvents.events.collect { ev ->
+                when (ev) {
+                    is InstallEvent.Success -> updateStateByPkg(ev.packageName, AppInstallProgress.Installed)
+                    is InstallEvent.Failure -> {
+                        completedApkFiles.remove(ev.packageName)?.file?.delete()
+                        updateStateByPkg(ev.packageName, AppInstallProgress.Failed(ev.message))
+                    }
+                }
+                refreshLeftoverApkCount()
+            }
+        }
+    }
+
+    private fun apksDir(): File = File(context.cacheDir, "apks")
+
+    @Volatile
+    var useShizuku: Boolean = false
+
+    fun findCachedApk(appId: String): File? {
+        val activePaths = activeFiles.values.mapTo(HashSet()) { it.absolutePath }
+        return apksDir().listFiles()
+            ?.firstOrNull {
+                it.isFile &&
+                    it.length() > 0L &&
+                    it.name.startsWith("${appId}_") &&
+                    it.name.endsWith(".apk", ignoreCase = true) &&
+                    it.absolutePath !in activePaths
+            }
+    }
+
+    fun refreshLeftoverApkCount() {
+        val activePaths = activeFiles.values.mapTo(HashSet()) { it.absolutePath }
+        val count = apksDir().listFiles()
+            ?.count { it.isFile && it.name.endsWith(".apk", ignoreCase = true) && it.absolutePath !in activePaths }
+            ?: 0
+        _leftoverApkCount.value = count
+    }
+
+    fun deleteAllLeftoverApks(): Pair<Int, Long> {
+        val activePaths = activeFiles.values.mapTo(HashSet()) { it.absolutePath }
+        val files = apksDir().listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) && it.absolutePath !in activePaths }
+            .orEmpty()
+        var deleted = 0
+        var freedBytes = 0L
+        files.forEach { file ->
+            val len = file.length()
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                deleted++
+                freedBytes += len
+            }
+        }
+        completedApkFiles.clear()
+        refreshLeftoverApkCount()
+        return deleted to freedBytes
+    }
+
+    fun takeCompletedApk(pkg: String): CompletedApk? = completedApkFiles.remove(pkg)
+
+    private fun setState(appId: String, state: AppInstallProgress) {
+        _states.update { it + (appId to state) }
+    }
+
+    private fun updateStateByPkg(pkg: String, state: AppInstallProgress) {
+        val id = pkgToAppId[pkg] ?: return
+        setState(id, state)
+    }
+
+    fun cancelDownload(appId: String) {
+        activeJobs.remove(appId)?.cancel()
+        activeFiles.remove(appId)?.delete()
+        setState(appId, AppInstallProgress.Idle)
+    }
+
+    fun startDownloadAndInstall(app: HandsetAppItem) {
+        activeJobs.remove(app.id)?.cancel()
+        pkgToAppId[app.packageName] = app.id
+
+        val job = scope.launch {
+            var targetFile: File? = null
+            try {
+                setState(app.id, AppInstallProgress.Resolving)
+                val resolved = repo.resolveBestApk(app).getOrThrow()
+
+                val apkDir = File(context.cacheDir, "apks").apply { mkdirs() }
+                val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                targetFile = File(apkDir, "${app.id}_$safeName")
+                activeFiles[app.id] = targetFile
+
+                setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))
+                downloadStreaming(resolved.downloadUrl, targetFile, resolved.sizeBytes) { done, total ->
+                    coroutineContext.ensureActive()
+                    setState(app.id, AppInstallProgress.Downloading(done, total))
+                }
+
+                coroutineContext.ensureActive()
+                setState(app.id, AppInstallProgress.VerifyingSignature)
+                if (app.trustTier == TrustTier.VERIFIED_SOURCE && app.signingFingerprint.isNotBlank()) {
+                    val sig = SignatureVerifier.verify(context, targetFile, app.signingFingerprint)
+                    if (sig.actualSha256 == "UNREADABLE") {
+                        error("APK signature could not be read; aborted for safety.")
+                    }
+                }
+
+                coroutineContext.ensureActive()
+                setState(app.id, AppInstallProgress.Installing)
+                completedApkFiles[app.packageName] = CompletedApk(
+                    appId = app.id,
+                    appName = app.name.removeSuffix("*"),
+                    file = targetFile,
+                )
+                AppInstallManager.installApk(
+                    context = context,
+                    apkFile = targetFile,
+                    expectedPackage = app.packageName,
+                    useShizuku = useShizuku,
+                ).getOrThrow()
+            } catch (ce: CancellationException) {
+                targetFile?.delete()
+                setState(app.id, AppInstallProgress.Idle)
+                throw ce
+            } catch (t: Throwable) {
+                targetFile?.delete()
+                setState(app.id, AppInstallProgress.Failed(t.message ?: "Download failed"))
+            } finally {
+                activeJobs.remove(app.id)
+                activeFiles.remove(app.id)
+                refreshLeftoverApkCount()
+            }
+        }
+        activeJobs[app.id] = job
+    }
+
+    private suspend fun downloadStreaming(
+        url: String,
+        dest: File,
+        knownSize: Long,
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        HttpClientProvider.client.prepareGet(url).execute { response ->
+            if (!response.status.isSuccess()) {
+                error("HTTP ${response.status.value} downloading APK")
+            }
+            val total = response.contentLength() ?: knownSize
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(16 * 1024)
+            var downloaded = 0L
+            FileOutputStream(dest).use { out ->
+                while (!channel.isClosedForRead) {
+                    val read = channel.readAvailable(buffer, 0, buffer.size)
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                    downloaded += read
+                    onProgress(downloaded, total)
+                }
+            }
+        }
+    }
+}

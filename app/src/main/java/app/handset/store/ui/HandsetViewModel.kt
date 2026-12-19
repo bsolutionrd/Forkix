@@ -1,0 +1,1267 @@
+package app.handset.store.ui
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.handset.store.data.local.BookmarkEntity
+import app.handset.store.data.local.CartridgeEntity
+import app.handset.store.data.local.HandsetDatabase
+import app.handset.store.data.local.OrbitRepoEntity
+import app.handset.store.data.local.PlanItemEntity
+import app.handset.store.data.local.UserPreferences
+import app.handset.store.data.model.AppTierDetail
+import app.handset.store.data.model.EffortLevel
+import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.network.CatalogSource
+import app.handset.store.data.model.PriceEntry
+import app.handset.store.data.model.StarterCollection
+import app.handset.store.data.model.StoreCategory
+import app.handset.store.data.model.TrustTier
+import app.handset.store.data.model.UpgradeCategory
+import app.handset.store.data.radar.RadarRepository
+import app.handset.store.data.repo.CatalogRepository
+import app.handset.store.data.repo.QuizInput
+import app.handset.store.data.repo.ReceiptEngine
+import app.handset.store.data.repo.ReceiptResult
+import app.handset.store.engine.ApkDownloadManager
+import app.handset.store.engine.AppInstallProgress
+import app.handset.store.engine.DeviceScanReport
+import app.handset.store.engine.DeviceScannerEngine
+import app.handset.store.engine.InstallEvent
+import app.handset.store.engine.InstallEvents
+import app.handset.store.engine.InstalledAppMatch
+import app.handset.store.engine.ShizukuInstaller
+import app.handset.store.ui.theme.HandsetHaptics
+import app.handset.store.ui.theme.HandsetSoundEvent
+import app.handset.store.ui.theme.HandsetSounds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+enum class MainTab { HOME, MORPHE, UPGRADE, PLAN, RADAR, UPDATES }
+
+object PlanProgressHelper {
+    fun resolvePlanApps(
+        planItems: List<PlanItemEntity>,
+        appsById: Map<String, HandsetAppItem>,
+        installedPackageNames: Set<String>,
+    ): List<Pair<HandsetAppItem, Boolean>> {
+        return planItems.mapNotNull { entity ->
+            val app = appsById[entity.appId] ?: return@mapNotNull null
+            val isInstalled = app.packageName.isNotBlank() && app.packageName in installedPackageNames
+            app to (entity.completed || isInstalled)
+        }
+    }
+}
+
+@Serializable
+data class LocalBackupPayload(
+    val bookmarks: List<String> = emptyList(),
+    val planAppIds: List<String> = emptyList(),
+    val completedAppIds: List<String> = emptyList(),
+)
+
+@Immutable
+data class ApkCleanupPrompt(
+    val appId: String,
+    val appName: String,
+    val filePath: String,
+    val sizeBytes: Long,
+)
+
+@Immutable
+data class HandsetUiState(
+    val activeTab: MainTab = MainTab.HOME,
+    val selectedCategory: StoreCategory = StoreCategory.UTILITY,
+    val detailApp: HandsetAppItem? = null,
+    val detailOrigin: String? = null,
+    val detailRemote: AppTierDetail? = null,
+    val allApps: List<HandsetAppItem> = emptyList(),
+    val radarEntries: List<OrbitRepoEntity> = emptyList(),
+    val planItems: List<PlanItemEntity> = emptyList(),
+    val bookmarks: Set<String> = emptySet(),
+    val cartridges: List<CartridgeEntity> = emptyList(),
+    val installedMatches: List<InstalledAppMatch> = emptyList(),
+    val installedPackageNames: Set<String> = emptySet(),
+    val downloadStates: Map<String, AppInstallProgress> = emptyMap(),
+    val currency: String = "INR",
+    val includeUnofficialInTotal: Boolean = true,
+    val unofficialAck: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val soundEffects: Boolean = true,
+    val soundVolume: Float = 0.72f,
+    val soundRespectSilent: Boolean = true,
+    val soundScrollTicks: Boolean = true,
+    val useShizuku: Boolean = false,
+    val virusTotalApiKey: String = "",
+    val vtApp: HandsetAppItem? = null,
+    val inspectApp: HandsetAppItem? = null,
+    val showSettings: Boolean = false,
+    val isRefreshingRadar: Boolean = false,
+    val morpheRepoSlug: String = CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO,
+    val isSyncingMorphe: Boolean = false,
+    val morpheSyncStatus: String = "",
+    val morpheLiveAssetCount: Int = 0,
+    val showScanSheet: Boolean = false,
+    val activeScanSweep: DeviceScanReport? = null,
+    val draftScanConfig: ReceiptResult? = null,
+    val activeReceipt: ReceiptResult? = null,
+    val animateReceipt: Boolean = false,
+    val recentlyRemovedPlan: Pair<PlanItemEntity, String>? = null,
+    val lastQuiz: QuizInput = QuizInput(),
+    val pendingUnofficialApp: HandsetAppItem? = null,
+    val pendingApkCleanup: ApkCleanupPrompt? = null,
+    val leftoverApkCount: Int = 0,
+    val sharedPlanPreview: List<HandsetAppItem>? = null,
+    val isSyncing: Boolean = false,
+    val syncStatusText: String = "Offline seed ready",
+    val toastMessage: String? = null,
+) {
+    val appsById: Map<String, HandsetAppItem> by lazy(LazyThreadSafetyMode.NONE) {
+        allApps.associateBy { it.id }
+    }
+
+    val planApps: List<Pair<HandsetAppItem, Boolean>> by lazy(LazyThreadSafetyMode.NONE) {
+        PlanProgressHelper.resolvePlanApps(planItems, appsById, installedPackageNames)
+    }
+
+    val planTotalCount: Int get() = planApps.size
+
+    val planCompletedCount: Int get() = planApps.count { it.second }
+
+    val remainingUnswappedCount: Int get() = (planTotalCount - planCompletedCount).coerceAtLeast(0)
+
+    val actionableUpdateCount: Int
+        get() = installedMatches.count { it.hasUpdate && !it.isPendingBuild }
+
+    val planProgressFraction: Float
+        get() = if (planTotalCount > 0) planCompletedCount.toFloat() / planTotalCount.toFloat() else 0f
+}
+
+class HandsetViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = HandsetDatabase.get(application)
+    private val dao = db.dao()
+    val prefs = UserPreferences(application)
+    val repo = CatalogRepository(application, dao)
+    val radarRepo = RadarRepository(dao)
+    val downloader = ApkDownloadManager(application, repo)
+    val sounds = HandsetSounds(application)
+    val haptics = HandsetHaptics(application, sounds)
+
+    private val navState = MutableStateFlow(NavAndModalState())
+    private var undoTimerJob: Job? = null
+
+    private data class NavAndModalState(
+        val activeTab: MainTab = MainTab.HOME,
+        val selectedCategory: StoreCategory = StoreCategory.UTILITY,
+        val detailApp: HandsetAppItem? = null,
+        val detailOrigin: String? = null,
+        val detailRemote: AppTierDetail? = null,
+        val vtApp: HandsetAppItem? = null,
+        val inspectApp: HandsetAppItem? = null,
+        val showSettings: Boolean = false,
+        val isRefreshingRadar: Boolean = false,
+        val isSyncingMorphe: Boolean = false,
+        val morpheSyncStatus: String = "",
+        val morpheLiveAssets: List<CatalogRepository.MorpheRepoAsset> = emptyList(),
+        val showScanSheet: Boolean = false,
+        val activeScanSweep: DeviceScanReport? = null,
+        val draftScanConfig: ReceiptResult? = null,
+        val activeReceipt: ReceiptResult? = null,
+        val commitReceiptOnClose: Boolean = false,
+        val animateReceipt: Boolean = false,
+        val recentlyRemovedPlan: Pair<PlanItemEntity, String>? = null,
+        val lastQuiz: QuizInput = QuizInput(),
+        val pendingUnofficialApp: HandsetAppItem? = null,
+        val pendingApkCleanup: ApkCleanupPrompt? = null,
+        val sharedPlanPreview: List<HandsetAppItem>? = null,
+        val isSyncing: Boolean = false,
+        val syncStatusText: String = "Offline seed ready",
+        val installedMatches: List<InstalledAppMatch> = emptyList(),
+        val installedPackageNames: Set<String> = emptySet(),
+        val toastMessage: String? = null,
+    )
+
+    private data class PrefSnapshot(
+        val currency: String = "INR",
+        val includeUnofficial: Boolean = true,
+        val unofficialAck: Boolean = false,
+        val reducedMotion: Boolean = false,
+        val soundEffects: Boolean = true,
+        val soundVolume: Float = 0.72f,
+        val soundRespectSilent: Boolean = true,
+        val soundScrollTicks: Boolean = true,
+        val useShizuku: Boolean = false,
+        val vtApiKey: String = "",
+        val morpheRepoSlug: String = CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO,
+    )
+
+    private val prefFlow = combine<Any?, PrefSnapshot>(
+        prefs.currencyFlow,
+        prefs.includeUnofficialFlow,
+        prefs.unofficialAckFlow,
+        prefs.reducedMotionFlow,
+        prefs.soundEffectsFlow,
+        prefs.soundVolumeFlow,
+        prefs.soundRespectSilentFlow,
+        prefs.soundScrollTicksFlow,
+        prefs.useShizukuFlow,
+        prefs.virusTotalApiKeyFlow,
+        prefs.morpheRepoSlugFlow,
+    ) { arr ->
+        PrefSnapshot(
+            currency = arr[0] as String,
+            includeUnofficial = arr[1] as Boolean,
+            unofficialAck = arr[2] as Boolean,
+            reducedMotion = arr[3] as Boolean,
+            soundEffects = arr[4] as Boolean,
+            soundVolume = arr[5] as Float,
+            soundRespectSilent = arr[6] as Boolean,
+            soundScrollTicks = arr[7] as Boolean,
+            useShizuku = arr[8] as Boolean,
+            vtApiKey = arr[9] as String,
+            morpheRepoSlug = arr[10] as String,
+        )
+    }
+
+    private val repoFlow = combine(
+        repo.observeAllApps(),
+        radarRepo.observeRadarEntries(),
+        dao.observePlan(),
+        dao.observeBookmarks(),
+        dao.observeCartridges(),
+    ) { apps, radar, plan, bms, cartridges ->
+        Triple(apps to radar, plan to bms, cartridges)
+    }
+
+    val uiState: StateFlow<HandsetUiState> = combine(
+        navState,
+        repoFlow,
+        prefFlow,
+        downloader.states,
+        downloader.leftoverApkCount,
+    ) { nav, repoTuple, pref, dlStates, leftoverApks ->
+        val (catalogApps, radarEntries) = repoTuple.first
+        val (plan, bms) = repoTuple.second
+        val cartridges = repoTuple.third
+
+        sounds.enabled = pref.soundEffects
+        sounds.volume = pref.soundVolume
+        sounds.respectSilent = pref.soundRespectSilent
+        sounds.scrollTicksEnabled = pref.soundScrollTicks
+        downloader.useShizuku = pref.useShizuku
+        repo.morpheRepoSlug = pref.morpheRepoSlug
+
+        val liveAssets = nav.morpheLiveAssets
+        val matchedAssetNames = HashSet<String>()
+        val enrichedCatalog = if (liveAssets.isEmpty() && pref.morpheRepoSlug.equals(CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO, true)) {
+            catalogApps
+        } else {
+            val isDefaultMode = pref.morpheRepoSlug.equals(CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO, true)
+            catalogApps.map { item ->
+                val isMorpheRepoItem = item.repoSlug.equals(CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO, true) ||
+                    item.repoSlug.equals(CatalogRepository.LEGACY_DEAD_MORPHE_REPO, true) ||
+                    item.repoSlug.equals(pref.morpheRepoSlug, true) ||
+                    (isDefaultMode && CatalogRepository.SECONDARY_MORPHE_REPOS.any { item.repoSlug.equals(it, true) })
+                if (!isMorpheRepoItem) {
+                    item
+                } else {
+                    val normKw = normalizeMorpheToken(item.releaseKeyword)
+                    val normId = normalizeMorpheToken(item.id)
+                    val matched = if (normKw.isNotBlank() || normId.isNotBlank()) {
+                        liveAssets.firstOrNull { asset ->
+                            val normAsset = normalizeMorpheToken(asset.assetName)
+                            (normKw.isNotBlank() && normAsset.contains(normKw)) ||
+                                (normId.isNotBlank() && normAsset.contains(normId)) ||
+                                ((item.id == "youtube-revanced" || item.id == "youtube-morphe") && normAsset.startsWith("youtube") && !normAsset.startsWith("youtubemusic")) ||
+                                ((item.id == "yt-music-revanced" || item.id == "music-morphe") && (normAsset.startsWith("youtubemusic") || normAsset.startsWith("musicmorphe") || normAsset.startsWith("musicexperimental"))) ||
+                                (item.id == "twitter-revanced" && (normAsset.startsWith("xnew") || normAsset.startsWith("twitter") || normAsset.startsWith("xpiko")))
+                        }
+                    } else null
+                    if (matched != null) {
+                        matchedAssetNames.add(matched.assetName)
+                        item.copy(
+                            repoSlug = matched.repoSlug.ifBlank { pref.morpheRepoSlug },
+                            version = matched.tag,
+                            sizeLabel = matched.sizeLabel,
+                            downloadUrl = matched.downloadUrl,
+                        )
+                    } else if (item.repoSlug.equals(CatalogRepository.LEGACY_DEAD_MORPHE_REPO, true)) {
+                        item.copy(repoSlug = pref.morpheRepoSlug)
+                    } else {
+                        item
+                    }
+                }
+            }
+        }
+        val isCustomRepo = !pref.morpheRepoSlug.equals(CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO, true)
+        val matchedNormBases = matchedAssetNames
+            .map { normalizeMorpheAssetBase(it) }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val extraMorpheApps = if (isCustomRepo) {
+            liveAssets
+                .filter { asset ->
+                    val normAsset = normalizeMorpheToken(asset.assetName)
+                    val normBase = normalizeMorpheAssetBase(asset.assetName)
+                    asset.assetName !in matchedAssetNames &&
+                        !normAsset.contains("disney") &&
+                        !normAsset.contains("x86") &&
+                        normBase.isNotBlank() &&
+                        normBase !in matchedNormBases
+                }
+                .distinctBy { normalizeMorpheAssetBase(it.assetName) }
+                .map { asset -> assetToMorpheAppItem(asset, pref.morpheRepoSlug) }
+        } else {
+            emptyList()
+        }
+
+        val radarMapped = radarEntries.map { radarRepo.toAppItem(it) }
+        val combinedApps = enrichedCatalog + extraMorpheApps + radarMapped
+
+        HandsetUiState(
+            activeTab = nav.activeTab,
+            selectedCategory = nav.selectedCategory,
+            detailApp = nav.detailApp,
+            detailOrigin = nav.detailOrigin,
+            detailRemote = nav.detailRemote,
+            allApps = combinedApps,
+            radarEntries = radarEntries,
+            planItems = plan,
+            bookmarks = bms.map { it.appId }.toSet(),
+            cartridges = cartridges,
+            installedMatches = nav.installedMatches,
+            installedPackageNames = nav.installedPackageNames,
+            downloadStates = dlStates,
+            currency = pref.currency,
+            includeUnofficialInTotal = pref.includeUnofficial,
+            unofficialAck = pref.unofficialAck,
+            reducedMotion = pref.reducedMotion,
+            soundEffects = pref.soundEffects,
+            soundVolume = pref.soundVolume,
+            soundRespectSilent = pref.soundRespectSilent,
+            soundScrollTicks = pref.soundScrollTicks,
+            useShizuku = pref.useShizuku,
+            virusTotalApiKey = pref.vtApiKey,
+            vtApp = nav.vtApp,
+            inspectApp = nav.inspectApp,
+            showSettings = nav.showSettings,
+            isRefreshingRadar = nav.isRefreshingRadar,
+            morpheRepoSlug = pref.morpheRepoSlug,
+            isSyncingMorphe = nav.isSyncingMorphe,
+            morpheSyncStatus = nav.morpheSyncStatus,
+            morpheLiveAssetCount = nav.morpheLiveAssets.size,
+            showScanSheet = nav.showScanSheet,
+            activeScanSweep = nav.activeScanSweep,
+            draftScanConfig = nav.draftScanConfig,
+            activeReceipt = nav.activeReceipt,
+            animateReceipt = nav.animateReceipt,
+            recentlyRemovedPlan = nav.recentlyRemovedPlan,
+            lastQuiz = nav.lastQuiz,
+            pendingUnofficialApp = nav.pendingUnofficialApp,
+            pendingApkCleanup = nav.pendingApkCleanup,
+            leftoverApkCount = leftoverApks,
+            sharedPlanPreview = nav.sharedPlanPreview,
+            isSyncing = nav.isSyncing,
+            syncStatusText = nav.syncStatusText,
+            toastMessage = nav.toastMessage,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HandsetUiState())
+
+    val prices: Map<String, PriceEntry> get() = repo.prices
+    val collections: List<StarterCollection> get() = repo.collections
+
+    init {
+        refreshLocalDeviceState()
+        syncCatalog()
+        viewModelScope.launch {
+            InstallEvents.events.collect { ev ->
+                when (ev) {
+                    is InstallEvent.Success -> {
+                        sounds.play(HandsetSoundEvent.APP_INSTALL)
+                        val pkg = ev.packageName
+                        val matchingPlanIds = uiState.value.planApps
+                            .filter { (app, done) -> !done && app.packageName == pkg }
+                            .map { it.first.id }
+                        matchingPlanIds.forEach { dao.setPlanCompleted(it, true) }
+                        refreshLocalDeviceState()
+                        downloader.takeCompletedApk(pkg)?.let { completed ->
+                            if (completed.file.exists()) {
+                                navState.update {
+                                    it.copy(
+                                        pendingApkCleanup = ApkCleanupPrompt(
+                                            appId = completed.appId,
+                                            appName = completed.appName,
+                                            filePath = completed.file.absolutePath,
+                                            sizeBytes = completed.file.length(),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is InstallEvent.Failure -> {
+                        sounds.play(HandsetSoundEvent.INSTALL_BLOCKED)
+                    }
+                }
+            }
+        }
+    }
+
+    fun confirmDeleteDownloadedApk() {
+        val prompt = navState.value.pendingApkCleanup ?: return
+        navState.update { it.copy(pendingApkCleanup = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { java.io.File(prompt.filePath).delete() }
+            downloader.refreshLeftoverApkCount()
+            val mb = String.format(java.util.Locale.US, "%.1f", prompt.sizeBytes / (1024f * 1024f))
+            showToast("Removed ${prompt.appName} APK ($mb MB freed)")
+        }
+    }
+
+    fun cleanDownloadedApks() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val (deleted, bytes) = downloader.deleteAllLeftoverApks()
+            if (deleted > 0) {
+                sounds.play(HandsetSoundEvent.APK_DELETE)
+                val mb = String.format(java.util.Locale.US, "%.1f", bytes / (1024f * 1024f))
+                showToast("Deleted $deleted APK${if (deleted == 1) "" else "s"} ($mb MB freed)")
+            } else {
+                sounds.tap()
+                showToast("No downloaded APKs left")
+            }
+        }
+    }
+
+    fun dismissDeleteDownloadedApk() {
+        navState.update { it.copy(pendingApkCleanup = null) }
+    }
+
+    fun refreshLocalDeviceState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val installedMap = DeviceScannerEngine.getInstalledPackagesMap(getApplication())
+            val installedKeys = installedMap.keys
+            val apps = uiState.value.allApps
+            val matches = DeviceScannerEngine.matchInstalledCatalogApps(getApplication(), apps, emptyMap())
+            val appsById = apps.associateBy { it.id }
+            uiState.value.planItems.forEach { entity ->
+                val pkg = appsById[entity.appId]?.packageName
+                if (!entity.completed && !pkg.isNullOrBlank() && pkg in installedKeys) {
+                    dao.setPlanCompleted(entity.appId, true)
+                }
+            }
+            navState.update {
+                it.copy(
+                    installedPackageNames = installedKeys,
+                    installedMatches = matches,
+                )
+            }
+        }
+    }
+
+    fun syncCatalog() {
+        sounds.play(HandsetSoundEvent.PULL_REFRESH)
+        viewModelScope.launch {
+            navState.update { it.copy(isSyncing = true, syncStatusText = "Syncing ${CatalogSource.label} catalog…") }
+            val res = repo.syncCatalogData(fullCatalog = true)
+            res.onSuccess { count ->
+                navState.update { it.copy(isSyncing = false, syncStatusText = "$count apps synced · ${CatalogSource.label}") }
+                refreshLocalDeviceState()
+                checkUpdates()
+            }.onFailure {
+                navState.update { it.copy(isSyncing = false, syncStatusText = "Offline mode · curated catalog") }
+                checkUpdates()
+            }
+        }
+    }
+
+    fun checkUpdates() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val baseApps = uiState.value.allApps
+            val apps = if (baseApps.any { it.packageName == CatalogRepository.HANDSET_STORE_PACKAGE }) {
+                baseApps
+            } else {
+                baseApps + repo.selfStoreFallbackItem()
+            }
+            val installedMap = DeviceScannerEngine.getInstalledPackagesMap(getApplication())
+            val installedAppIds = apps.filter { it.packageName in installedMap }.map { it.id }
+            val versions = repo.checkLatestVersions(installedAppIds)
+            val matches = DeviceScannerEngine.matchInstalledCatalogApps(getApplication(), apps, versions)
+            navState.update {
+                it.copy(
+                    installedMatches = matches,
+                    installedPackageNames = installedMap.keys,
+                )
+            }
+        }
+    }
+
+    fun selectTab(tab: MainTab) {
+        sounds.play(HandsetSoundEvent.DOCK_SWITCH)
+        haptics.tick(uiState.value.reducedMotion)
+        navState.update { it.copy(activeTab = tab, detailApp = null) }
+        if (tab == MainTab.UPDATES) {
+            checkUpdates()
+        } else if (tab == MainTab.RADAR && uiState.value.radarEntries.isNotEmpty()) {
+            refreshRadar()
+        } else if (tab == MainTab.MORPHE && navState.value.morpheLiveAssets.isEmpty() && !navState.value.isSyncingMorphe) {
+            syncMorpheRepo(silent = true)
+        }
+    }
+
+    fun selectCategory(category: StoreCategory) {
+        haptics.tick(uiState.value.reducedMotion)
+        navState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun openDetail(app: HandsetAppItem, origin: String = "dir") {
+        sounds.tap()
+        navState.update { it.copy(detailApp = app, detailOrigin = origin, detailRemote = null) }
+        viewModelScope.launch {
+            val detail = repo.fetchAppDetail(app.id)
+            if (detail != null) {
+                navState.update {
+                    if (it.detailApp?.id == app.id) it.copy(detailRemote = detail) else it
+                }
+            }
+        }
+    }
+
+    fun closeDetail() {
+        sounds.tap()
+        navState.update { it.copy(detailApp = null, detailOrigin = null, detailRemote = null) }
+    }
+
+    fun toggleSoundEffects() {
+        val next = !uiState.value.soundEffects
+        sounds.enabled = next
+        if (next) sounds.toggle()
+        viewModelScope.launch {
+            prefs.setSoundEffects(next)
+        }
+    }
+
+    fun toggleCurrency() {
+        haptics.tick(uiState.value.reducedMotion)
+        viewModelScope.launch {
+            val next = if (uiState.value.currency == "INR") "USD" else "INR"
+            prefs.setCurrency(next)
+            navState.value.draftScanConfig?.let { draft ->
+                val updatedDraft = ReceiptEngine.updateReceiptSettings(
+                    draft,
+                    repo.prices,
+                    next,
+                    uiState.value.includeUnofficialInTotal,
+                )
+                navState.update { st -> st.copy(draftScanConfig = updatedDraft) }
+            }
+            navState.value.activeReceipt?.let { current ->
+                val updated = ReceiptEngine.updateReceiptSettings(
+                    current,
+                    repo.prices,
+                    next,
+                    uiState.value.includeUnofficialInTotal,
+                )
+                navState.update { st -> st.copy(activeReceipt = updated, animateReceipt = false) }
+            }
+        }
+    }
+
+    fun toggleIncludeUnofficial() {
+        viewModelScope.launch {
+            val next = !uiState.value.includeUnofficialInTotal
+            prefs.setIncludeUnofficial(next)
+            navState.value.activeReceipt?.let { current ->
+                val updated = ReceiptEngine.updateReceiptSettings(
+                    current,
+                    repo.prices,
+                    uiState.value.currency,
+                    next,
+                )
+                navState.update { st -> st.copy(activeReceipt = updated, animateReceipt = false) }
+            }
+        }
+    }
+
+    fun openManualQuiz() {
+        navState.update { it.copy(showScanSheet = true) }
+    }
+
+    fun closeScanSheet() {
+        navState.update { it.copy(showScanSheet = false) }
+    }
+
+    fun cancelScanSweep() {
+        navState.update { it.copy(activeScanSweep = null) }
+    }
+
+    fun startTotalAutoScan() {
+        viewModelScope.launch {
+            val report = withContext(Dispatchers.IO) {
+                DeviceScannerEngine.scanDevice(getApplication())
+            }
+            navState.update {
+                it.copy(
+                    showScanSheet = false,
+                    activeScanSweep = report,
+                    lastQuiz = DeviceScannerEngine.reportToQuizInput(report),
+                )
+            }
+        }
+    }
+
+    fun onDiagnosticSweepComplete() {
+        val report = navState.value.activeScanSweep ?: return
+        val state = uiState.value
+        val draft = ReceiptEngine.buildFromScanReport(
+            report = report,
+            appsById = state.appsById,
+            prices = repo.prices,
+            diagnoses = repo.diagnoses,
+            currency = state.currency,
+            includeUnofficial = state.includeUnofficialInTotal,
+        )
+        navState.update {
+            it.copy(
+                activeScanSweep = null,
+                draftScanConfig = draft,
+            )
+        }
+    }
+
+    fun toggleDraftKeep(triggerKey: String) {
+        val draft = navState.value.draftScanConfig ?: return
+        navState.update { it.copy(draftScanConfig = ReceiptEngine.toggleLineExclusion(draft, triggerKey)) }
+    }
+
+    fun selectDraftOption(triggerKey: String, chosenAppId: String) {
+        val draft = navState.value.draftScanConfig ?: return
+        navState.update {
+            it.copy(
+                draftScanConfig = ReceiptEngine.selectLineAlternative(draft, triggerKey, chosenAppId, unexclude = true),
+            )
+        }
+    }
+
+    fun finalizeDraftReceipt() {
+        val draft = navState.value.draftScanConfig ?: return
+        val finalized = ReceiptEngine.finalizeReceipt(draft)
+        navState.update {
+            it.copy(
+                draftScanConfig = null,
+                activeReceipt = finalized,
+                commitReceiptOnClose = true,
+                animateReceipt = true,
+            )
+        }
+    }
+
+    fun dismissDraftConfig() {
+        navState.update { it.copy(draftScanConfig = null) }
+    }
+
+    fun submitQuiz(quiz: QuizInput) {
+        val state = uiState.value
+        val draft = ReceiptEngine.buildFromQuiz(
+            quiz = quiz,
+            appsById = state.appsById,
+            prices = repo.prices,
+            diagnoses = repo.diagnoses,
+            currency = state.currency,
+            includeUnofficial = state.includeUnofficialInTotal,
+        )
+        navState.update {
+            it.copy(
+                showScanSheet = false,
+                lastQuiz = quiz,
+                draftScanConfig = draft,
+            )
+        }
+    }
+
+    fun toggleReceiptLine(triggerKey: String) {
+        val current = navState.value.activeReceipt ?: return
+        navState.update { it.copy(activeReceipt = ReceiptEngine.toggleLineExclusion(current, triggerKey), animateReceipt = false) }
+    }
+
+    fun selectReceiptAlternative(triggerKey: String, chosenAppId: String) {
+        val current = navState.value.activeReceipt ?: return
+        navState.update {
+            it.copy(
+                activeReceipt = ReceiptEngine.selectLineAlternative(current, triggerKey, chosenAppId),
+                animateReceipt = false,
+            )
+        }
+    }
+
+    fun reopenLastReceipt() {
+        val st = uiState.value
+        val planOnlyApps = st.planApps.map { it.first }
+        val r = when {
+            planOnlyApps.isNotEmpty() -> ReceiptEngine.buildFromPlanApps(
+                planApps = planOnlyApps,
+                prices = repo.prices,
+                diagnoses = repo.diagnoses,
+                currency = st.currency,
+                includeUnofficial = st.includeUnofficialInTotal,
+            )
+            st.activeReceipt != null -> st.activeReceipt
+            st.lastQuiz.selectedApps.isNotEmpty() || st.lastQuiz.browser != null -> ReceiptEngine.buildFromQuiz(
+                st.lastQuiz,
+                st.appsById,
+                repo.prices,
+                repo.diagnoses,
+                st.currency,
+                st.includeUnofficialInTotal,
+            )
+            else -> {
+                showToast("Add apps or scan your device first")
+                return
+            }
+        }
+        navState.update {
+            it.copy(
+                activeReceipt = r,
+                commitReceiptOnClose = false,
+                animateReceipt = false,
+            )
+        }
+    }
+
+    fun closeReceiptAndCommitPlan() {
+        val shouldCommit = navState.value.commitReceiptOnClose
+        val receipt = navState.value.activeReceipt
+        viewModelScope.launch {
+            if (shouldCommit && receipt != null) {
+                dao.clearPlan()
+                val activeIds = receipt.activeLines.map { it.appId }
+                if (activeIds.isNotEmpty()) {
+                    val base = System.currentTimeMillis()
+                    val st = uiState.value
+                    dao.insertPlanItems(
+                        activeIds.mapIndexed { idx, id ->
+                            val pkg = st.appsById[id]?.packageName
+                            val alreadyInstalled = !pkg.isNullOrBlank() && pkg in st.installedPackageNames
+                            PlanItemEntity(appId = id, completed = alreadyInstalled, addedAt = base + idx)
+                        },
+                    )
+                }
+            }
+            navState.update {
+                it.copy(
+                    activeReceipt = null,
+                    commitReceiptOnClose = false,
+                    animateReceipt = false,
+                )
+            }
+        }
+    }
+
+    fun togglePlan(appId: String) {
+        haptics.tick(uiState.value.reducedMotion)
+        viewModelScope.launch {
+            val existing = uiState.value.planItems.firstOrNull { it.appId == appId }
+            if (existing != null) removeFromPlanWithUndo(appId)
+            else dao.upsertPlanItem(PlanItemEntity(appId = appId))
+        }
+    }
+
+    fun removeFromPlanWithUndo(appId: String) {
+        haptics.tick(uiState.value.reducedMotion)
+        val existing = uiState.value.planItems.firstOrNull { it.appId == appId } ?: return
+        val name = uiState.value.appsById[appId]?.name?.removeSuffix("*") ?: "App"
+        undoTimerJob?.cancel()
+        viewModelScope.launch {
+            dao.removePlanItem(appId)
+            navState.update { it.copy(recentlyRemovedPlan = existing to name) }
+        }
+        undoTimerJob = viewModelScope.launch {
+            delay(3000L)
+            navState.update { st ->
+                if (st.recentlyRemovedPlan?.first?.appId == appId) st.copy(recentlyRemovedPlan = null) else st
+            }
+        }
+    }
+
+    fun undoRemoveFromPlan() {
+        val removed = navState.value.recentlyRemovedPlan ?: return
+        undoTimerJob?.cancel()
+        haptics.tick(uiState.value.reducedMotion)
+        viewModelScope.launch {
+            dao.upsertPlanItem(removed.first)
+            navState.update { it.copy(recentlyRemovedPlan = null) }
+        }
+    }
+
+    fun togglePlanCompleted(appId: String) {
+        viewModelScope.launch {
+            val st = uiState.value
+            val current = st.planItems.firstOrNull { it.appId == appId } ?: return@launch
+            val pkg = st.appsById[appId]?.packageName
+            if (!pkg.isNullOrBlank() && pkg in st.installedPackageNames) {
+                if (!current.completed) dao.setPlanCompleted(appId, true)
+                showToast("Installed on device")
+                return@launch
+            }
+            val next = !current.completed
+            dao.setPlanCompleted(appId, next)
+            val total = st.planTotalCount
+            val done = st.planApps.count { (a, d) -> if (a.id == appId) next else d }
+            if (total > 0 && done == total) {
+                haptics.celebrate(st.reducedMotion)
+            } else {
+                haptics.tick(st.reducedMotion)
+            }
+        }
+    }
+
+    fun loadStarterCollection(col: StarterCollection) {
+        haptics.heavyClick(uiState.value.reducedMotion)
+        viewModelScope.launch {
+            val base = System.currentTimeMillis()
+            dao.insertPlanItems(
+                col.appIds.mapIndexed { idx, id ->
+                    PlanItemEntity(appId = id, addedAt = base + idx)
+                },
+            )
+            showToast("Loaded \"${col.title}\" into Upgrade Plan")
+        }
+    }
+
+    fun toggleBookmark(appId: String) {
+        haptics.tick(uiState.value.reducedMotion)
+        viewModelScope.launch {
+            if (appId in uiState.value.bookmarks) dao.removeBookmark(appId)
+            else dao.addBookmark(BookmarkEntity(appId = appId))
+        }
+    }
+
+    fun requestInstall(app: HandsetAppItem) {
+        if (app.trustTier == TrustTier.UNOFFICIAL && !uiState.value.unofficialAck) {
+            navState.update { it.copy(pendingUnofficialApp = app) }
+            return
+        }
+        sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+        downloader.startDownloadAndInstall(app)
+    }
+
+    fun cancelDownload(appId: String) {
+        downloader.cancelDownload(appId)
+        showToast("Download cancelled")
+    }
+
+    fun confirmUnofficialInstall() {
+        val app = navState.value.pendingUnofficialApp ?: return
+        viewModelScope.launch {
+            prefs.ackUnofficial()
+            navState.update { it.copy(pendingUnofficialApp = null) }
+            downloader.startDownloadAndInstall(app)
+        }
+    }
+
+    fun dismissUnofficialInstall() {
+        navState.update { it.copy(pendingUnofficialApp = null) }
+    }
+
+    fun executePlanBatch() {
+        val installed = uiState.value.installedPackageNames
+        val pendingUnchecked = uiState.value.planApps.filter { !it.second }.map { it.first }
+        if (pendingUnchecked.isEmpty()) {
+            showToast("All plan apps already checked off.")
+            return
+        }
+        val alreadyOnDevice = pendingUnchecked.filter { it.packageName in installed }
+        val toInstall = pendingUnchecked.filter { it.packageName !in installed }
+        if (alreadyOnDevice.isNotEmpty()) {
+            viewModelScope.launch {
+                alreadyOnDevice.forEach { dao.setPlanCompleted(it.id, true) }
+            }
+        }
+        if (toInstall.isEmpty()) {
+            showToast("Checked off ${alreadyOnDevice.size} already-installed apps.")
+            return
+        }
+        toInstall.forEach { requestInstall(it) }
+        showToast("Queued ${toInstall.size} downloads…")
+    }
+
+    fun addCartridge(url: String) {
+        viewModelScope.launch {
+            val res = repo.addOrSyncCartridge(url.trim())
+            res.onSuccess { count -> showToast("Cartridge loaded ($count apps)") }
+                .onFailure { showToast(it.message ?: "Invalid cartridge URL") }
+        }
+    }
+
+    fun toggleCartridge(cartridge: CartridgeEntity) {
+        viewModelScope.launch { repo.toggleCartridge(cartridge) }
+    }
+
+    fun removeCartridge(cartridge: CartridgeEntity) {
+        viewModelScope.launch { repo.removeCartridge(cartridge) }
+    }
+
+    fun handleDeepLink(intent: Intent?) {
+        val data: Uri = intent?.data ?: return
+        if (data.scheme != "handset") return
+        when (data.host) {
+            "plan" -> {
+                val decoded = ReceiptEngine.decodeShareUri(data.toString(), uiState.value.allApps)
+                if (decoded.isNotEmpty()) {
+                    navState.update { it.copy(sharedPlanPreview = decoded) }
+                }
+            }
+            "repo" -> {
+                val url = data.getQueryParameter("url")
+                if (!url.isNullOrBlank()) {
+                    addCartridge(url)
+                    selectTab(MainTab.UPDATES)
+                }
+            }
+        }
+    }
+
+    fun importSharedPlan(apps: List<HandsetAppItem>) {
+        viewModelScope.launch {
+            val base = System.currentTimeMillis()
+            dao.insertPlanItems(
+                apps.mapIndexed { idx, app ->
+                    PlanItemEntity(appId = app.id, addedAt = base + idx)
+                },
+            )
+            navState.update { it.copy(sharedPlanPreview = null, activeTab = MainTab.PLAN) }
+            showToast("Loaded ${apps.size} swaps into Upgrade Plan")
+        }
+    }
+
+    fun dismissSharedPlan() {
+        navState.update { it.copy(sharedPlanPreview = null) }
+    }
+
+    @Serializable
+    private data class ObtainiumEntry(val id: String, val url: String, val author: String, val name: String)
+
+    @Serializable
+    private data class ObtainiumExport(val apps: List<ObtainiumEntry>)
+
+    fun exportObtainiumJson(): String {
+        val blockedTokens = listOf("grininja", "community-builds")
+        val apps = uiState.value.planApps.map { it.first }
+            .filter { item ->
+                val raw = "${item.repoSlug} ${item.downloadUrl}".lowercase()
+                (item.repoSlug.isNotBlank() || item.downloadUrl.startsWith("https://")) &&
+                    blockedTokens.none { raw.contains(it) }
+            }
+        val entries = apps.map { item ->
+            val url = when {
+                item.repoSlug.isBlank() -> item.downloadUrl
+                item.downloadUrl.contains("codeberg.org", true) -> "https://codeberg.org/${item.repoSlug}"
+                item.downloadUrl.contains("gitlab.com", true) -> "https://gitlab.com/${item.repoSlug}"
+                else -> "https://github.com/${item.repoSlug}"
+            }
+            ObtainiumEntry(
+                id = item.packageName,
+                url = url,
+                author = item.author,
+                name = item.name.removeSuffix("*"),
+            )
+        }
+        return Json.encodeToString(ObtainiumExport(entries))
+    }
+
+    fun exportLocalBackupJson(): String {
+        val st = uiState.value
+        val payload = LocalBackupPayload(
+            bookmarks = st.bookmarks.toList(),
+            planAppIds = st.planItems.map { it.appId },
+            completedAppIds = st.planItems.filter { it.completed }.map { it.appId },
+        )
+        return Json.encodeToString(payload)
+    }
+
+    fun importLocalBackupJson(raw: String) {
+        viewModelScope.launch {
+            runCatching {
+                val payload = app.handset.store.data.network.HttpClientProvider.json.decodeFromString<LocalBackupPayload>(raw)
+                payload.bookmarks.forEach { dao.addBookmark(BookmarkEntity(it)) }
+                dao.insertPlanItems(payload.planAppIds.map { id ->
+                    PlanItemEntity(appId = id, completed = id in payload.completedAppIds)
+                })
+                showToast("Restored local backup")
+            }.onFailure {
+                showToast("Invalid backup JSON")
+            }
+        }
+    }
+
+    fun showToast(msg: String) {
+        navState.update { it.copy(toastMessage = msg) }
+    }
+
+    fun clearToast() {
+        navState.update { it.copy(toastMessage = null) }
+    }
+
+    fun openVirusTotal(app: HandsetAppItem) {
+        sounds.tap()
+        navState.update { it.copy(vtApp = app) }
+    }
+
+    fun closeVirusTotal() {
+        sounds.tap()
+        navState.update { it.copy(vtApp = null) }
+    }
+
+    fun openInspect(app: HandsetAppItem) {
+        sounds.tap()
+        navState.update { it.copy(inspectApp = app) }
+    }
+
+    fun closeInspect() {
+        sounds.tap()
+        navState.update { it.copy(inspectApp = null) }
+    }
+
+    fun openSettings() {
+        sounds.tap()
+        navState.update { it.copy(showSettings = true) }
+    }
+
+    fun closeSettings() {
+        sounds.tap()
+        navState.update { it.copy(showSettings = false) }
+    }
+
+    fun setSoundVolume(vol: Float) {
+        sounds.volume = vol.coerceIn(0f, 1f)
+        sounds.play(HandsetSoundEvent.VOLUME_ADJUST, preview = true)
+        viewModelScope.launch { prefs.setSoundVolume(vol) }
+    }
+
+    fun toggleSoundRespectSilent() {
+        val next = !uiState.value.soundRespectSilent
+        sounds.respectSilent = next
+        sounds.tap()
+        viewModelScope.launch { prefs.setSoundRespectSilent(next) }
+    }
+
+    fun toggleSoundScrollTicks() {
+        val next = !uiState.value.soundScrollTicks
+        sounds.scrollTicksEnabled = next
+        sounds.tap()
+        viewModelScope.launch { prefs.setSoundScrollTicks(next) }
+    }
+
+    fun setReducedMotion(enabled: Boolean) {
+        sounds.tap()
+        viewModelScope.launch { prefs.setReducedMotion(enabled) }
+    }
+
+    fun toggleUseShizuku() {
+        val want = !uiState.value.useShizuku
+        viewModelScope.launch {
+            if (want) {
+                if (!ShizukuInstaller.isAvailable()) {
+                    sounds.play(HandsetSoundEvent.INSTALL_BLOCKED)
+                    showToast("Shizuku service is not running")
+                    return@launch
+                }
+                val granted = ShizukuInstaller.requestPermission()
+                if (!granted) {
+                    sounds.play(HandsetSoundEvent.INSTALL_BLOCKED)
+                    showToast("Shizuku permission denied")
+                    return@launch
+                }
+                sounds.play(HandsetSoundEvent.CHIME)
+                prefs.setUseShizuku(true)
+                showToast("Shizuku silent installs enabled")
+            } else {
+                sounds.tap()
+                prefs.setUseShizuku(false)
+                showToast("Using standard system installer")
+            }
+        }
+    }
+
+    fun addRadarRepo(
+        rawUrl: String,
+        customName: String = "",
+        customPackage: String = "",
+        includePre: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            val res = radarRepo.addOrUpdateRepo(rawUrl, customName, customPackage, includePre)
+            res.onSuccess { entry ->
+                sounds.play(HandsetSoundEvent.RADAR_PING)
+                refreshLocalDeviceState()
+                showToast("Tracking ${entry.name} in Radar")
+            }.onFailure { err ->
+                sounds.play(HandsetSoundEvent.INSTALL_BLOCKED)
+                showToast(err.message ?: "Could not resolve repository")
+            }
+        }
+    }
+
+    fun refreshRadar() {
+        if (navState.value.isRefreshingRadar) return
+        viewModelScope.launch {
+            navState.update { it.copy(isRefreshingRadar = true) }
+            val count = radarRepo.refreshAll()
+            navState.update { it.copy(isRefreshingRadar = false) }
+            refreshLocalDeviceState()
+            if (count > 0) showToast("Refreshed $count Radar repos")
+        }
+    }
+
+    fun removeRadarRepo(id: String) {
+        sounds.play(HandsetSoundEvent.APK_DELETE)
+        viewModelScope.launch {
+            radarRepo.removeRepo(id)
+            showToast("Removed from Radar")
+        }
+    }
+
+    fun toggleRadarPreRelease(entry: app.handset.store.data.local.OrbitRepoEntity) {
+        sounds.tap()
+        viewModelScope.launch {
+            radarRepo.togglePreRelease(entry)
+        }
+    }
+
+    fun saveVirusTotalApiKey(key: String) {
+        viewModelScope.launch {
+            prefs.setVirusTotalApiKey(key)
+        }
+    }
+
+    fun setMorpheRepoSlug(rawSlug: String) {
+        sounds.tap()
+        viewModelScope.launch {
+            prefs.setMorpheRepoSlug(rawSlug)
+            navState.update { it.copy(morpheLiveAssets = emptyList(), morpheSyncStatus = "") }
+            syncMorpheRepo(silent = false)
+        }
+    }
+
+    fun syncMorpheRepo(silent: Boolean = false) {
+        if (navState.value.isSyncingMorphe) return
+        val slug = uiState.value.morpheRepoSlug
+        viewModelScope.launch {
+            navState.update { it.copy(isSyncingMorphe = true, morpheSyncStatus = "Checking curated Morphe builds…") }
+            val res = repo.fetchMorpheBuildsFromRepo(slug)
+            res.onSuccess { assets ->
+                navState.update {
+                    it.copy(
+                        isSyncingMorphe = false,
+                        morpheLiveAssets = assets,
+                        morpheSyncStatus = if (assets.isEmpty()) "Using bundled verified Morphe builds" else "Verified ${assets.size} live releases across curated catalog",
+                    )
+                }
+                if (!silent) {
+                    sounds.play(HandsetSoundEvent.RADAR_PING)
+                    showToast("Curated Morphe catalog verified")
+                }
+            }.onFailure { _ ->
+                navState.update {
+                    it.copy(
+                        isSyncingMorphe = false,
+                        morpheSyncStatus = "Using bundled verified Morphe builds",
+                    )
+                }
+                if (!silent) {
+                    sounds.play(HandsetSoundEvent.INSTALL_BLOCKED)
+                    showToast("Could not refresh mirror · using bundled builds")
+                }
+            }
+        }
+    }
+
+    fun downloadAllMissingMorphe(apps: List<HandsetAppItem>) {
+        val installed = uiState.value.installedPackageNames
+        val missing = apps.filter { it.packageName.isBlank() || it.packageName !in installed }
+        if (missing.isEmpty()) {
+            showToast("All listed Morphe builds are already installed")
+            return
+        }
+        if (!uiState.value.unofficialAck) {
+            navState.update { it.copy(pendingUnofficialApp = missing.first()) }
+            return
+        }
+        missing.forEach { downloader.startDownloadAndInstall(it) }
+        sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+        showToast("Queued ${missing.size} Morphe builds")
+    }
+
+    private fun normalizeMorpheToken(raw: String): String =
+        raw.lowercase()
+            .removeSuffix(".apk")
+            .replace(Regex("[^a-z0-9]"), "")
+
+    private fun normalizeMorpheAssetBase(assetName: String): String =
+        assetName.lowercase()
+            .removeSuffix(".apk")
+            .replace(Regex("[-_]?(arm64[-_]?v8a|armeabi[-_]?v7a|x86_64|x86|universal|all)$"), "")
+            .replace(Regex("[-_]?v?\\d+(\\.\\d+)+.*$"), "")
+            .replace(Regex("[-_]?(morphe|piko|rvb|hxreborn|lokesh|wchill)$"), "")
+            .replace(Regex("[^a-z0-9]"), "")
+
+    private fun assetToMorpheAppItem(asset: CatalogRepository.MorpheRepoAsset, repoSlug: String): HandsetAppItem {
+        val cleanName = asset.assetName
+            .removeSuffix(".apk")
+            .replace(Regex("[-_]arm64-v8a|[-_]armeabi-v7a|[-_]universal|[-_]all", RegexOption.IGNORE_CASE), "")
+            .replace('-', ' ')
+            .replace('_', ' ')
+            .trim()
+            .replaceFirstChar { it.uppercase() }
+        return HandsetAppItem(
+            id = "morphe_asset:${asset.assetName}",
+            name = "$cleanName*",
+            packageName = "",
+            author = "Morphe Builds",
+            summary = "Release ${asset.tag} · ${asset.assetName}",
+            iconUrl = "https://github.com/${repoSlug.substringBefore('/')}.png?size=256",
+            category = StoreCategory.UTILITY,
+            upgradeCategory = UpgradeCategory.SUBSCRIPTIONS_MEDIA,
+            version = asset.tag,
+            sizeLabel = asset.sizeLabel,
+            repoSlug = repoSlug.lowercase(),
+            downloadUrl = asset.downloadUrl,
+            releaseKeyword = asset.assetName,
+            screenshots = emptyList(),
+            replaces = emptyList(),
+            replacesLabel = "",
+            effort = EffortLevel.NEEDS_SIDELOAD,
+            tradeoffGain = "Prebuilt Morphe release downloaded directly from $repoSlug.",
+            tradeoffLoss = "Unofficial patched release.",
+            trustTier = TrustTier.UNOFFICIAL,
+            signingFingerprint = "",
+            savingsKey = null,
+            shortCode = "mrp",
+            license = "Morphe",
+            permissionsNote = "Inspect permissions during install.",
+            cartridgeName = "Morphe",
+            isCurated = false,
+            isRecommended = false,
+        )
+    }
+
+    override fun onCleared() {
+        sounds.release()
+        super.onCleared()
+    }
+}

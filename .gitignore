@@ -1,0 +1,13 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+app/build/
+dist/
+local.properties
+*.iml
+*.apk
+catalog-pipeline/.cache/
+__pycache__/
+*.pyc
+.DS_Store

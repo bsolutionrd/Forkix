@@ -1,0 +1,112 @@
+package app.handset.store.engine
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+
+sealed interface InstallEvent {
+    data class Success(val packageName: String) : InstallEvent
+    data class Failure(val packageName: String, val message: String) : InstallEvent
+}
+
+object InstallEvents {
+    private val _events = MutableSharedFlow<InstallEvent>(extraBufferCapacity = 16)
+    val events: SharedFlow<InstallEvent> = _events.asSharedFlow()
+
+    fun emit(event: InstallEvent) {
+        _events.tryEmit(event)
+    }
+}
+
+class InstallResultReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME).orEmpty()
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(confirmIntent)
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                InstallEvents.emit(InstallEvent.Success(pkg))
+            }
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                    ?: "Installation cancelled or failed ($status)"
+                InstallEvents.emit(InstallEvent.Failure(pkg, msg))
+            }
+        }
+    }
+}
+
+/**
+ * Supports single APKs, split bundles (XAPK / APKM / APKS / ZIP via Bundles), and optional
+ * silent Shizuku installs with clean fallback to system PackageInstaller sessions.
+ */
+object AppInstallManager {
+    suspend fun installApk(
+        context: Context,
+        apkFile: File,
+        expectedPackage: String,
+        useShizuku: Boolean = false,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val parts = Bundles.parts(context, apkFile).ifEmpty { listOf(apkFile) }
+            if (useShizuku && ShizukuInstaller.hasPermission()) {
+                val shizukuRes = ShizukuInstaller.installParts(context, parts)
+                if (shizukuRes.isSuccess) {
+                    if (expectedPackage.isNotBlank()) {
+                        InstallEvents.emit(InstallEvent.Success(expectedPackage))
+                    }
+                    return@runCatching
+                }
+            }
+
+            val pi = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+            if (expectedPackage.isNotBlank()) {
+                params.setAppPackageName(expectedPackage)
+            }
+            params.setSize(parts.sumOf { it.length() })
+
+            val sessionId = pi.createSession(params)
+            pi.openSession(sessionId).use { session ->
+                parts.forEachIndexed { i, part ->
+                    val entryName = if (i == 0) "base.apk" else "split$i.apk"
+                    session.openWrite(entryName, 0, part.length()).use { out ->
+                        part.inputStream().use { input ->
+                            input.copyTo(out, bufferSize = 64 * 1024)
+                        }
+                        session.fsync(out)
+                    }
+                }
+
+                val callbackIntent = Intent(context, InstallResultReceiver::class.java)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
+                session.commit(pendingIntent.intentSender)
+            }
+        }
+    }
+}

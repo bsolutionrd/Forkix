@@ -1,0 +1,311 @@
+{
+  "youtube": {
+    "serviceLabel": "YouTube Premium",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 149.0, "planBasis": "Individual at ₹149/mo" },
+      "USD": { "monthly": 15.99, "planBasis": "Individual at $15.99/mo" }
+    }
+  },
+  "yt_music": {
+    "serviceLabel": "YouTube Music Premium",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 119.0, "planBasis": "Music Premium at ₹119/mo" },
+      "USD": { "monthly": 11.99, "planBasis": "Music Premium at $11.99/mo" }
+    }
+  },
+  "spotify": {
+    "serviceLabel": "Spotify Premium",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 139.0, "planBasis": "Individual at ₹139/mo" },
+      "USD": { "monthly": 12.99, "planBasis": "Individual at $12.99/mo" }
+    }
+  },
+  "apple_music": {
+    "serviceLabel": "Apple Music",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 139.0, "planBasis": "Individual at ₹139/mo" },
+      "USD": { "monthly": 11.99, "planBasis": "Individual at $11.99/mo" }
+    }
+  },
+  "audible": {
+    "serviceLabel": "Audible",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 199.0, "planBasis": "Membership at ₹199/mo" },
+      "USD": { "monthly": 14.95, "planBasis": "Plus at $14.95/mo" }
+    }
+  },
+  "poweramp": {
+    "serviceLabel": "Poweramp Full Version",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 399.0, "oneTime": true, "planBasis": "Full Unlocker ₹399 one-time" },
+      "USD": { "annual": 19.99, "oneTime": true, "planBasis": "Full Unlocker $19.99 one-time" }
+    }
+  },
+  "netflix": {
+    "serviceLabel": "Netflix",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 149.0, "planBasis": "Mobile plan at ₹149/mo" },
+      "USD": { "monthly": 8.99, "planBasis": "Standard ads at $8.99/mo" }
+    }
+  },
+  "prime_video": {
+    "serviceLabel": "Prime Video",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 299.0, "planBasis": "Monthly at ₹299/mo" },
+      "USD": { "monthly": 8.99, "planBasis": "Video at $8.99/mo" }
+    }
+  },
+  "hotstar": {
+    "serviceLabel": "JioHotstar",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 79.0, "planBasis": "Mobile plan at ₹79/mo" }
+    }
+  },
+  "sonyliv": {
+    "serviceLabel": "SonyLIV",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 299.0, "planBasis": "LIV Monthly at ₹299/mo" }
+    }
+  },
+  "zee5": {
+    "serviceLabel": "ZEE5",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 99.0, "planBasis": "Premium HD at ₹99/mo" }
+    }
+  },
+  "crunchyroll": {
+    "serviceLabel": "Crunchyroll",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 79.0, "planBasis": "Fan at ₹79/mo" },
+      "USD": { "monthly": 7.99, "planBasis": "Fan at $7.99/mo" }
+    }
+  },
+  "chatgpt": {
+    "serviceLabel": "ChatGPT Plus",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 1999.0, "planBasis": "Plus at ₹1,999/mo" },
+      "USD": { "monthly": 20.0, "planBasis": "Plus at $20/mo" }
+    }
+  },
+  "claude": {
+    "serviceLabel": "Claude Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 1999.0, "planBasis": "Pro at ₹1,999/mo" },
+      "USD": { "monthly": 20.0, "planBasis": "Pro at $20/mo" }
+    }
+  },
+  "gemini": {
+    "serviceLabel": "Google AI Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 1950.0, "planBasis": "AI Pro at ₹1,950/mo" },
+      "USD": { "monthly": 19.99, "planBasis": "AI Pro at $19.99/mo" }
+    }
+  },
+  "canva": {
+    "serviceLabel": "Canva Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 500.0, "planBasis": "Pro at ₹500/mo" },
+      "USD": { "monthly": 12.99, "planBasis": "Pro at $12.99/mo" }
+    }
+  },
+  "capcut": {
+    "serviceLabel": "CapCut Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 699.0, "planBasis": "Pro at ₹699/mo" },
+      "USD": { "monthly": 9.99, "planBasis": "Pro at $9.99/mo" }
+    }
+  },
+  "google_one": {
+    "serviceLabel": "Google One 100GB",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 130.0, "planBasis": "100GB at ₹130/mo" },
+      "USD": { "monthly": 1.99, "planBasis": "100GB at $1.99/mo" }
+    }
+  },
+  "adobe_scan": {
+    "serviceLabel": "Adobe Scan PDF",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 415.0, "planBasis": "PDF Pack at ₹415/mo" },
+      "USD": { "monthly": 9.99, "planBasis": "PDF Pack at $9.99/mo" }
+    }
+  },
+  "camscanner": {
+    "serviceLabel": "CamScanner Premium",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 3500.0, "planBasis": "Premium at ₹3,500/yr" },
+      "USD": { "monthly": 4.99, "planBasis": "Premium at $4.99/mo" }
+    }
+  },
+  "wps_office": {
+    "serviceLabel": "WPS Office Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 549.0, "planBasis": "Pro at ₹549/yr" },
+      "USD": { "annual": 29.99, "planBasis": "Pro at $29.99/yr" }
+    }
+  },
+  "truecaller": {
+    "serviceLabel": "Truecaller Premium",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 99.0, "planBasis": "Premium at ₹99/mo" },
+      "USD": { "monthly": 4.99, "planBasis": "Premium at $4.99/mo" }
+    }
+  },
+  "smart_launcher": {
+    "serviceLabel": "Smart Launcher 6 Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 499.0, "planBasis": "Pro at ₹499/yr" },
+      "USD": { "annual": 9.99, "planBasis": "Pro at $9.99/yr" }
+    }
+  },
+  "nova_launcher": {
+    "serviceLabel": "Nova Launcher Prime",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 300.0, "oneTime": true, "planBasis": "Prime ₹300 one-time" },
+      "USD": { "annual": 29.99, "oneTime": true, "planBasis": "Prime $29.99 one-time" }
+    }
+  },
+  "niagara": {
+    "serviceLabel": "Niagara Launcher Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 140.0, "planBasis": "Pro PPP at ₹140/yr" },
+      "USD": { "annual": 14.99, "planBasis": "Pro at $14.99/yr" }
+    }
+  },
+  "solid_explorer": {
+    "serviceLabel": "Solid Explorer Full",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 199.0, "oneTime": true, "planBasis": "Full unlock ₹199 one-time" },
+      "USD": { "annual": 2.99, "oneTime": true, "planBasis": "Full unlock $2.99 one-time" }
+    }
+  },
+  "fx_explorer": {
+    "serviceLabel": "FX File Explorer Plus",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 250.0, "oneTime": true, "planBasis": "Plus key ₹250 one-time" },
+      "USD": { "annual": 2.99, "oneTime": true, "planBasis": "Plus key $2.99 one-time" }
+    }
+  },
+  "duolingo": {
+    "serviceLabel": "Super Duolingo",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 89.0, "planBasis": "Super at ₹89/mo" },
+      "USD": { "monthly": 12.99, "planBasis": "Super at $12.99/mo" }
+    }
+  },
+  "lightroom": {
+    "serviceLabel": "Adobe Lightroom",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 399.0, "planBasis": "Mobile at ₹399/mo" },
+      "USD": { "monthly": 4.99, "planBasis": "Mobile at $4.99/mo" }
+    }
+  },
+  "strava": {
+    "serviceLabel": "Strava Subscription",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 500.0, "planBasis": "Subscription at ₹500/mo" },
+      "USD": { "monthly": 11.99, "planBasis": "Subscription at $11.99/mo" }
+    }
+  },
+  "hevy": {
+    "serviceLabel": "Hevy Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 2100.0, "planBasis": "Pro at ₹2,100/yr" },
+      "USD": { "monthly": 2.99, "planBasis": "Pro at $2.99/mo" }
+    }
+  },
+  "ticktick": {
+    "serviceLabel": "TickTick Premium",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 1499.0, "planBasis": "Premium at ₹1,499/yr" },
+      "USD": { "monthly": 3.99, "planBasis": "Premium at $3.99/mo" }
+    }
+  },
+  "photomath": {
+    "serviceLabel": "Photomath Plus",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 449.0, "planBasis": "Plus at ₹449/mo" },
+      "USD": { "monthly": 9.99, "planBasis": "Plus at $9.99/mo" }
+    }
+  },
+  "xodo": {
+    "serviceLabel": "Xodo Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 499.0, "planBasis": "Pro at ₹499/mo" },
+      "USD": { "monthly": 11.99, "planBasis": "Pro at $11.99/mo" }
+    }
+  },
+  "ynab": {
+    "serviceLabel": "YNAB / Budget Apps",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "monthly": 999.0, "planBasis": "Est. eq. ₹999/mo" },
+      "USD": { "monthly": 14.99, "planBasis": "Monthly at $14.99/mo" }
+    }
+  },
+  "tasker": {
+    "serviceLabel": "Tasker Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 270.0, "oneTime": true, "planBasis": "License ₹270 one-time" },
+      "USD": { "annual": 3.49, "oneTime": true, "planBasis": "License $3.49 one-time" }
+    }
+  },
+  "macrodroid": {
+    "serviceLabel": "MacroDroid Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 449.0, "oneTime": true, "planBasis": "Pro ₹449 one-time" },
+      "USD": { "annual": 5.99, "oneTime": true, "planBasis": "Pro $5.99 one-time" }
+    }
+  },
+  "sd_maid": {
+    "serviceLabel": "SD Maid SE Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 499.0, "oneTime": true, "planBasis": "Pro unlock ₹499 one-time" },
+      "USD": { "annual": 5.99, "oneTime": true, "planBasis": "Pro unlock $5.99 one-time" }
+    }
+  },
+  "moon_reader": {
+    "serviceLabel": "Moon+ Reader Pro",
+    "lastVerifiedDate": "2026-12-07",
+    "currencies": {
+      "INR": { "annual": 699.0, "oneTime": true, "planBasis": "Pro ₹699 one-time" },
+      "USD": { "annual": 8.99, "oneTime": true, "planBasis": "Pro $8.99 one-time" }
+    }
+  }
+}
