@@ -174,9 +174,21 @@ class ApkDownloadManager(
                 activeFiles[app.id] = targetFile
 
                 setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))
-                downloadStreaming(resolved.downloadUrl, targetFile, resolved.sizeBytes) { done, total ->
-                    coroutineContext.ensureActive()
-                    setState(app.id, AppInstallProgress.Downloading(done, total))
+                try {
+                    downloadStreaming(resolved.downloadUrl, targetFile, resolved.sizeBytes) { done, total ->
+                        coroutineContext.ensureActive()
+                        setState(app.id, AppInstallProgress.Downloading(done, total))
+                    }
+                } catch (primaryErr: Throwable) {
+                    if (primaryErr is CancellationException || resolved.fallbackDownloadUrl.isBlank()) {
+                        throw primaryErr
+                    }
+                    targetFile.delete()
+                    setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))
+                    downloadStreaming(resolved.fallbackDownloadUrl, targetFile, resolved.sizeBytes) { done, total ->
+                        coroutineContext.ensureActive()
+                        setState(app.id, AppInstallProgress.Downloading(done, total))
+                    }
                 }
 
                 coroutineContext.ensureActive()

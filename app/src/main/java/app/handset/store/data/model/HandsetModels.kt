@@ -279,6 +279,7 @@ data class ResolvedReleaseAsset(
     val sizeBytes: Long,
     val abiMatch: String,
     val hostLabel: String,
+    val fallbackDownloadUrl: String = "",
 )
 
 @Immutable

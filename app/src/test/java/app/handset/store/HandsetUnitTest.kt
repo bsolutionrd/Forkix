@@ -12,6 +12,7 @@ import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
 import app.handset.store.data.model.UpgradeCategory
 import app.handset.store.data.model.CatalogAppRecord
+import app.handset.store.data.network.CatalogSource
 import app.handset.store.data.network.HttpClientProvider
 import app.handset.store.data.repo.QuizInput
 import app.handset.store.data.repo.ReceiptEngine
@@ -408,5 +409,15 @@ class HandsetUnitTest {
 
         val usdFromEur = CurrencyCatalog.convertToUsd(CurrencyCatalog.convertFromUsd(100.0, "EUR"), "EUR")
         assertEquals(100.0, usdFromEur, 0.5)
+    }
+
+    @Test
+    fun catalogSource_prioritizesDecoupledDataRepoAndOffGithubBackupMirror() {
+        val mirrors = CatalogSource.mainMirrors
+        assertTrue(mirrors.size >= 4)
+        assertTrue(mirrors[0].contains("sunraku-dev7/handset-data@data"))
+        assertTrue(mirrors[1].contains("raw.githubusercontent.com/sunraku-dev7/handset-data/data"))
+        assertTrue(mirrors.any { it == "https://handset-catalog.handset-store.workers.dev/" })
+        assertEquals(mirrors, CatalogSource.dataMirrors)
     }
 }

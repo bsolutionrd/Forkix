@@ -48,6 +48,13 @@ COLUMNS = [
 ]
 PLATFORMS = ["Android", "Windows", "Linux", "iOS", "Web"]
 REPO = os.environ.get("HANDSET_REPO", "sunraku-dev7/handset-store")
+MORPHE_PRIMARY_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
+SECONDARY_MORPHE_MIRRORS = [
+    "krvstek/uni-apks",
+    "nullcpy/rvb",
+    "byehi98/revanced-builder",
+    "monsivamon/morpheapp-apk",
+]
 USER_AGENT = f"handset-catalog/1.0 (+https://github.com/{REPO})"
 ABI_SCORE = [
     ("universal", 50),
@@ -316,6 +323,22 @@ class Fetcher:
                 raise
 
 
+def _keyword_matches(asset_name: str, keyword: str) -> bool:
+    low = asset_name.lower()
+    kw = keyword.lower().strip()
+    if kw in ("", "apk", ".apk"):
+        return True
+    if low.startswith(kw):
+        return True
+    stem = kw.rstrip("-_")
+    norm_kw = re.sub(r"[^a-z0-9]", "", stem)
+    if len(norm_kw) >= 4:
+        return kw in low or norm_kw in re.sub(r"[^a-z0-9]", "", low)
+    if stem:
+        return bool(re.search(rf"(?:^|[-_.]){re.escape(stem)}(?:[-_.]|$)", low))
+    return kw in low
+
+
 def pick_asset(assets: list[dict], keyword: str) -> dict | None:
     candidates = []
     for asset in assets:
@@ -329,7 +352,7 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
         return None
     if keyword:
         kw = keyword.lower()
-        hits = [a for a in candidates if kw in (a.get("name") or "").lower()]
+        hits = [a for a in candidates if _keyword_matches(a.get("name") or "", keyword)]
         if not hits:
             return None
         prefix_hits = [a for a in hits if (a.get("name") or "").lower().startswith(kw)]
@@ -535,10 +558,35 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
             version, download_url = resolver.fdroid(package or spec.get("package", ""))
         else:
             tag_prefix = (spec.get("tag_prefix") or "").strip()
-            tag, assets = resolver.releases_matching(kind, repo, keyword, tag_prefix)
-            if repo:
-                rel_info = (repo.lower(), tag, assets)
-            best = pick_asset(assets, keyword)
+            best = None
+            resolved_repo = repo
+            resolved_tag = "latest"
+            resolved_assets: list[dict] = []
+            try:
+                tag, assets = resolver.releases_matching(kind, repo, keyword, tag_prefix)
+                resolved_tag, resolved_assets = tag, assets
+                best = pick_asset(assets, keyword)
+            except Exception:
+                if kind != "github" or repo.lower() != MORPHE_PRIMARY_REPO.lower():
+                    raise
+
+            # Fallback to verified secondary Morphe mirrors if primary missed or failed
+            if best is None and kind == "github" and repo.lower() == MORPHE_PRIMARY_REPO.lower() and keyword:
+                for mirror_repo in SECONDARY_MORPHE_MIRRORS:
+                    try:
+                        m_tag, m_assets = resolver.releases_matching("github", mirror_repo, keyword, "")
+                        m_best = pick_asset(m_assets, keyword)
+                        if m_best is not None:
+                            resolved_repo = mirror_repo
+                            resolved_tag = m_tag
+                            resolved_assets = m_assets
+                            best = m_best
+                            break
+                    except Exception:
+                        continue
+
+            if resolved_repo:
+                rel_info = (resolved_repo.lower(), resolved_tag, resolved_assets)
             if best is None:
                 if allow_pending:
                     version = "Queued"
@@ -548,9 +596,10 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
                     version, download_url = resolver.fdroid(package)
                     kind = "fdroid"
             else:
+                repo = resolved_repo
                 download_url = best["url"]
                 size = human_size(best["size"])
-                version = normalize_version(tag, best["name"])
+                version = normalize_version(resolved_tag, best["name"])
     except Exception as exc:  # noqa: BLE001
         if allow_pending:
             version = "Queued"

@@ -375,11 +375,36 @@ class CatalogRepository(
     }
 
     /**
-     * Queries GitHub Releases directly for new Handset Store versions so self-updates
-     * appear immediately without waiting for CDN caches on `@data` to expire.
+     * Queries GitHub Releases first for new Handset Store versions, falling back to
+     * `release.json` across [HttpClientProvider.MAIN_MIRRORS] (including off-GitHub backup).
      */
     suspend fun fetchSelfUpdateReleaseInfo(): SelfUpdateReleaseInfo? = withContext(Dispatchers.IO) {
-        runCatching {
+        val mirrorRelease = runCatching {
+            val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.MAIN_MIRRORS, "release.json")
+            val obj = json.decodeFromString<JsonObject>(bytes.decodeToString())
+            val tag = obj["tag_name"]?.jsonPrimitive?.content ?: return@runCatching null
+            val body = obj["body"]?.jsonPrimitive?.content.orEmpty().trim()
+            val url = obj["download_url"]?.jsonPrimitive?.content ?: return@runCatching null
+            val fallback = obj["fallback_download_url"]?.jsonPrimitive?.content.orEmpty()
+                .ifBlank { DEFAULT_SELF_UPDATE_FALLBACK_URL }
+            val name = obj["asset_name"]?.jsonPrimitive?.content ?: url.substringAfterLast('/')
+            val size = obj["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+            SelfUpdateReleaseInfo(
+                versionTag = tag,
+                releaseNotes = body,
+                asset = ResolvedReleaseAsset(
+                    versionTag = tag,
+                    assetName = name,
+                    downloadUrl = url,
+                    sizeBytes = size,
+                    abiMatch = "universal",
+                    hostLabel = hostLabelFor(url),
+                    fallbackDownloadUrl = fallback,
+                ),
+            )
+        }.getOrNull()
+
+        val ghRelease = runCatching {
             val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$HANDSET_STORE_REPO/releases/latest")
             val ghObj = json.decodeFromString<JsonObject>(ghText)
             val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: return@runCatching null
@@ -392,12 +417,27 @@ class CatalogRepository(
                 CandidateAsset(n, s, u)
             }.orEmpty()
             val best = pickBestApkAsset(ghAssets, "apk") ?: return@runCatching null
+            val fallbackApk = if (mirrorRelease?.versionTag == tag) {
+                mirrorRelease.asset.fallbackDownloadUrl
+            } else {
+                DEFAULT_SELF_UPDATE_FALLBACK_URL
+            }
             SelfUpdateReleaseInfo(
                 versionTag = tag,
                 releaseNotes = body,
-                asset = ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases"),
+                asset = ResolvedReleaseAsset(
+                    versionTag = tag,
+                    assetName = best.name,
+                    downloadUrl = best.url,
+                    sizeBytes = best.size,
+                    abiMatch = best.abiLabel,
+                    hostLabel = "GitHub Releases",
+                    fallbackDownloadUrl = fallbackApk,
+                ),
             )
         }.getOrNull()
+
+        ghRelease ?: mirrorRelease
     }
 
     suspend fun fetchSelfUpdateRelease(): ResolvedReleaseAsset? = fetchSelfUpdateReleaseInfo()?.asset
@@ -583,6 +623,21 @@ class CatalogRepository(
                 if (hostResolved != null) {
                     return@runCatching hostResolved
                 }
+
+                // 4. Multi-mirror Morphe fallback (secondary GitHub builders, then off-GitHub GitLab mirror)
+                val isMorpheCatalogApp = app.trustTier == TrustTier.UNOFFICIAL ||
+                    repo.equals(DEFAULT_MORPHE_BUILDS_REPO, ignoreCase = true) ||
+                    repo.equals(LEGACY_DEAD_MORPHE_REPO, ignoreCase = true) ||
+                    SECONDARY_MORPHE_REPOS.any { it.equals(repo, ignoreCase = true) }
+                if (isMorpheCatalogApp && app.releaseKeyword.isNotBlank()) {
+                    for (mirror in SECONDARY_MORPHE_REPOS) {
+                        if (mirror.equals(repo, ignoreCase = true)) continue
+                        resolveFromGithubRepo(mirror, app.releaseKeyword)?.let { return@runCatching it }
+                    }
+                    for (glMirror in GITLAB_MORPHE_MIRRORS) {
+                        resolveFromGitlabRepo(glMirror, app.releaseKeyword)?.let { return@runCatching it }
+                    }
+                }
             }
 
             // 4. F-Droid Package API fallback when package name exists
@@ -598,7 +653,13 @@ class CatalogRepository(
     }
 
     private suspend fun resolveFromHostApi(repo: String, keyword: String): ResolvedReleaseAsset? {
-        // GitHub Releases API (latest release first, then multi-release scan for Morphe/Piko tags)
+        resolveFromGithubRepo(repo, keyword)?.let { return it }
+        resolveFromGitlabRepo(repo, keyword)?.let { return it }
+        resolveFromCodebergRepo(repo, keyword)?.let { return it }
+        return null
+    }
+
+    private suspend fun resolveFromGithubRepo(repo: String, keyword: String): ResolvedReleaseAsset? {
         runCatching {
             val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
             val ghObj = json.decodeFromString<JsonObject>(ghText)
@@ -633,8 +694,10 @@ class CatalogRepository(
                 }
             }
         }
+        return null
+    }
 
-        // GitLab Releases API
+    private suspend fun resolveFromGitlabRepo(repo: String, keyword: String): ResolvedReleaseAsset? {
         runCatching {
             val encoded = repo.replace("/", "%2F")
             val glText = HttpClientProvider.fetchAbsoluteText("https://gitlab.com/api/v4/projects/$encoded/releases")
@@ -654,8 +717,10 @@ class CatalogRepository(
                 return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitLab Releases")
             }
         }
+        return null
+    }
 
-        // Codeberg Releases API
+    private suspend fun resolveFromCodebergRepo(repo: String, keyword: String): ResolvedReleaseAsset? {
         runCatching {
             val cbText = HttpClientProvider.fetchAbsoluteText("https://codeberg.org/api/v1/repos/$repo/releases/latest")
             val cbObj = json.decodeFromString<JsonObject>(cbText)
@@ -671,7 +736,6 @@ class CatalogRepository(
                 return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "Codeberg Releases")
             }
         }
-
         return null
     }
 
@@ -776,11 +840,16 @@ class CatalogRepository(
         }
         if (apks.isEmpty()) return null
 
-        val kwFiltered = if (keyword.isNotBlank()) {
-            val normKw = keyword.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+        val kwFiltered = if (keyword.isNotBlank() && !keyword.equals("apk", ignoreCase = true) && !keyword.equals(".apk", ignoreCase = true)) {
+            val stem = keyword.trim().trimEnd('-', '_').lowercase(Locale.ROOT)
+            val normKw = stem.replace(Regex("[^a-z0-9]"), "")
             val hits = apks.filter { asset ->
-                asset.name.contains(keyword, ignoreCase = true) ||
-                    (normKw.length >= 3 && asset.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "").contains(normKw))
+                val low = asset.name.lowercase(Locale.ROOT)
+                val normAsset = low.replace(Regex("[^a-z0-9]"), "")
+                low.startsWith(keyword.lowercase(Locale.ROOT)) ||
+                    (stem.length >= 4 && low.contains(keyword, ignoreCase = true)) ||
+                    (normKw.length >= 4 && normAsset.contains(normKw)) ||
+                    (normKw.length in 2..3 && Regex("""(?:^|[-_.])${Regex.escape(stem)}(?:[-_.]|$)""").containsMatchIn(low))
             }
             if (hits.isEmpty()) return null
             hits
@@ -887,9 +956,16 @@ class CatalogRepository(
         const val HANDSET_STORE_APP_ID = "handset-store"
         const val HANDSET_STORE_PACKAGE = "app.handset.store"
         const val HANDSET_STORE_REPO = "sunraku-dev7/handset-store"
+        const val DEFAULT_SELF_UPDATE_FALLBACK_URL = "https://handset-catalog.handset-store.workers.dev/handset-store-latest.apk"
         const val DEFAULT_MORPHE_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
         const val LEGACY_DEAD_MORPHE_REPO = "sunrakudev7/handset-builds"
-        val SECONDARY_MORPHE_REPOS = listOf("krvstek/uni-apks", "nullcpy/rvb")
+        val SECONDARY_MORPHE_REPOS = listOf(
+            "krvstek/uni-apks",
+            "nullcpy/rvb",
+            "byehi98/revanced-builder",
+            "monsivamon/morpheapp-apk",
+        )
+        val GITLAB_MORPHE_MIRRORS = listOf("Grininja/community-builds")
         private val LEGACY_UPSTREAM_TOKENS = listOf("grininja", "community-builds")
 
         private fun isLegacyUpstreamRow(row: CachedAppEntity): Boolean {

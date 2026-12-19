@@ -45,6 +45,33 @@ jobs:
           if [ -f catalog-pipeline/feedback.json ]; then
             cp catalog-pipeline/feedback.json dist/feedback.json
           fi
+          python3 - << 'PY'
+          import json, os, urllib.request
+          repo = os.environ["HANDSET_REPO"]
+          token = os.environ.get("GITHUB_TOKEN", "")
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases/latest",
+              headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}", "User-Agent": "handset-catalog-bot"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  rel = json.loads(resp.read())
+              apk = next((a for a in rel.get("assets", []) if a.get("name", "").endswith(".apk") and "debug" not in a.get("name", "").lower()), None)
+              if apk:
+                  meta = {
+                      "tag_name": rel.get("tag_name", ""),
+                      "body": (rel.get("body") or "").strip(),
+                      "asset_name": apk.get("name", ""),
+                      "download_url": apk.get("browser_download_url", ""),
+                      "fallback_download_url": "https://handset-catalog.handset-store.workers.dev/handset-store-latest.apk",
+                      "size": int(apk.get("size") or 0),
+                  }
+                  with open("dist/release.json", "w") as f:
+                      json.dump(meta, f, indent=2)
+                  print("Wrote dist/release.json for", meta["tag_name"])
+          except Exception as exc:
+              print("release.json warning:", exc)
+          PY
 
       - name: Publish to data branch
         env:
@@ -74,6 +101,7 @@ jobs:
               f"/gh/{repo}@data/apps.json",
               f"/gh/{repo}@data/index.json",
               f"/gh/{repo}@data/feedback.json",
+              f"/gh/{repo}@data/release.json",
           ]
           paths = [f"/gh/{repo}@data/versions/{i:02x}.bin" for i in range(256)] \
             + [f"/gh/{repo}@data/catalog/{i:02x}.bin" for i in range(256)]
@@ -90,6 +118,10 @@ jobs:
               except Exception as exc:
                   print("Purge warning:", exc)
           PY
+
+      - name: Warm Cloudflare backup mirror
+        if: success()
+        run: curl -fsS -A "handset-catalog-bot" "https://handset-catalog.handset-store.workers.dev/__sync" || true
 
       - name: Upload build artefacts
         if: always()
