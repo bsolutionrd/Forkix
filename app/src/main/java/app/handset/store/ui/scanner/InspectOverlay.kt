@@ -130,7 +130,7 @@ fun InspectOverlay(
                 val resolved = repo.resolveBestApk(app).getOrThrow()
                 val apkDir = File(context.cacheDir, "apks").apply { mkdirs() }
                 val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                val dest = File(apkDir, "${app.id}_$safeName")
+                val dest = File(apkDir, "${ApkDownloadManager.cacheKey(app.id)}_$safeName")
                 statusText = "Downloading APK to inspect…"
                 HttpClientProvider.downloadClient.prepareGet(resolved.downloadUrl).execute { resp ->
                     if (!resp.status.isSuccess()) error("HTTP ${resp.status.value}")

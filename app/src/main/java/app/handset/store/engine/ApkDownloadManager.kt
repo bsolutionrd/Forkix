@@ -88,16 +88,24 @@ class ApkDownloadManager(
 
     private fun apksDir(): File = File(context.cacheDir, "apks")
 
+    companion object {
+        private val unsafeFileChars = Regex("[^A-Za-z0-9._-]")
+
+        // Catalog and Radar IDs can contain '/' or ':', which would split the cache path into folders.
+        fun cacheKey(appId: String): String = appId.replace(unsafeFileChars, "_")
+    }
+
     @Volatile
     var useShizuku: Boolean = false
 
     fun findCachedApk(appId: String): File? {
         val activePaths = activeFiles.values.mapTo(HashSet()) { it.absolutePath }
+        val prefix = "${cacheKey(appId)}_"
         return apksDir().listFiles()
             ?.firstOrNull {
                 it.isFile &&
                     it.length() > 0L &&
-                    it.name.startsWith("${appId}_") &&
+                    it.name.startsWith(prefix) &&
                     it.name.endsWith(".apk", ignoreCase = true) &&
                     it.absolutePath !in activePaths
             }
@@ -175,7 +183,7 @@ class ApkDownloadManager(
 
                 val apkDir = File(context.cacheDir, "apks").apply { mkdirs() }
                 val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                targetFile = File(apkDir, "${app.id}_$safeName")
+                targetFile = File(apkDir, "${cacheKey(app.id)}_$safeName")
                 activeFiles[app.id] = targetFile
 
                 setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))

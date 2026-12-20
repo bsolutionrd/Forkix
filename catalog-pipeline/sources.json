@@ -6486,6 +6486,23 @@
       }
     },
     {
+      "id": "rikkahub",
+      "name": "RikkaHub",
+      "package": "com.rikkahub.app",
+      "category": "utility",
+      "author": "rikkahub",
+      "icon": "https://github.com/rikkahub.png?size=256",
+      "summary": "Native Android multi-LLM chat client with MCP and tools",
+      "license": "AGPL-3.0",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "rikkahub/rikkahub",
+        "asset_keyword": "arm64"
+      }
+    },
+    {
       "id": "riplay",
       "name": "RiPlay",
       "package": "it.fast4x.riplay",
