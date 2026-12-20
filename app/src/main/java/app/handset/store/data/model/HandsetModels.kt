@@ -267,7 +267,7 @@ data class HandsetAppItem(
     val isRecommended: Boolean = false,
 ) {
     val searchBlob: String by lazy(LazyThreadSafetyMode.NONE) {
-        "$name $author $summary $packageName $replacesLabel".lowercase()
+        "$name $author $summary $packageName $replacesLabel ${SearchMatcher.semanticTagsFor(this)}".lowercase()
     }
 }
 

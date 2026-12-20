@@ -91,6 +91,7 @@ fun SettingsModalSheet(
     onCleanApks: () -> Unit,
     onSetVtKey: (String) -> Unit,
     onOpenFeedback: (() -> Unit)? = null,
+    onOpenGuide: (() -> Unit)? = null,
 ) {
     val str = LocalStrings.current
     var subRoute by remember(visible) { mutableStateOf(SettingsSubRoute.MAIN) }
@@ -101,7 +102,7 @@ fun SettingsModalSheet(
     }
 
     val title = when (subRoute) {
-        SettingsSubRoute.MAIN -> "Settings"
+        SettingsSubRoute.MAIN -> str.settingsTitle
         SettingsSubRoute.LANGUAGE -> str.languageLabel
         SettingsSubRoute.CURRENCY -> str.currencyLabel
     }
@@ -119,7 +120,7 @@ fun SettingsModalSheet(
                     onClick = { subRoute = SettingsSubRoute.MAIN },
                     backdrop = backdrop,
                     size = 38.dp,
-                    contentDescription = "Back",
+                    contentDescription = str.backLabel,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -151,11 +152,11 @@ fun SettingsModalSheet(
                         contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
                     ) {
                         item("sec_locale") {
-                            IosSectionTitle("Appearance & Locale")
+                            IosSectionTitle(str.appearanceLocaleSection)
                             IosGroupedCard {
                                 IosGroupedNavigationRow(
                                     title = str.languageLabel,
-                                    valueText = LanguageCatalog.displayName(state.languageTag),
+                                    valueText = LanguageCatalog.displayName(state.languageTag, str.systemDefaultLabel),
                                     icon = Icons.Rounded.Language,
                                     iconBg = Color(0xFF0A84FF),
                                     onClick = { subRoute = SettingsSubRoute.LANGUAGE },
@@ -168,7 +169,7 @@ fun SettingsModalSheet(
                                     onClick = { subRoute = SettingsSubRoute.CURRENCY },
                                 )
                                 IosGroupedNavigationRow(
-                                    title = "UI Sounds",
+                                    title = str.uiSounds,
                                     icon = Icons.Rounded.GraphicEq,
                                     iconBg = Color(0xFFFF375F),
                                     showChevron = false,
@@ -180,7 +181,7 @@ fun SettingsModalSheet(
                                     },
                                 )
                                 IosGroupedNavigationRow(
-                                    title = "Reduce Motion",
+                                    title = str.reduceMotion,
                                     icon = Icons.Rounded.Speed,
                                     iconBg = Color(0xFF5E5CE6),
                                     showChevron = false,
@@ -197,10 +198,10 @@ fun SettingsModalSheet(
                         }
 
                         item("sec_installer") {
-                            IosSectionTitle("Installer & Safety")
+                            IosSectionTitle(str.installerSafetySection)
                             IosGroupedCard {
                                 IosGroupedNavigationRow(
-                                    title = "Shizuku Auto-Install",
+                                    title = str.shizukuAutoInstall,
                                     icon = Icons.Rounded.Bolt,
                                     iconBg = Color(0xFFFF9F0A),
                                     showChevron = false,
@@ -212,7 +213,7 @@ fun SettingsModalSheet(
                                     },
                                 )
                                 IosGroupedNavigationRow(
-                                    title = "Include Unofficial in Savings",
+                                    title = str.includeUnofficialSavings,
                                     icon = Icons.Rounded.Security,
                                     iconBg = Color(0xFF64D2FF),
                                     showChevron = false,
@@ -224,15 +225,15 @@ fun SettingsModalSheet(
                                     },
                                 )
                                 IosGroupedNavigationRow(
-                                    title = "VirusTotal API Key",
-                                    valueText = if (state.virusTotalApiKey.isNotBlank()) "Configured" else "Built-in",
+                                    title = str.virusTotalApiKey,
+                                    valueText = if (state.virusTotalApiKey.isNotBlank()) str.configuredLabel else str.builtInLabel,
                                     icon = Icons.Rounded.Security,
                                     iconBg = Color(0xFF32ADE6),
                                     onClick = { showVtDialog = true },
                                 )
                                 IosGroupedNavigationRow(
-                                    title = "Clear Downloaded APKs",
-                                    valueText = if (state.leftoverApkCount > 0) "${state.leftoverApkCount} APK" else "Clean",
+                                    title = str.clearDownloadedApks,
+                                    valueText = if (state.leftoverApkCount > 0) "${state.leftoverApkCount} APK" else str.cleanLabel,
                                     valueColor = if (state.leftoverApkCount > 0) HandsetColors.AccentBlue else HandsetColors.InkSecondary,
                                     icon = Icons.Rounded.CleaningServices,
                                     iconBg = Color(0xFF8E8E93),
@@ -244,11 +245,22 @@ fun SettingsModalSheet(
                         }
 
                         item("sec_about") {
-                            IosSectionTitle("Store")
+                            IosSectionTitle(str.storeSection)
                             IosGroupedCard {
+                                if (onOpenGuide != null) {
+                                    IosGroupedNavigationRow(
+                                        title = str.quickGuideLabel,
+                                        icon = Icons.Rounded.Search,
+                                        iconBg = Color(0xFF30D158),
+                                        onClick = {
+                                            onDismiss()
+                                            onOpenGuide()
+                                        },
+                                    )
+                                }
                                 if (onOpenFeedback != null) {
                                     IosGroupedNavigationRow(
-                                        title = "Send Feedback",
+                                        title = str.sendFeedback,
                                         icon = Icons.Rounded.ChatBubbleOutline,
                                         iconBg = Color(0xFF0A84FF),
                                         onClick = {
@@ -258,7 +270,7 @@ fun SettingsModalSheet(
                                     )
                                 }
                                 IosGroupedNavigationRow(
-                                    title = "Handset Store Version",
+                                    title = str.storeVersionLabel,
                                     valueText = BuildConfig.VERSION_NAME,
                                     showChevron = false,
                                     showDivider = false,
@@ -278,7 +290,7 @@ fun SettingsModalSheet(
                                 LanguageCatalog.SUPPORTED.forEachIndexed { idx, opt ->
                                     val selected = opt.tag == state.languageTag
                                     IosGroupedNavigationRow(
-                                        title = if (opt.tag.isBlank()) opt.nativeName else "${opt.nativeName} · ${opt.englishName}",
+                                        title = if (opt.tag.isBlank()) str.systemDefaultLabel else "${opt.nativeName} · ${opt.englishName}",
                                         showChevron = false,
                                         showDivider = idx < LanguageCatalog.SUPPORTED.lastIndex,
                                         onClick = {
@@ -342,7 +354,7 @@ fun SettingsModalSheet(
                                     decorationBox = { inner ->
                                         Box(contentAlignment = Alignment.CenterStart) {
                                             if (currencyFilter.isEmpty()) {
-                                                Text("Search 50 currencies…", color = HandsetColors.InkSecondary, fontSize = 15.sp)
+                                                Text(str.searchCurrenciesHint, color = HandsetColors.InkSecondary, fontSize = 15.sp)
                                             }
                                             inner()
                                         }
@@ -388,11 +400,11 @@ fun SettingsModalSheet(
             onDismissRequest = { showVtDialog = false },
             containerColor = Color(0xFF1C1C1E),
             shape = RoundedCornerShape(22.dp),
-            title = { Text("VirusTotal API Key", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text(str.virusTotalApiKey, color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Optional personal key for higher scan quota.",
+                        str.virusTotalHint,
                         color = HandsetColors.InkSecondary,
                         fontSize = 13.5.sp,
                     )
@@ -406,7 +418,7 @@ fun SettingsModalSheet(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (keyDraft.isEmpty()) {
-                            Text("Paste VirusTotal API key", color = HandsetColors.InkTelemetry, fontSize = 14.sp)
+                            Text(str.pasteVtKeyHint, color = HandsetColors.InkTelemetry, fontSize = 14.sp)
                         }
                         BasicTextField(
                             value = keyDraft,
@@ -424,12 +436,12 @@ fun SettingsModalSheet(
                     onSetVtKey(keyDraft.trim())
                     showVtDialog = false
                 }) {
-                    Text("Save", color = HandsetColors.AccentBlue, fontWeight = FontWeight.SemiBold)
+                    Text(str.saveLabel, color = HandsetColors.AccentBlue, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showVtDialog = false }) {
-                    Text("Cancel", color = HandsetColors.InkSecondary)
+                    Text(str.cancelLabel, color = HandsetColors.InkSecondary)
                 }
             },
         )

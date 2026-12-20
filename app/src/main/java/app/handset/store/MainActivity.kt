@@ -1,6 +1,9 @@
 package app.handset.store
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -75,6 +79,7 @@ import app.handset.store.ui.components.MorpheTabIcon
 import app.handset.store.ui.screens.SettingsModalSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -88,13 +93,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -234,6 +243,23 @@ private fun HandsetRoot(
             delay(2600L)
             vm.clearToast()
         }
+    }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                vm.refreshLocalDeviceState()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
 
     val hasAnyModal = state.showSettings ||
@@ -384,6 +410,8 @@ private fun HandsetRoot(
                                         onCheckUpdates = vm::checkUpdates,
                                         onSyncCatalog = vm::syncCatalog,
                                         onInstall = vm::requestInstall,
+                                        onUpdateAll = vm::updateAllBatch,
+                                        onCancelUpdateAll = vm::cancelAllPlanDownloads,
                                         onCancelDownload = vm::cancelDownload,
                                         onOpenDetail = { app -> vm.openDetail(app, "upd_icon") },
                                         onToggleBookmark = vm::toggleBookmark,
@@ -589,6 +617,7 @@ private fun HandsetRoot(
             vm.closeSettings()
         },
         onSetVtKey = vm::saveVirusTotalApiKey,
+        onOpenGuide = vm::openBeginnerTutorial,
     )
 
     // One-time Unofficial Warning Bottom Sheet
@@ -785,28 +814,125 @@ private fun HandsetRoot(
         }
     }
 
-    if (state.showOnboardingScanPrompt && !state.showOnboardingSetup) {
+    // Beginner Quick-Start Guide (shown right after first-run setup, or reopened from Settings)
+    if (state.showBeginnerTutorial && !state.showOnboardingSetup) {
+        val str = LocalStrings.current
+        var step by rememberSaveable { mutableIntStateOf(0) }
+        val steps = remember(str) {
+            listOf(
+                Triple(Icons.Rounded.Search, str.tutorialStep1Title, str.tutorialStep1Body),
+                Triple(Icons.Rounded.Shield, str.tutorialStep2Title, str.tutorialStep2Body),
+                Triple(Icons.Rounded.SystemUpdate, str.tutorialStep3Title, str.tutorialStep3Body),
+                Triple(Icons.Rounded.Radar, str.tutorialStep4Title, str.tutorialStep4Body),
+            )
+        }
+        val (stepIcon, stepTitle, stepBody) = steps[step.coerceIn(0, steps.lastIndex)]
+        ModalBottomSheet(
+            onDismissRequest = vm::dismissBeginnerTutorial,
+            containerColor = HandsetColors.BgSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${str.tutorialBadge} · ${step + 1}/${steps.size}",
+                        style = HandsetType.Telemetry,
+                        color = HandsetColors.SignalOrange,
+                    )
+                    Text(
+                        text = str.tutorialSkip,
+                        style = HandsetType.BodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = HandsetColors.InkSecondary,
+                        modifier = Modifier.clickable { vm.dismissBeginnerTutorial() },
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(HandsetColors.SignalOrange.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(stepIcon, contentDescription = null, tint = HandsetColors.SignalOrange, modifier = Modifier.size(26.dp))
+                }
+
+                Text(stepTitle, style = HandsetType.ScreenTitle.copy(fontSize = 22.sp), color = HandsetColors.InkPrimary)
+                Text(stepBody, style = HandsetType.BodySmall.copy(fontSize = 14.sp), color = HandsetColors.InkSecondary)
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(steps.size) { idx ->
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (idx == step) 22.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(if (idx == step) HandsetColors.SignalOrange else HandsetColors.BorderActive),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (step > 0) {
+                        HardwareKeyButton(
+                            label = str.backLabel,
+                            tone = HardwareKeyTone.MUTED,
+                            modifier = Modifier.weight(1f),
+                            minHeight = 44.dp,
+                            onClick = { step-- },
+                        )
+                    }
+                    HardwareKeyButton(
+                        label = if (step < steps.lastIndex) str.tutorialNext else str.tutorialDone,
+                        tone = HardwareKeyTone.PRIMARY_ORANGE,
+                        modifier = Modifier.weight(1.4f),
+                        minHeight = 44.dp,
+                        onClick = {
+                            if (step < steps.lastIndex) step++ else vm.dismissBeginnerTutorial()
+                        },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
+    if (state.showOnboardingScanPrompt && !state.showOnboardingSetup && !state.showBeginnerTutorial) {
+        val str = LocalStrings.current
         AlertDialog(
             onDismissRequest = vm::dismissOnboardingScanPrompt,
             containerColor = HandsetColors.BgSurface,
             title = {
-                Text("Scan Your Phone?", style = HandsetType.CardTitle, color = HandsetColors.InkPrimary)
+                Text(str.scanPromptTitle, style = HandsetType.CardTitle, color = HandsetColors.InkPrimary)
             },
             text = {
                 Text(
-                    "Scan installed apps now to spot paid subscriptions and trackers you can replace for free, then print your savings receipt.",
+                    str.scanPromptBody,
                     style = HandsetType.BodySmall,
                     color = HandsetColors.InkSecondary,
                 )
             },
             confirmButton = {
                 TextButton(onClick = vm::acceptOnboardingScanPrompt) {
-                    Text("SCAN NOW", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                    Text(str.scanNowLabel, style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
                 }
             },
             dismissButton = {
                 TextButton(onClick = vm::dismissOnboardingScanPrompt) {
-                    Text("LATER", style = HandsetType.Telemetry, color = HandsetColors.InkSecondary)
+                    Text(str.laterLabel, style = HandsetType.Telemetry, color = HandsetColors.InkSecondary)
                 }
             },
         )

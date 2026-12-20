@@ -1012,7 +1012,7 @@ class CatalogRepository(
             "amaze-file-manager", "material-files", "sd-maid-se", "fossify-gallery", "localsend", "syncthing-android",
             "rustdesk", "gadgetbridge", "feeder", "readyou", "vlc",
             // Open Source
-            "obtainium", "microG-re", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
+            "obtainium", "aurora-store", "microG-re", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
             // AI & Trending Gems
             "rikkahub", "imagetoolbox", "book-story", "capyreader", "mpvex", "streamyfin", "vivi-music", "kreate", "pixelplay",
             // Privacy extras

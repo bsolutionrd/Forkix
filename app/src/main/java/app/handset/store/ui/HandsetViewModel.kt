@@ -161,6 +161,8 @@ data class HandsetUiState(
     val selfUpdatePrompt: SelfUpdatePrompt? = null,
     val feedbackPrompt: FeedbackPromptState? = null,
     val showOnboardingScanPrompt: Boolean = false,
+    val showBeginnerTutorial: Boolean = false,
+    val isUpdatingAll: Boolean = false,
     val isSyncing: Boolean = false,
     val syncStatusText: String = "Offline seed ready",
     val toastMessage: String? = null,
@@ -199,6 +201,9 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     private val navState = MutableStateFlow(NavAndModalState())
     private var undoTimerJob: Job? = null
     private var executePlanJob: Job? = null
+    private var updateAllJob: Job? = null
+    @Volatile
+    private var lastLatestVersions: Map<String, String> = emptyMap()
 
     private data class NavAndModalState(
         val activeTab: MainTab = MainTab.HOME,
@@ -227,6 +232,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         val selfUpdatePrompt: SelfUpdatePrompt? = null,
         val feedbackPrompt: FeedbackPromptState? = null,
         val showOnboardingScanPrompt: Boolean = false,
+        val showBeginnerTutorial: Boolean = false,
+        val isUpdatingAll: Boolean = false,
         val isSyncing: Boolean = false,
         val syncStatusText: String = "Offline seed ready",
         val installedMatches: List<InstalledAppMatch> = emptyList(),
@@ -425,6 +432,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             selfUpdatePrompt = nav.selfUpdatePrompt,
             feedbackPrompt = nav.feedbackPrompt,
             showOnboardingScanPrompt = nav.showOnboardingScanPrompt,
+            showBeginnerTutorial = nav.showBeginnerTutorial,
+            isUpdatingAll = nav.isUpdatingAll,
             isSyncing = nav.isSyncing,
             syncStatusText = nav.syncStatusText,
             toastMessage = nav.toastMessage,
@@ -448,6 +457,17 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
                             .filter { (app, done) -> !done && app.packageName == pkg }
                             .map { it.first.id }
                         matchingPlanIds.forEach { dao.setPlanCompleted(it, true) }
+                        val targetVersion = uiState.value.installedMatches
+                            .firstOrNull { it.app.packageName == pkg }
+                            ?.latestVersion
+                            ?.takeIf { !DeviceScannerEngine.isPendingBuildVersion(it) }
+                            ?: uiState.value.allApps
+                                .firstOrNull { it.packageName == pkg }
+                                ?.let { lastLatestVersions[it.id] ?: it.version }
+                                ?.takeIf { !DeviceScannerEngine.isPendingBuildVersion(it) }
+                        if (!targetVersion.isNullOrBlank()) {
+                            prefs.markUpdateSatisfied(pkg, targetVersion)
+                        }
                         refreshLocalDeviceState()
                         downloader.takeCompletedApk(pkg)?.let { completed ->
                             if (completed.file.exists()) {
@@ -505,8 +525,19 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val installedMap = DeviceScannerEngine.getInstalledPackagesMap(getApplication())
             val installedKeys = installedMap.keys
-            val apps = uiState.value.allApps
-            val matches = DeviceScannerEngine.matchInstalledCatalogApps(getApplication(), apps, emptyMap())
+            val baseApps = uiState.value.allApps
+            val apps = if (baseApps.any { it.packageName == CatalogRepository.HANDSET_STORE_PACKAGE }) {
+                baseApps
+            } else {
+                baseApps + repo.selfStoreFallbackItem()
+            }
+            val satisfied = prefs.getSatisfiedUpdates()
+            val matches = DeviceScannerEngine.matchInstalledCatalogApps(
+                context = getApplication(),
+                catalogApps = apps,
+                latestVersions = lastLatestVersions,
+                satisfiedUpdates = satisfied,
+            )
             val appsById = apps.associateBy { it.id }
             uiState.value.planItems.forEach { entity ->
                 val pkg = appsById[entity.appId]?.packageName
@@ -550,7 +581,16 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             val installedMap = DeviceScannerEngine.getInstalledPackagesMap(getApplication())
             val installedAppIds = apps.filter { it.packageName in installedMap }.map { it.id }
             val versions = repo.checkLatestVersions(installedAppIds)
-            val matches = DeviceScannerEngine.matchInstalledCatalogApps(getApplication(), apps, versions)
+            if (versions.isNotEmpty()) {
+                lastLatestVersions = versions
+            }
+            val satisfied = prefs.getSatisfiedUpdates()
+            val matches = DeviceScannerEngine.matchInstalledCatalogApps(
+                context = getApplication(),
+                catalogApps = apps,
+                latestVersions = versions.ifEmpty { lastLatestVersions },
+                satisfiedUpdates = satisfied,
+            )
             navState.update {
                 it.copy(
                     installedMatches = matches,
@@ -677,11 +717,31 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
                 )
                 navState.update { st -> st.copy(activeReceipt = updated, animateReceipt = false) }
             }
-            if (wasFirstOnboarding && uiState.value.planItems.isEmpty()) {
-                navState.update { st -> st.copy(showOnboardingScanPrompt = true) }
+            if (wasFirstOnboarding) {
+                navState.update { st -> st.copy(showBeginnerTutorial = true) }
             }
         }
     }
+
+    fun openBeginnerTutorial() {
+        sounds.tap()
+        navState.update { it.copy(showBeginnerTutorial = true) }
+    }
+
+    fun dismissBeginnerTutorial() {
+        sounds.tap()
+        val promptScan = uiState.value.planItems.isEmpty() && !uiState.value.showOnboardingSetup && !tutorialAlreadyPromptedScan
+        tutorialAlreadyPromptedScan = true
+        navState.update { st ->
+            st.copy(
+                showBeginnerTutorial = false,
+                showOnboardingScanPrompt = st.showOnboardingScanPrompt || promptScan,
+            )
+        }
+        viewModelScope.launch { prefs.markTutorialSeen() }
+    }
+
+    private var tutorialAlreadyPromptedScan = false
 
     fun dismissOnboardingScanPrompt() {
         sounds.tap()
@@ -980,6 +1040,9 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     fun cancelDownload(appId: String) {
         executePlanJob?.cancel()
         executePlanJob = null
+        updateAllJob?.cancel()
+        updateAllJob = null
+        navState.update { it.copy(isUpdatingAll = false) }
         downloader.cancelDownload(appId)
         showToast("Download cancelled")
     }
@@ -987,8 +1050,59 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     fun cancelAllPlanDownloads() {
         executePlanJob?.cancel()
         executePlanJob = null
+        updateAllJob?.cancel()
+        updateAllJob = null
+        navState.update { it.copy(isUpdatingAll = false) }
         downloader.cancelAllDownloads()
-        showToast("Plan downloads stopped")
+        showToast("Downloads stopped")
+    }
+
+    fun updateAllBatch(matches: List<InstalledAppMatch>) {
+        if (updateAllJob?.isActive == true) {
+            cancelAllPlanDownloads()
+            return
+        }
+        if (matches.isEmpty()) return
+        val nonSelf = matches.filter { it.app.packageName != CatalogRepository.HANDSET_STORE_PACKAGE }
+        val self = matches.filter { it.app.packageName == CatalogRepository.HANDSET_STORE_PACKAGE }
+        val ordered = nonSelf + self
+
+        if (!uiState.value.unofficialAck) {
+            val firstUnofficial = ordered.firstOrNull { it.app.trustTier == TrustTier.UNOFFICIAL }
+            if (firstUnofficial != null) {
+                navState.update { it.copy(pendingUnofficialApp = firstUnofficial.app) }
+                return
+            }
+        }
+
+        updateAllJob = viewModelScope.launch {
+            navState.update { it.copy(isUpdatingAll = true) }
+            showToast("Updating ${ordered.size} app${if (ordered.size == 1) "" else "s"} in queue…")
+            try {
+                for (match in ordered) {
+                    val app = match.app
+                    sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+                    downloader.startDownloadAndInstall(app)
+                    // Wait until download finishes, and while installer prompt is active (up to 90s)
+                    val settled = kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+                        downloader.states.first { states ->
+                            val st = states[app.id]
+                            st != null &&
+                                !st.isActiveDownload &&
+                                st !is AppInstallProgress.Installing
+                        }
+                    }
+                    if (settled?.get(app.id) is AppInstallProgress.Installed) {
+                        prefs.markUpdateSatisfied(app.packageName, match.latestVersion)
+                    }
+                    refreshLocalDeviceState()
+                }
+                checkUpdates()
+            } finally {
+                navState.update { it.copy(isUpdatingAll = false) }
+                updateAllJob = null
+            }
+        }
     }
 
     fun confirmUnofficialInstall() {

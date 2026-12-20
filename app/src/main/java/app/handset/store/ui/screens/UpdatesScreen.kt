@@ -102,6 +102,8 @@ fun UpdatesScreen(
     onCheckUpdates: () -> Unit,
     onSyncCatalog: () -> Unit,
     onInstall: (HandsetAppItem) -> Unit,
+    onUpdateAll: (List<InstalledAppMatch>) -> Unit,
+    onCancelUpdateAll: () -> Unit,
     onCancelDownload: (String) -> Unit,
     onOpenDetail: (HandsetAppItem) -> Unit,
     onToggleBookmark: (String) -> Unit,
@@ -287,19 +289,20 @@ fun UpdatesScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "Available Updates",
+                                        text = str.availableUpdatesTitle,
                                         color = Color.White,
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = (-0.4).sp,
                                     )
                                     Text(
-                                        text = "${str.updateAll} ($totalReadyCount)",
-                                        color = HandsetColors.AccentBlue,
+                                        text = if (state.isUpdatingAll) str.stopUpdates else "${str.updateAll} ($totalReadyCount)",
+                                        color = if (state.isUpdatingAll) HandsetColors.DangerLocked else HandsetColors.AccentBlue,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.clickable {
-                                            readyUpdates.forEach { onInstall(it.app) }
+                                            if (state.isUpdatingAll) onCancelUpdateAll()
+                                            else onUpdateAll(readyUpdates)
                                         },
                                     )
                                 }
@@ -322,16 +325,16 @@ fun UpdatesScreen(
                                     ) {
                                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF30D158), modifier = Modifier.size(40.dp))
                                         Spacer(Modifier.height(10.dp))
-                                        Text("All Apps Up to Date", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                        Text(str.allUpToDateTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            text = "No tracked apps from the catalog have pending updates.",
+                                            text = str.allUpToDateSubtitle,
                                             color = HandsetColors.InkSecondary,
                                             fontSize = 14.sp,
                                         )
                                         Spacer(Modifier.height(16.dp))
                                         IosAppActionPill(
-                                            label = if (state.isSyncing) "Checking…" else str.checkNow,
+                                            label = if (state.isSyncing) str.syncingLabel else str.checkNow,
                                             variant = ActionPillVariant.PRIMARY_BLUE,
                                             onClick = onCheckUpdates,
                                         )
@@ -350,7 +353,7 @@ fun UpdatesScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "Pending Upstream Builds",
+                                        text = str.pendingBuildsTitle,
                                         color = Color.White,
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
@@ -377,7 +380,7 @@ fun UpdatesScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "Up to Date",
+                                        text = str.upToDateTitle,
                                         color = Color.White,
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
@@ -400,10 +403,10 @@ fun UpdatesScreen(
                             item("saved_empty") {
                                 IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                                     Column(modifier = Modifier.padding(22.dp)) {
-                                        Text("No Saved Apps", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                        Text(str.noSavedAppsTitle, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            text = "Bookmark apps while browsing to keep a quick shortlist here.",
+                                            text = str.noSavedAppsSubtitle,
                                             color = HandsetColors.InkSecondary,
                                             fontSize = 14.sp,
                                         )
@@ -442,7 +445,7 @@ fun UpdatesScreen(
                                     }
                                     Spacer(Modifier.width(8.dp))
                                     IosAppActionPill(
-                                        label = "Remove",
+                                        label = str.removeLabel,
                                         variant = ActionPillVariant.MUTED,
                                         onClick = { onToggleBookmark(app.id) },
                                     )
@@ -462,17 +465,17 @@ fun UpdatesScreen(
                     else -> {
                         item("tools_settings") {
                             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                IosSectionTitle("Appearance & Locale")
+                                IosSectionTitle(str.appearanceLocaleSection)
                                 IosGroupedCard {
                                     IosGroupedNavigationRow(
                                         title = "${str.languageLabel} & ${str.currencyLabel}",
-                                        valueText = "${LanguageCatalog.displayName(state.languageTag)} · ${state.currency}",
+                                        valueText = "${LanguageCatalog.displayName(state.languageTag, str.systemDefaultLabel)} · ${state.currency}",
                                         icon = Icons.Rounded.Language,
                                         iconBg = Color(0xFF0A84FF),
                                         onClick = onOpenLanguageCurrency,
                                     )
                                     IosGroupedNavigationRow(
-                                        title = "UI Sounds",
+                                        title = str.uiSounds,
                                         icon = Icons.Rounded.GraphicEq,
                                         iconBg = Color(0xFFFF375F),
                                         showChevron = false,
@@ -487,7 +490,7 @@ fun UpdatesScreen(
                                                 .padding(horizontal = 16.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text("Volume", color = HandsetColors.InkSecondary, fontSize = 14.sp, modifier = Modifier.width(64.dp))
+                                            Text(str.volumeLabel, color = HandsetColors.InkSecondary, fontSize = 14.sp, modifier = Modifier.width(64.dp))
                                             Slider(
                                                 value = state.soundVolume,
                                                 onValueChange = onSetSoundVolume,
@@ -501,14 +504,14 @@ fun UpdatesScreen(
                                             )
                                         }
                                         IosGroupedNavigationRow(
-                                            title = "List Scroll Ticks",
+                                            title = str.listScrollTicks,
                                             showChevron = false,
                                             trailing = {
                                                 IosLiquidSwitch(checked = state.soundScrollTicks, onCheckedChange = { onToggleSoundScrollTicks() })
                                             },
                                         )
                                         IosGroupedNavigationRow(
-                                            title = "Respect Silent / DND",
+                                            title = str.respectSilentDnd,
                                             showChevron = false,
                                             trailing = {
                                                 IosLiquidSwitch(checked = state.soundRespectSilent, onCheckedChange = { onToggleSoundRespectSilent() })
@@ -516,7 +519,7 @@ fun UpdatesScreen(
                                         )
                                     }
                                     IosGroupedNavigationRow(
-                                        title = "Reduce Motion",
+                                        title = str.reduceMotion,
                                         icon = Icons.Rounded.Speed,
                                         iconBg = Color(0xFF5E5CE6),
                                         showChevron = false,
@@ -528,17 +531,17 @@ fun UpdatesScreen(
                                 }
 
                                 Spacer(Modifier.height(20.dp))
-                                IosSectionTitle("Installer & Safety")
-                                val shizukuStatus = remember(state.useShizuku) {
+                                IosSectionTitle(str.installerSafetySection)
+                                val shizukuStatus = remember(state.useShizuku, str) {
                                     when {
-                                        state.useShizuku && ShizukuInstaller.hasPermission() -> "Active"
-                                        ShizukuInstaller.isAvailable() -> "Ready"
-                                        else -> "Off"
+                                        state.useShizuku && ShizukuInstaller.hasPermission() -> str.statusActive
+                                        ShizukuInstaller.isAvailable() -> str.statusReady
+                                        else -> str.statusOff
                                     }
                                 }
                                 IosGroupedCard {
                                     IosGroupedNavigationRow(
-                                        title = "Shizuku Silent Installer ($shizukuStatus)",
+                                        title = "${str.shizukuAutoInstall} ($shizukuStatus)",
                                         icon = Icons.Rounded.Bolt,
                                         iconBg = Color(0xFFFF9F0A),
                                         showChevron = false,
@@ -547,8 +550,8 @@ fun UpdatesScreen(
                                         },
                                     )
                                     IosGroupedNavigationRow(
-                                        title = "VirusTotal API Key",
-                                        valueText = if (state.virusTotalApiKey.isNotBlank()) "Saved" else "Not set",
+                                        title = str.virusTotalApiKey,
+                                        valueText = if (state.virusTotalApiKey.isNotBlank()) str.savedLabel else str.notSetLabel,
                                         icon = Icons.Rounded.Security,
                                         iconBg = Color(0xFF32ADE6),
                                         onClick = { editingVtKey = !editingVtKey },
@@ -571,7 +574,7 @@ fun UpdatesScreen(
                                                 contentAlignment = Alignment.CenterStart,
                                             ) {
                                                 if (vtDraftKey.isEmpty()) {
-                                                    Text("Paste VirusTotal API key", color = HandsetColors.InkTelemetry, fontSize = 14.sp)
+                                                    Text(str.pasteVtKeyHint, color = HandsetColors.InkTelemetry, fontSize = 14.sp)
                                                 }
                                                 BasicTextField(
                                                     value = vtDraftKey,
@@ -583,7 +586,7 @@ fun UpdatesScreen(
                                                 )
                                             }
                                             IosAppActionPill(
-                                                label = "Save",
+                                                label = str.saveLabel,
                                                 variant = ActionPillVariant.PRIMARY_BLUE,
                                                 onClick = {
                                                     onSaveVirusTotalApiKey(vtDraftKey.trim())
@@ -593,20 +596,20 @@ fun UpdatesScreen(
                                         }
                                     }
                                     IosGroupedNavigationRow(
-                                        title = "Refresh Catalog Index",
-                                        valueText = if (state.isSyncing) "Syncing…" else null,
+                                        title = str.refreshCatalogIndex,
+                                        valueText = if (state.isSyncing) str.syncingLabel else null,
                                         icon = Icons.Rounded.CloudDownload,
                                         iconBg = Color(0xFF30D158),
                                         onClick = onSyncCatalog,
                                     )
                                     IosGroupedNavigationRow(
-                                        title = "Simulate Phone Audit",
+                                        title = str.simulatePhoneAudit,
                                         icon = Icons.Rounded.PhoneAndroid,
                                         iconBg = Color(0xFF0A84FF),
                                         onClick = onOpenManualQuiz,
                                     )
                                     IosGroupedNavigationRow(
-                                        title = "Export Backup JSON",
+                                        title = str.exportBackupJson,
                                         icon = Icons.Rounded.UploadFile,
                                         iconBg = Color(0xFF64D2FF),
                                         showDivider = state.leftoverApkCount > 0,
@@ -616,12 +619,12 @@ fun UpdatesScreen(
                                                 type = "application/json"
                                                 putExtra(Intent.EXTRA_TEXT, json)
                                             }
-                                            context.startActivity(Intent.createChooser(send, "Export Handset Backup JSON"))
+                                            context.startActivity(Intent.createChooser(send, str.exportBackupJson))
                                         },
                                     )
                                     if (state.leftoverApkCount > 0) {
                                         IosGroupedNavigationRow(
-                                            title = "Purge ${state.leftoverApkCount} Cached APKs",
+                                            title = "${str.clearDownloadedApks} (${state.leftoverApkCount})",
                                             titleColor = HandsetColors.DangerLocked,
                                             icon = Icons.Rounded.CleaningServices,
                                             iconBg = HandsetColors.DangerLocked,
@@ -633,7 +636,7 @@ fun UpdatesScreen(
                                 }
 
                                 Spacer(Modifier.height(20.dp))
-                                IosSectionTitle("External Cartridge Feeds")
+                                IosSectionTitle(str.externalFeedsSection)
                                 IosGroupedCard {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -646,7 +649,7 @@ fun UpdatesScreen(
                                             ) {
                                                 Icon(Icons.Rounded.Extension, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                             }
-                                            Text("Mount JSON Repository Feed", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                            Text(str.mountJsonFeed, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                         }
                                         Spacer(Modifier.height(10.dp))
                                         Row(
@@ -676,7 +679,7 @@ fun UpdatesScreen(
                                                 )
                                             }
                                             IosAppActionPill(
-                                                label = "Add",
+                                                label = str.addLabel,
                                                 variant = ActionPillVariant.PRIMARY_BLUE,
                                                 enabled = cartridgeUrl.startsWith("https://"),
                                                 onClick = {

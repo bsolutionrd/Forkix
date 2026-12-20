@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.ui.HandsetUiState
@@ -133,8 +134,8 @@ fun MorpheScreen(
     }
 
     val displayedBuilds = remember(allMorpheBuilds, searchQuery, activeFilter) {
-        val q = searchQuery.trim().lowercase()
-        allMorpheBuilds.filter { app ->
+        val q = searchQuery.trim()
+        val matched = allMorpheBuilds.filter { app ->
             val catOk = when (activeFilter) {
                 MorpheFilterGroup.ALL -> true
                 MorpheFilterGroup.MEDIA -> app.category == StoreCategory.MEDIA || app.category == StoreCategory.MUSIC
@@ -143,7 +144,12 @@ fun MorpheScreen(
                 MorpheFilterGroup.CUSTOMIZATION -> app.category == StoreCategory.CUSTOMIZATION
                 MorpheFilterGroup.UTILITY -> app.category == StoreCategory.UTILITY || app.category == StoreCategory.PRIVACY || app.category == StoreCategory.HEALTH || app.category == StoreCategory.DEVELOPMENT
             }
-            (q.isNotEmpty() || catOk) && (q.isEmpty() || app.searchBlob.contains(q))
+            (q.isNotEmpty() || catOk) && SearchMatcher.matches(app, q)
+        }
+        if (q.isNotEmpty()) {
+            matched.sortedByDescending { SearchMatcher.score(it, q) }
+        } else {
+            matched
         }
     }
 

@@ -41,6 +41,8 @@ object PrefKeys {
     val FEEDBACK_HANDLED_ID = stringPreferencesKey("feedback_handled_id")
     val APP_LANGUAGE = stringPreferencesKey("app_language")
     val ONBOARDED_SETUP = booleanPreferencesKey("onboarded_setup")
+    val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
+    val SATISFIED_UPDATES_JSON = stringPreferencesKey("satisfied_updates_json")
 }
 
 class UserPreferences(private val context: Context) {
@@ -182,6 +184,43 @@ class UserPreferences(private val context: Context) {
     suspend fun markFeedbackHandled(promptId: String) {
         context.dataStore.edit { it[PrefKeys.FEEDBACK_HANDLED_ID] = promptId }
     }
+
+    val tutorialSeenFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.TUTORIAL_SEEN] ?: false
+    }
+
+    suspend fun markTutorialSeen() {
+        context.dataStore.edit { it[PrefKeys.TUTORIAL_SEEN] = true }
+    }
+
+    val satisfiedUpdatesFlow: Flow<Map<String, String>> = context.dataStore.data.map { prefs ->
+        decodeSatisfiedMap(prefs[PrefKeys.SATISFIED_UPDATES_JSON].orEmpty())
+    }
+
+    suspend fun getSatisfiedUpdates(): Map<String, String> =
+        decodeSatisfiedMap(context.dataStore.data.map { it[PrefKeys.SATISFIED_UPDATES_JSON].orEmpty() }.first())
+
+    suspend fun markUpdateSatisfied(packageName: String, versionTag: String) {
+        if (packageName.isBlank() || versionTag.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = decodeSatisfiedMap(prefs[PrefKeys.SATISFIED_UPDATES_JSON].orEmpty()).toMutableMap()
+            current[packageName] = versionTag
+            prefs[PrefKeys.SATISFIED_UPDATES_JSON] = encodeSatisfiedMap(current)
+        }
+    }
+
+    private fun decodeSatisfiedMap(raw: String): Map<String, String> {
+        if (raw.isBlank()) return emptyMap()
+        return raw.lineSequence()
+            .mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx <= 0) null else line.substring(0, idx) to line.substring(idx + 1)
+            }
+            .toMap()
+    }
+
+    private fun encodeSatisfiedMap(map: Map<String, String>): String =
+        map.entries.joinToString("\n") { (k, v) -> "${k.replace('\n', ' ')}=${v.replace('\n', ' ')}" }
 }
 
 @Entity(tableName = "cached_apps")

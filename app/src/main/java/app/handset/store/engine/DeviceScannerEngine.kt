@@ -282,13 +282,18 @@ object DeviceScannerEngine {
     }
 
     private fun parseNumericParts(version: String): List<Long>? {
-        val clean = version.trim().removePrefix("v").removePrefix("V")
+        val trimmed = version.trim()
+        if (trimmed.isEmpty()) return null
+        val dotted = Regex("""(\d+(?:\.\d+)+)""").find(trimmed)?.groupValues?.get(1)
+        if (dotted != null) {
+            return dotted.split('.').mapNotNull { it.toLongOrNull() }.takeIf { it.isNotEmpty() }
+        }
+        val clean = trimmed.removePrefix("v").removePrefix("V")
             .substringBefore('-')
             .substringBefore('+')
-        if (clean.isEmpty()) return null
-        val parts = clean.split('.')
-        if (parts.isEmpty() || parts.any { it.isEmpty() || !it.all(Char::isDigit) }) return null
-        return parts.mapNotNull { it.toLongOrNull() }
+            .substringBefore(' ')
+        if (clean.isEmpty() || !clean.all(Char::isDigit)) return null
+        return listOfNotNull(clean.toLongOrNull()).takeIf { it.isNotEmpty() }
     }
 
     /** Returns Pair(hasUpdate, isPendingBuild). Never marks unresolved builds or older cached tags as updatable. */
@@ -313,7 +318,10 @@ object DeviceScannerEngine {
             return (instHasPre && !latestHasPre) to false
         }
 
-        return true to false
+        val alnumLatest = normLatest.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+        val alnumInst = normInst.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+        if (alnumLatest.isNotEmpty() && alnumLatest == alnumInst) return false to false
+        return (latestNums != null) to false
     }
 
     /**
@@ -371,6 +379,7 @@ object DeviceScannerEngine {
         context: Context,
         catalogApps: List<HandsetAppItem>,
         latestVersions: Map<String, String>,
+        satisfiedUpdates: Map<String, String> = emptyMap(),
     ): List<InstalledAppMatch> {
         val pm = context.packageManager
         val allInfos = getInstalledPackagesInfo(context)
@@ -389,7 +398,12 @@ object DeviceScannerEngine {
                 }
             }
             val rawLatest = latestVersions[item.id]?.ifBlank { item.version } ?: item.version
-            val (hasUpdate, pendingBuild) = computeUpdateState(rawLatest, instVer)
+            val (rawHasUpdate, pendingBuild) = computeUpdateState(rawLatest, instVer)
+            val satisfiedTag = satisfiedUpdates[item.packageName]
+            val alreadySatisfied = !satisfiedTag.isNullOrBlank() &&
+                satisfiedTag.trim().removePrefix("v").removePrefix("V")
+                    .equals(rawLatest.trim().removePrefix("v").removePrefix("V"), ignoreCase = true)
+            val hasUpdate = rawHasUpdate && !alreadySatisfied
             InstalledAppMatch(
                 app = item,
                 installedVersion = instVer.ifBlank { "installed" },

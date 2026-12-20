@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -91,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
 import app.handset.store.engine.AppInstallProgress
@@ -160,11 +163,11 @@ fun HomeScreen(
         }
     }
 
-    val categoryPills = remember(str.allFilter) {
+    val categoryPills = remember(str.allFilter, str.openSourceFilter, str.morpheFilter) {
         buildList {
             add(IosCategoryPillSpec<Any?>(null, str.allFilter, Icons.Rounded.Apps))
-            add(IosCategoryPillSpec<Any?>("FOSS", "Open Source", Icons.Rounded.VerifiedUser))
-            add(IosCategoryPillSpec<Any?>("MORPHE", "Morphe", Icons.Rounded.Bolt))
+            add(IosCategoryPillSpec<Any?>("FOSS", str.openSourceFilter, Icons.Rounded.VerifiedUser))
+            add(IosCategoryPillSpec<Any?>("MORPHE", str.morpheFilter, Icons.Rounded.Bolt))
             StoreCategory.entries.forEach { cat ->
                 add(IosCategoryPillSpec<Any?>(cat, cat.label, categoryIconFor(cat)))
             }
@@ -172,14 +175,32 @@ fun HomeScreen(
     }
 
     val featuredApps = remember(state.allApps) {
-        state.allApps.filter { it.isRecommended && it.trustTier != TrustTier.UNOFFICIAL }.take(6)
-            .ifEmpty { state.allApps.filter { it.isCurated }.take(6) }
+        val rec = state.allApps.filter { it.isRecommended && it.trustTier != TrustTier.UNOFFICIAL }
+        val diverse = rec.distinctBy { it.category }.take(8)
+        (diverse + rec).distinctBy { it.id }.take(8)
+            .ifEmpty { state.allApps.filter { it.isCurated }.take(8) }
     }
 
     val popularUpgrades = remember(state.allApps, featuredApps) {
         val featIds = featuredApps.mapTo(HashSet()) { it.id }
-        state.allApps.filter { it.isCurated && it.id !in featIds }.take(4)
-            .ifEmpty { state.allApps.take(4) }
+        state.allApps.filter { it.isCurated && it.id !in featIds }.take(6)
+            .ifEmpty { state.allApps.take(6) }
+    }
+
+    val devicePicks = remember(state.allApps, state.installedPackageNames, featuredApps, popularUpgrades) {
+        val usedIds = (featuredApps + popularUpgrades).mapTo(HashSet()) { it.id }
+        val installedCats = state.allApps
+            .filter { it.packageName in state.installedPackageNames }
+            .mapTo(HashSet()) { it.category }
+        val notInstalledRecs = state.allApps.filter {
+            it.isRecommended && it.packageName !in state.installedPackageNames && it.id !in usedIds
+        }
+        val catMatched = if (installedCats.isNotEmpty()) {
+            notInstalledRecs.filter { it.category in installedCats }
+        } else {
+            emptyList()
+        }
+        (catMatched + notInstalledRecs).distinctBy { it.id }.take(9)
     }
 
     val fossShelfApps = remember(state.allApps) {
@@ -193,8 +214,8 @@ fun HomeScreen(
         }.take(12)
     }
 
-    val filtered = remember(state.allApps, activeFilter, searchQuery, sortMode) {
-        val q = searchQuery.trim().lowercase()
+    val filtered = remember(state.allApps, state.installedPackageNames, activeFilter, searchQuery, sortMode) {
+        val q = searchQuery.trim()
         val matching = state.allApps.filter { app ->
             val filterOk = q.isNotEmpty() || when (activeFilter) {
                 null -> true
@@ -203,11 +224,23 @@ fun HomeScreen(
                 is StoreCategory -> app.category == activeFilter
                 else -> true
             }
-            val queryOk = q.isEmpty() || app.searchBlob.contains(q)
+            val queryOk = SearchMatcher.matches(app, q)
             filterOk && queryOk
         }
-        when (sortMode) {
-            1 -> matching.sortedBy { it.name.removeSuffix("*").lowercase() }
+        when {
+            q.isNotEmpty() && sortMode == 0 -> matching.sortedByDescending { SearchMatcher.score(it, q) }
+            sortMode == 1 -> matching.sortedBy { it.name.removeSuffix("*").lowercase() }
+            sortMode == 2 -> matching.sortedByDescending { it.name.removeSuffix("*").lowercase() }
+            sortMode == 3 -> matching.sortedWith(
+                compareBy<HandsetAppItem> { it.trustTier.ordinal }
+                    .thenByDescending { it.isRecommended }
+                    .thenBy { it.name.removeSuffix("*").lowercase() },
+            )
+            sortMode == 4 -> matching.sortedWith(
+                compareByDescending<HandsetAppItem> { it.packageName in state.installedPackageNames }
+                    .thenByDescending { it.isRecommended }
+                    .thenBy { it.name.removeSuffix("*").lowercase() },
+            )
             else -> matching.sortedWith(
                 compareByDescending<HandsetAppItem> { it.isRecommended }
                     .thenByDescending { it.isCurated }
@@ -403,24 +436,31 @@ fun HomeScreen(
                         }
                         if (searchQuery.isNotEmpty()) {
                             Spacer(Modifier.height(10.dp))
+                            val sortName = when (sortMode) {
+                                1 -> str.sortAZ
+                                2 -> str.sortZA
+                                3 -> str.sortVerifiedFirst
+                                4 -> str.sortInstalledFirst
+                                else -> str.sortRecommended
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "${filtered.size} Results",
+                                    text = "${filtered.size} ${str.resultsLabel}",
                                     fontSize = 13.sp,
                                     color = HandsetColors.InkSecondary,
                                 )
                                 Text(
-                                    text = if (sortMode == 0) "Sort: Recommended" else "Sort: A–Z",
+                                    text = "${str.sortLabel}: $sortName",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = HandsetColors.AccentBlue,
                                     modifier = Modifier.clickable {
                                         sounds?.tap()
-                                        sortMode = if (sortMode == 0) 1 else 0
+                                        sortMode = (sortMode + 1) % 5
                                     },
                                 )
                             }
@@ -453,12 +493,27 @@ fun HomeScreen(
                         if (popularUpgrades.isNotEmpty()) {
                             item("popular_card") {
                                 StoreGroupedSpotlightList(
-                                    eyebrow = "CURATED SWAPS",
-                                    title = "Popular Upgrades",
+                                    eyebrow = str.curatedBundlesTitle.uppercase(),
+                                    title = str.popularUpgradesTitle,
                                     apps = popularUpgrades,
                                     installedPackages = state.installedPackageNames,
                                     downloadStates = state.downloadStates,
                                     onOpenDetail = { onOpenDetail(it, "popular") },
+                                    onInstall = onInstall,
+                                    onCancel = onCancelDownload,
+                                )
+                                Spacer(Modifier.height(22.dp))
+                            }
+                        }
+
+                        if (devicePicks.size >= 3) {
+                            item("device_picks_shelf") {
+                                StoreThreeRowShelfSection(
+                                    title = str.pickedForYouTitle,
+                                    apps = devicePicks,
+                                    installedPackages = state.installedPackageNames,
+                                    downloadStates = state.downloadStates,
+                                    onOpenDetail = { onOpenDetail(it, "device_picks") },
                                     onInstall = onInstall,
                                     onCancel = onCancelDownload,
                                 )
@@ -515,7 +570,7 @@ fun HomeScreen(
                         if (fossShelfApps.size >= 3) {
                             item("foss_shelf") {
                                 StoreThreeRowShelfSection(
-                                    title = "Open-Source Essentials",
+                                    title = str.openSourceEssentialsTitle,
                                     apps = fossShelfApps,
                                     installedPackages = state.installedPackageNames,
                                     downloadStates = state.downloadStates,
@@ -530,7 +585,7 @@ fun HomeScreen(
                         if (morpheShelfApps.size >= 3) {
                             item("morphe_shelf") {
                                 StoreThreeRowShelfSection(
-                                    title = "Patched Builds",
+                                    title = str.patchedBuildsTitle,
                                     apps = morpheShelfApps,
                                     installedPackages = state.installedPackageNames,
                                     downloadStates = state.downloadStates,
@@ -546,30 +601,71 @@ fun HomeScreen(
 
                 // 5. Full Catalog Directory
                 item("directory_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = when (activeFilter) {
-                                "FOSS" -> "Open Source"
-                                "MORPHE" -> "Morphe Builds"
-                                is StoreCategory -> activeFilter.label
-                                else -> str.directoryTitle
-                            },
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = "${filtered.size}",
-                            fontSize = 14.sp,
-                            color = HandsetColors.InkSecondary,
-                        )
+                    val sortOptions = listOf(
+                        0 to str.sortRecommended,
+                        1 to str.sortAZ,
+                        2 to str.sortZA,
+                        3 to str.sortVerifiedFirst,
+                        4 to str.sortInstalledFirst,
+                    )
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = when (activeFilter) {
+                                    "FOSS" -> str.openSourceFilter
+                                    "MORPHE" -> str.morpheFilter
+                                    is StoreCategory -> activeFilter.label
+                                    else -> str.directoryTitle
+                                },
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "${filtered.size}",
+                                fontSize = 14.sp,
+                                color = HandsetColors.InkSecondary,
+                            )
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(sortOptions, key = { it.first }) { (modeId, label) ->
+                                val selected = sortMode == modeId
+                                Box(
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) HandsetColors.AccentBlue else Color.White.copy(alpha = 0.08f))
+                                        .border(
+                                            0.5.dp,
+                                            if (selected) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f),
+                                            CircleShape,
+                                        )
+                                        .clickable {
+                                            sounds?.tap()
+                                            sortMode = modeId
+                                        }
+                                        .padding(horizontal = 13.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) Color.White else HandsetColors.InkSecondary,
+                                    )
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(4.dp))
                 }

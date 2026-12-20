@@ -12,6 +12,7 @@ import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
 import app.handset.store.data.model.UpgradeCategory
 import app.handset.store.data.model.CatalogAppRecord
+import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.network.CatalogSource
 import app.handset.store.data.network.HttpClientProvider
 import app.handset.store.data.repo.QuizInput
@@ -419,5 +420,53 @@ class HandsetUnitTest {
         assertTrue(mirrors[1].contains("raw.githubusercontent.com/sunraku-dev7/handset-data/data"))
         assertTrue(mirrors.any { it == "https://handset-catalog.handset-store.workers.dev/" })
         assertEquals(mirrors, CatalogSource.dataMirrors)
+    }
+
+    @Test
+    fun italianAndJapaneseAndAllLanguages_translateSettingsAndUi() {
+        val en = LanguageCatalog.stringsFor("en")
+        for (opt in LanguageCatalog.SUPPORTED) {
+            if (opt.tag.isBlank() || opt.tag == "en") continue
+            val s = LanguageCatalog.stringsFor(opt.tag)
+            assertFalse("Missing translation for ${opt.tag}", s == en)
+        }
+        val it = LanguageCatalog.stringsFor("it")
+        assertEquals("Impostazioni", it.settingsTitle)
+        assertEquals("Aggiorna", it.tabUpdates)
+        assertEquals("Suoni interfaccia", it.uiSounds)
+
+        val ja = LanguageCatalog.stringsFor("ja")
+        assertEquals("設定", ja.settingsTitle)
+        assertEquals("外観と言語・地域", ja.appearanceLocaleSection)
+        assertEquals("Shizuku 自動インストール", ja.shizukuAutoInstall)
+    }
+
+    @Test
+    fun keywordAndChineseSearch_matchesSemanticKeywordsAndCategories() {
+        val ytMusic = fakeApp(
+            id = "yt-music-revanced",
+            name = "YT Music Morphe*",
+            pkg = "app.morphe.android.apps.youtube.music",
+            upgradeCategory = UpgradeCategory.SUBSCRIPTIONS_MEDIA,
+        ).copy(category = StoreCategory.MUSIC, summary = "Ad-free audio player and streaming")
+        val aurora = fakeApp(
+            id = "aurora-store",
+            name = "Aurora Store",
+            pkg = "com.aurora.store",
+            upgradeCategory = UpgradeCategory.OPEN_SOURCE,
+        ).copy(summary = "Open Play Store client without Google account")
+
+        assertTrue(SearchMatcher.matches(ytMusic, "music"))
+        assertTrue(SearchMatcher.matches(ytMusic, "音乐"))
+        assertTrue(SearchMatcher.matches(ytMusic, "youtube music"))
+        assertTrue(SearchMatcher.matches(aurora, "playstore"))
+        assertTrue(SearchMatcher.matches(aurora, "谷歌商店"))
+    }
+
+    @Test
+    fun updateVersionComparison_handlesPrefixedTagsCleanly() {
+        assertFalse(DeviceScannerEngine.computeUpdateState("photos-v1.3.72", "1.3.72").first)
+        assertFalse(DeviceScannerEngine.computeUpdateState("1.2.3 (12)", "1.2.3").first)
+        assertTrue(DeviceScannerEngine.computeUpdateState("photos-v1.3.73", "1.3.72").first)
     }
 }
