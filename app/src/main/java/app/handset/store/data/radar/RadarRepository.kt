@@ -64,7 +64,7 @@ class RadarRepository(private val dao: HandsetDao) {
     val discoveryPresets: List<RadarDiscoveryPreset> = listOf(
         RadarDiscoveryPreset("Obtainium", "ImranR98", "https://github.com/ImranR98/Obtainium", "dev.imranr.obtainium", "Get Android app updates straight from release pages"),
         RadarDiscoveryPreset("Image Toolbox", "T8RIN", "https://github.com/T8RIN/ImageToolbox", "ru.tech.imageresizershrinker", "All-in-one Material You image editor, OCR, and PDF converter"),
-        RadarDiscoveryPreset("RikkaHub", "rikkahub", "https://github.com/rikkahub/rikkahub", "com.rikkahub.app", "Native multi-LLM chat client with MCP support"),
+        RadarDiscoveryPreset("RikkaHub", "rikkahub", "https://github.com/rikkahub/rikkahub", "me.rerere.rikkahub", "Native multi-LLM chat client with MCP support"),
         RadarDiscoveryPreset("Fossify File Manager", "FossifyOrg", "https://github.com/FossifyOrg/File-Manager", "org.fossify.filemanager", "Clean open-source file manager without ads"),
         RadarDiscoveryPreset("Grayjay", "futo-org", "https://github.com/futo-org/grayjay-android", "com.futo.platformplayer", "Creator-first streaming app following channels across platforms"),
         RadarDiscoveryPreset("Breezy Weather", "breezy-weather", "https://github.com/breezy-weather/breezy-weather", "org.breezyweather", "Material weather companion powered by open providers"),

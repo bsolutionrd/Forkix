@@ -20,6 +20,7 @@ import app.handset.store.data.network.HttpClientProvider
 import app.handset.store.data.repo.QuizInput
 import app.handset.store.data.repo.ReceiptEngine
 import app.handset.store.data.radar.RadarRepository
+import app.handset.store.engine.ApkDownloadManager
 import app.handset.store.engine.ApkInsights
 import app.handset.store.engine.Bundles
 import app.handset.store.engine.DeviceScannerEngine
@@ -518,5 +519,21 @@ class HandsetUnitTest {
 
         assertEquals(storeMorphe.map { it.id }.toSet(), (morpheTabCore + morpheTabReleases).map { it.id }.toSet())
         assertEquals(setOf("microG-re", "calm-rvb"), storeMorphe.map { it.id }.toSet())
+    }
+
+    @Test
+    fun installCacheKey_sanitizesSlashes_andFixedPackageNamesMatch() {
+        assertEquals("radar_imranr98_obtainium", ApkDownloadManager.cacheKey("radar:imranr98/obtainium"))
+        assertEquals("orbit_FossifyOrg_File-Manager", ApkDownloadManager.cacheKey("orbit:FossifyOrg/File-Manager"))
+
+        val parsed = HttpClientProvider.json.decodeFromString<List<CatalogAppRecord>>(
+            java.io.File("src/main/assets/catalog.json").readText(),
+        ).associateBy { it.id }
+
+        assertEquals("me.rerere.rikkahub", parsed["rikkahub"]?.packageName)
+        assertEquals("org.fossify.filemanager", parsed["fossify-file-manager"]?.packageName)
+        assertEquals("dev.patrickgold.florisboard", parsed["florisboard"]?.packageName)
+        assertEquals("com.donnnno.arcticons", parsed["arcticons"]?.packageName)
+        assertEquals("com.akshaykadam.pixelboard", parsed["gboard-pixelboard-morphe"]?.packageName)
     }
 }

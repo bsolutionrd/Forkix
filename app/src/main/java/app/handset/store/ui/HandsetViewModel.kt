@@ -457,34 +457,58 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
                     is InstallEvent.Success -> {
                         sounds.play(HandsetSoundEvent.APP_INSTALL)
                         val pkg = ev.packageName
+                        val evAppId = ev.appId
                         val matchingPlanIds = uiState.value.planApps
-                            .filter { (app, done) -> !done && app.packageName == pkg }
+                            .filter { (app, done) ->
+                                !done && (
+                                    (evAppId.isNotBlank() && app.id == evAppId) ||
+                                        (pkg.isNotBlank() && app.packageName == pkg)
+                                    )
+                            }
                             .map { it.first.id }
                         matchingPlanIds.forEach { dao.setPlanCompleted(it, true) }
                         val targetVersion = uiState.value.installedMatches
-                            .firstOrNull { it.app.packageName == pkg }
+                            .firstOrNull {
+                                (evAppId.isNotBlank() && it.app.id == evAppId) ||
+                                    (pkg.isNotBlank() && it.app.packageName == pkg)
+                            }
                             ?.latestVersion
                             ?.takeIf { !DeviceScannerEngine.isPendingBuildVersion(it) }
                             ?: uiState.value.allApps
-                                .firstOrNull { it.packageName == pkg }
+                                .firstOrNull {
+                                    (evAppId.isNotBlank() && it.id == evAppId) ||
+                                        (pkg.isNotBlank() && it.packageName == pkg)
+                                }
                                 ?.let { lastLatestVersions[it.id] ?: it.version }
                                 ?.takeIf { !DeviceScannerEngine.isPendingBuildVersion(it) }
-                        if (!targetVersion.isNullOrBlank()) {
+                        if (!targetVersion.isNullOrBlank() && pkg.isNotBlank()) {
                             prefs.markUpdateSatisfied(pkg, targetVersion)
                         }
                         val completed = downloader.takeCompletedApk(pkg)
-                        if (completed != null && pkg.isNotBlank()) {
-                            radarRepo.fillPackageNameIfBlank(completed.appId, pkg)
+                        val cleanupItem = completed?.let { it.appId to (it.appName to it.file) }
+                            ?: evAppId.takeIf { it.isNotBlank() }?.let { id ->
+                                downloader.findCachedApk(id)?.let { file ->
+                                    val name = uiState.value.appsById[id]?.name?.removeSuffix("*") ?: id
+                                    id to (name to file)
+                                }
+                            }
+                        if (pkg.isNotBlank()) {
+                            val targetId = cleanupItem?.first ?: evAppId
+                            if (targetId.isNotBlank()) {
+                                radarRepo.fillPackageNameIfBlank(targetId, pkg)
+                            }
                         }
                         refreshLocalDeviceState()
-                        if (completed != null && completed.file.exists()) {
+                        if (cleanupItem != null && cleanupItem.second.second.exists()) {
+                            val (cAppId, nameAndFile) = cleanupItem
+                            val (cName, cFile) = nameAndFile
                             navState.update {
                                 it.copy(
                                     pendingApkCleanup = ApkCleanupPrompt(
-                                        appId = completed.appId,
-                                        appName = completed.appName,
-                                        filePath = completed.file.absolutePath,
-                                        sizeBytes = completed.file.length(),
+                                        appId = cAppId,
+                                        appName = cName,
+                                        filePath = cFile.absolutePath,
+                                        sizeBytes = cFile.length(),
                                     ),
                                 )
                             }

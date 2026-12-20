@@ -98,7 +98,7 @@ object AppInstallManager {
             if (useShizuku && ShizukuInstaller.hasPermission()) {
                 val shizukuRes = ShizukuInstaller.installParts(context, parts)
                 if (shizukuRes.isSuccess) {
-                    if (expectedPackage.isNotBlank()) {
+                    if (expectedPackage.isNotBlank() || appId.isNotBlank()) {
                         InstallEvents.emit(InstallEvent.Success(expectedPackage, appId))
                     }
                     return@runCatching

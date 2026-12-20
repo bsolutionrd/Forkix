@@ -534,7 +534,7 @@
     "replacesLabel": "Ad-Filled Free VPNs",
     "effort": "2_MIN_SWAP",
     "tradeoffGain": "Independently audited no-logs VPN requiring no email or phone number.",
-    "tradeoffLoss": "Flat \u20ac5/month paid service; no free tier.",
+    "tradeoffLoss": "Flat €5/month paid service; no free tier.",
     "trustTier": "VERIFIED_SOURCE",
     "signingFingerprint": "3C:90:6E:11:A7:42:D8:5F:2B:84:19:C3:70:E5:48:9A",
     "fallbackName": "Mullvad VPN",
@@ -626,7 +626,7 @@
     "replacesLabel": "Google Play Store",
     "effort": "2_MIN_SWAP",
     "tradeoffGain": "Every app is built from public source code with Anti-Feature warnings.",
-    "tradeoffLoss": "Updates lag 2\u20134 days behind GitHub Releases.",
+    "tradeoffLoss": "Updates lag 2–4 days behind GitHub Releases.",
     "trustTier": "VERIFIED_SOURCE",
     "signingFingerprint": "43:23:8D:51:2C:1E:50:07:88:BC:81:0D:0D:0D:E1:7C",
     "fallbackName": "F-Droid",
@@ -663,7 +663,7 @@
   },
   {
     "appId": "app.lawnchair",
-    "packageName": "app.lawnchair",
+    "packageName": "ch.deletescape.lawnchair",
     "shortCode": "6a",
     "handsetCategory": "customization",
     "replaces": [
@@ -804,7 +804,7 @@
   },
   {
     "appId": "fossify-file-manager",
-    "packageName": "org.fossify.filenanager",
+    "packageName": "org.fossify.filemanager",
     "shortCode": "7b",
     "handsetCategory": "utility",
     "replaces": [

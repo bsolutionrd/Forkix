@@ -235,11 +235,10 @@ class ApkDownloadManager(
                 }
 
                 coroutineContext.ensureActive()
-                val effectivePackage = app.packageName.ifBlank {
-                    runCatching {
-                        context.packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)?.packageName
-                    }.getOrNull().orEmpty()
-                }
+                val archivePackage = runCatching {
+                    context.packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)?.packageName
+                }.getOrNull().orEmpty()
+                val effectivePackage = archivePackage.ifBlank { app.packageName }
                 if (effectivePackage.isNotBlank()) {
                     pkgToAppId[effectivePackage] = app.id
                 }
