@@ -725,7 +725,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
 
     fun openBeginnerTutorial() {
         sounds.tap()
-        navState.update { it.copy(showBeginnerTutorial = true) }
+        navState.update { it.copy(activeTab = MainTab.HOME, detailApp = null, showBeginnerTutorial = true) }
     }
 
     fun dismissBeginnerTutorial() {
@@ -734,6 +734,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         tutorialAlreadyPromptedScan = true
         navState.update { st ->
             st.copy(
+                activeTab = MainTab.HOME,
                 showBeginnerTutorial = false,
                 showOnboardingScanPrompt = st.showOnboardingScanPrompt || promptScan,
             )

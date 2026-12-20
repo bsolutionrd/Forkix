@@ -263,6 +263,7 @@ private fun HandsetRoot(
     }
 
     val hasAnyModal = state.showSettings ||
+        state.showBeginnerTutorial ||
         state.inspectApp != null ||
         state.vtApp != null ||
         state.activeReceipt != null ||
@@ -274,6 +275,7 @@ private fun HandsetRoot(
     BackHandler(enabled = hasAnyModal) {
         when {
             state.showSettings -> vm.closeSettings()
+            state.showBeginnerTutorial -> vm.dismissBeginnerTutorial()
             state.inspectApp != null -> vm.closeInspect()
             state.vtApp != null -> vm.closeVirusTotal()
             state.activeReceipt != null -> vm.closeReceiptAndCommitPlan()
@@ -285,7 +287,7 @@ private fun HandsetRoot(
     }
 
     var navShown by remember { mutableStateOf(true) }
-    LaunchedEffect(state.activeTab) { navShown = true }
+    LaunchedEffect(state.activeTab, state.showBeginnerTutorial) { navShown = true }
     val hideOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -571,6 +573,130 @@ private fun HandsetRoot(
                     )
                 }
 
+                // Interactive 6-tab page-by-page Beginner Tour floating over the live pages
+                AnimatedVisibility(
+                    visible = state.showBeginnerTutorial && !state.showOnboardingSetup,
+                    enter = fadeIn(HandsetMotion.fastEffects(state.reducedMotion)) +
+                        slideInVertically(HandsetMotion.defaultSpatial(state.reducedMotion)) { it / 4 },
+                    exit = fadeOut(HandsetMotion.fastEffects(state.reducedMotion)) +
+                        slideOutVertically(HandsetMotion.fastEffects(state.reducedMotion)) { it / 4 },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 104.dp, start = 16.dp, end = 16.dp),
+                ) {
+                    val str = LocalStrings.current
+                    var tourStep by rememberSaveable(state.showBeginnerTutorial) { mutableIntStateOf(0) }
+                    val tourSteps = remember(str) {
+                        listOf(
+                            Triple(MainTab.HOME, Icons.Rounded.Search, str.tutorialStep1Title to str.tutorialStep1Body),
+                            Triple(MainTab.MORPHE, MorpheTabIcon, str.tutorialStepMorpheTitle to str.tutorialStepMorpheBody),
+                            Triple(MainTab.UPGRADE, Icons.Rounded.Shield, str.tutorialStep2Title to str.tutorialStep2Body),
+                            Triple(MainTab.PLAN, Icons.Rounded.Checklist, str.tutorialStepPlanTitle to str.tutorialStepPlanBody),
+                            Triple(MainTab.RADAR, Icons.Rounded.Radar, str.tutorialStep4Title to str.tutorialStep4Body),
+                            Triple(MainTab.UPDATES, Icons.Rounded.SystemUpdate, str.tutorialStep3Title to str.tutorialStep3Body),
+                        )
+                    }
+                    val safeIdx = tourStep.coerceIn(0, tourSteps.lastIndex)
+                    val (targetTab, stepIcon, titleAndBody) = tourSteps[safeIdx]
+                    LaunchedEffect(state.showBeginnerTutorial, safeIdx) {
+                        if (state.showBeginnerTutorial && state.activeTab != targetTab) {
+                            vm.selectTab(targetTab)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xF01C1C20))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(24.dp))
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(HandsetColors.SignalOrange.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(stepIcon, contentDescription = null, tint = HandsetColors.SignalOrange, modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    text = "${str.tutorialBadge} · ${safeIdx + 1}/${tourSteps.size}",
+                                    style = HandsetType.Telemetry,
+                                    color = HandsetColors.SignalOrange,
+                                )
+                            }
+                            Text(
+                                text = str.tutorialSkip,
+                                style = HandsetType.BodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = HandsetColors.InkSecondary,
+                                modifier = Modifier.clickable { vm.dismissBeginnerTutorial() },
+                            )
+                        }
+
+                        Text(
+                            text = titleAndBody.first,
+                            style = HandsetType.CardTitle.copy(fontSize = 18.sp),
+                            color = HandsetColors.InkPrimary,
+                        )
+                        Text(
+                            text = titleAndBody.second,
+                            style = HandsetType.BodySmall.copy(fontSize = 13.5.sp),
+                            color = HandsetColors.InkSecondary,
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                repeat(tourSteps.size) { idx ->
+                                    Box(
+                                        modifier = Modifier
+                                            .height(6.dp)
+                                            .width(if (idx == safeIdx) 18.dp else 6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (idx == safeIdx) HandsetColors.SignalOrange else HandsetColors.BorderActive)
+                                            .clickable { tourStep = idx },
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (safeIdx > 0) {
+                                    HardwareKeyButton(
+                                        label = str.backLabel,
+                                        tone = HardwareKeyTone.MUTED,
+                                        minHeight = 38.dp,
+                                        onClick = { tourStep = safeIdx - 1 },
+                                    )
+                                }
+                                HardwareKeyButton(
+                                    label = if (safeIdx < tourSteps.lastIndex) str.tutorialNext else str.tutorialDone,
+                                    tone = HardwareKeyTone.PRIMARY_ORANGE,
+                                    minHeight = 38.dp,
+                                    onClick = {
+                                        if (safeIdx < tourSteps.lastIndex) tourStep = safeIdx + 1
+                                        else vm.dismissBeginnerTutorial()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Hardware Toast Banner
                 AnimatedVisibility(
                     visible = state.toastMessage != null,
@@ -809,102 +935,6 @@ private fun HandsetRoot(
                         showLocaleSetupModal = false
                     },
                 )
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-    }
-
-    // Beginner Quick-Start Guide (shown right after first-run setup, or reopened from Settings)
-    if (state.showBeginnerTutorial && !state.showOnboardingSetup) {
-        val str = LocalStrings.current
-        var step by rememberSaveable { mutableIntStateOf(0) }
-        val steps = remember(str) {
-            listOf(
-                Triple(Icons.Rounded.Search, str.tutorialStep1Title, str.tutorialStep1Body),
-                Triple(Icons.Rounded.Shield, str.tutorialStep2Title, str.tutorialStep2Body),
-                Triple(Icons.Rounded.SystemUpdate, str.tutorialStep3Title, str.tutorialStep3Body),
-                Triple(Icons.Rounded.Radar, str.tutorialStep4Title, str.tutorialStep4Body),
-            )
-        }
-        val (stepIcon, stepTitle, stepBody) = steps[step.coerceIn(0, steps.lastIndex)]
-        ModalBottomSheet(
-            onDismissRequest = vm::dismissBeginnerTutorial,
-            containerColor = HandsetColors.BgSurface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "${str.tutorialBadge} · ${step + 1}/${steps.size}",
-                        style = HandsetType.Telemetry,
-                        color = HandsetColors.SignalOrange,
-                    )
-                    Text(
-                        text = str.tutorialSkip,
-                        style = HandsetType.BodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = HandsetColors.InkSecondary,
-                        modifier = Modifier.clickable { vm.dismissBeginnerTutorial() },
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(HandsetColors.SignalOrange.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(stepIcon, contentDescription = null, tint = HandsetColors.SignalOrange, modifier = Modifier.size(26.dp))
-                }
-
-                Text(stepTitle, style = HandsetType.ScreenTitle.copy(fontSize = 22.sp), color = HandsetColors.InkPrimary)
-                Text(stepBody, style = HandsetType.BodySmall.copy(fontSize = 14.sp), color = HandsetColors.InkSecondary)
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(steps.size) { idx ->
-                        Box(
-                            modifier = Modifier
-                                .height(6.dp)
-                                .width(if (idx == step) 22.dp else 8.dp)
-                                .clip(CircleShape)
-                                .background(if (idx == step) HandsetColors.SignalOrange else HandsetColors.BorderActive),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (step > 0) {
-                        HardwareKeyButton(
-                            label = str.backLabel,
-                            tone = HardwareKeyTone.MUTED,
-                            modifier = Modifier.weight(1f),
-                            minHeight = 44.dp,
-                            onClick = { step-- },
-                        )
-                    }
-                    HardwareKeyButton(
-                        label = if (step < steps.lastIndex) str.tutorialNext else str.tutorialDone,
-                        tone = HardwareKeyTone.PRIMARY_ORANGE,
-                        modifier = Modifier.weight(1.4f),
-                        minHeight = 44.dp,
-                        onClick = {
-                            if (step < steps.lastIndex) step++ else vm.dismissBeginnerTutorial()
-                        },
-                    )
-                }
                 Spacer(Modifier.height(10.dp))
             }
         }
