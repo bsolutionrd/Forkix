@@ -93,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.MorpheCatalog
 import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
@@ -111,7 +112,9 @@ import app.handset.store.ui.components.LargeScreenHeader
 import app.handset.store.ui.components.LiquidGlassSearchPill
 import app.handset.store.ui.components.LocalDockVisible
 import app.handset.store.ui.components.LocalHazeState
+import app.handset.store.ui.components.LocalLaunchApp
 import app.handset.store.ui.components.LocalScreenBackdrop
+import app.handset.store.ui.components.MorpheTabIcon
 import app.handset.store.ui.components.StorePtrIndicator
 import app.handset.store.ui.components.StoreSkeleton
 import app.handset.store.ui.components.optimizedImageUrl
@@ -167,7 +170,7 @@ fun HomeScreen(
         buildList {
             add(IosCategoryPillSpec<Any?>(null, str.allFilter, Icons.Rounded.Apps))
             add(IosCategoryPillSpec<Any?>("FOSS", str.openSourceFilter, Icons.Rounded.VerifiedUser))
-            add(IosCategoryPillSpec<Any?>("MORPHE", str.morpheFilter, Icons.Rounded.Bolt))
+            add(IosCategoryPillSpec<Any?>("MORPHE", str.morpheFilter, MorpheTabIcon))
             StoreCategory.entries.forEach { cat ->
                 add(IosCategoryPillSpec<Any?>(cat, cat.label, categoryIconFor(cat)))
             }
@@ -204,14 +207,13 @@ fun HomeScreen(
     }
 
     val fossShelfApps = remember(state.allApps) {
-        state.allApps.filter { it.trustTier != TrustTier.UNOFFICIAL }.take(12)
+        state.allApps.filter {
+            it.trustTier != TrustTier.UNOFFICIAL && !MorpheCatalog.isRunnableReleaseBuild(it)
+        }.take(12)
     }
 
     val morpheShelfApps = remember(state.allApps) {
-        state.allApps.filter {
-            it.trustTier == TrustTier.UNOFFICIAL &&
-                (it.name.contains("Morphe", true) || it.id.contains("morphe", true) || it.id.endsWith("-rvb"))
-        }.take(12)
+        state.allApps.filter { MorpheCatalog.isRunnableReleaseBuild(it) }.take(12)
     }
 
     val filtered = remember(state.allApps, state.installedPackageNames, activeFilter, searchQuery, sortMode) {
@@ -219,34 +221,15 @@ fun HomeScreen(
         val matching = state.allApps.filter { app ->
             val filterOk = q.isNotEmpty() || when (activeFilter) {
                 null -> true
-                "FOSS" -> app.trustTier != TrustTier.UNOFFICIAL
-                "MORPHE" -> app.trustTier == TrustTier.UNOFFICIAL
+                "FOSS" -> app.trustTier != TrustTier.UNOFFICIAL && !MorpheCatalog.isRunnableReleaseBuild(app)
+                "MORPHE" -> MorpheCatalog.isStoreMorpheFilterMatch(app)
                 is StoreCategory -> app.category == activeFilter
                 else -> true
             }
             val queryOk = SearchMatcher.matches(app, q)
             filterOk && queryOk
         }
-        when {
-            q.isNotEmpty() && sortMode == 0 -> matching.sortedByDescending { SearchMatcher.score(it, q) }
-            sortMode == 1 -> matching.sortedBy { it.name.removeSuffix("*").lowercase() }
-            sortMode == 2 -> matching.sortedByDescending { it.name.removeSuffix("*").lowercase() }
-            sortMode == 3 -> matching.sortedWith(
-                compareBy<HandsetAppItem> { it.trustTier.ordinal }
-                    .thenByDescending { it.isRecommended }
-                    .thenBy { it.name.removeSuffix("*").lowercase() },
-            )
-            sortMode == 4 -> matching.sortedWith(
-                compareByDescending<HandsetAppItem> { it.packageName in state.installedPackageNames }
-                    .thenByDescending { it.isRecommended }
-                    .thenBy { it.name.removeSuffix("*").lowercase() },
-            )
-            else -> matching.sortedWith(
-                compareByDescending<HandsetAppItem> { it.isRecommended }
-                    .thenByDescending { it.isCurated }
-                    .thenBy { it.name.removeSuffix("*").lowercase() },
-            )
-        }
+        SearchMatcher.sortApps(matching, sortMode, q, state.installedPackageNames)
     }
 
     var pageLimit by remember(activeFilterId, searchQuery, sortMode) { mutableIntStateOf(60) }
@@ -601,13 +584,6 @@ fun HomeScreen(
 
                 // 5. Full Catalog Directory
                 item("directory_header") {
-                    val sortOptions = listOf(
-                        0 to str.sortRecommended,
-                        1 to str.sortAZ,
-                        2 to str.sortZA,
-                        3 to str.sortVerifiedFirst,
-                        4 to str.sortInstalledFirst,
-                    )
                     Column {
                         Row(
                             modifier = Modifier
@@ -634,38 +610,10 @@ fun HomeScreen(
                                 color = HandsetColors.InkSecondary,
                             )
                         }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(sortOptions, key = { it.first }) { (modeId, label) ->
-                                val selected = sortMode == modeId
-                                Box(
-                                    modifier = Modifier
-                                        .height(32.dp)
-                                        .clip(CircleShape)
-                                        .background(if (selected) HandsetColors.AccentBlue else Color.White.copy(alpha = 0.08f))
-                                        .border(
-                                            0.5.dp,
-                                            if (selected) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f),
-                                            CircleShape,
-                                        )
-                                        .clickable {
-                                            sounds?.tap()
-                                            sortMode = modeId
-                                        }
-                                        .padding(horizontal = 13.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (selected) Color.White else HandsetColors.InkSecondary,
-                                    )
-                                }
-                            }
-                        }
+                        AppSortChipStrip(
+                            sortMode = sortMode,
+                            onSelectSort = { sortMode = it },
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -1045,6 +993,7 @@ private fun StoreGroupedSpotlightList(
                     StoreActionPill(
                         isInstalled = isInstalled,
                         progress = dl,
+                        packageName = app.packageName,
                         subtleGetPill = true,
                         onInstall = { onInstall(app) },
                         onCancel = { onCancel(app.id) },
@@ -1178,6 +1127,7 @@ private fun CleanAppStoreRow(
         StoreActionPill(
             isInstalled = isInstalled,
             progress = progress,
+            packageName = app.packageName,
             subtleGetPill = true,
             onInstall = onInstall,
             onCancel = onCancel,
@@ -1259,21 +1209,26 @@ fun humanPayoffSubtitle(app: HandsetAppItem): String {
 fun StoreActionPill(
     isInstalled: Boolean,
     progress: AppInstallProgress,
+    packageName: String = "",
     subtleGetPill: Boolean = false,
     @Suppress("UNUSED_PARAMETER") compact: Boolean = false,
     doneStyleWhenInstalled: Boolean = false,
+    onOpen: (() -> Unit)? = null,
     onInstall: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val str = LocalStrings.current
+    val launchApp = LocalLaunchApp.current
+    val effectivelyInstalled = progress is AppInstallProgress.Installed || isInstalled
+    val canOpen = onOpen != null || packageName.isNotBlank()
     val (label, variant, enabled) = when {
         progress is AppInstallProgress.Installing -> Triple("...", ActionPillVariant.MUTED, false)
-        progress is AppInstallProgress.Installed || isInstalled -> Triple(
+        effectivelyInstalled -> Triple(
             if (doneStyleWhenInstalled) str.btnDone else str.btnOpen,
             if (doneStyleWhenInstalled) ActionPillVariant.DONE_GREEN else ActionPillVariant.SECONDARY_GRAY,
-            false,
+            canOpen,
         )
-        progress is AppInstallProgress.Failed -> Triple("RETRY", ActionPillVariant.PRIMARY_BLUE, true)
+        progress is AppInstallProgress.Failed -> Triple(str.btnRetry, ActionPillVariant.PRIMARY_BLUE, true)
         subtleGetPill -> Triple(str.btnGet, ActionPillVariant.SECONDARY_GRAY, true)
         else -> Triple(str.btnGet, ActionPillVariant.PRIMARY_BLUE, true)
     }
@@ -1283,7 +1238,69 @@ fun StoreActionPill(
         variant = variant,
         progress = progress,
         enabled = enabled,
-        onClick = onInstall,
+        onClick = {
+            if (effectivelyInstalled) {
+                if (onOpen != null) onOpen() else if (packageName.isNotBlank()) launchApp(packageName)
+            } else {
+                onInstall()
+            }
+        },
         onCancel = onCancel,
     )
+}
+
+@Composable
+fun AppSortChipStrip(
+    sortMode: Int,
+    onSelectSort: (Int) -> Unit,
+    extraTrailingChips: (@Composable () -> Unit)? = null,
+) {
+    val str = LocalStrings.current
+    val sounds = LocalHandsetSounds.current
+    val sortOptions = remember(str) {
+        listOf(
+            0 to str.sortRecommended,
+            1 to str.sortAZ,
+            2 to str.sortZA,
+            3 to str.sortVerifiedFirst,
+            4 to str.sortInstalledFirst,
+        )
+    }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(sortOptions, key = { it.first }) { (modeId, label) ->
+            val selected = sortMode == modeId
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) HandsetColors.AccentBlue else Color.White.copy(alpha = 0.08f))
+                    .border(
+                        0.5.dp,
+                        if (selected) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f),
+                        CircleShape,
+                    )
+                    .clickable {
+                        sounds?.tap()
+                        onSelectSort(modeId)
+                    }
+                    .padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) Color.White else HandsetColors.InkSecondary,
+                )
+            }
+        }
+        if (extraTrailingChips != null) {
+            item("extra_sort_chip") {
+                extraTrailingChips()
+            }
+        }
+    }
 }

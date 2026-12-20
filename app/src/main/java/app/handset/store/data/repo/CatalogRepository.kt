@@ -15,6 +15,7 @@ import app.handset.store.data.model.EffortLevel
 import app.handset.store.data.model.FeedbackPromptConfig
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.HandsetOverlay
+import app.handset.store.data.model.MorpheCatalog
 import app.handset.store.data.model.PriceEntry
 import app.handset.store.data.model.ReleaseBucketEntry
 import app.handset.store.data.model.ResolvedReleaseAsset
@@ -198,9 +199,7 @@ class CatalogRepository(
             ov?.trustTier == "UNOFFICIAL" -> TrustTier.UNOFFICIAL
             ov != null -> TrustTier.VERIFIED_SOURCE
             isCartridge -> TrustTier.EXTERNAL_CARTRIDGE
-            row.repo.contains("handset-builds", ignoreCase = true) ||
-                row.name.contains("Morphe", ignoreCase = true) ||
-                row.name.contains("Piko", ignoreCase = true) ||
+            MorpheCatalog.matchesMorpheNaming(row.id, row.name, row.repo) ||
                 row.name.contains("Mod", ignoreCase = true) -> TrustTier.UNOFFICIAL
             else -> TrustTier.VERIFIED_SOURCE
         }

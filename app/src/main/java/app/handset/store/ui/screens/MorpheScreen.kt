@@ -39,6 +39,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.MorpheCatalog
 import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.engine.AppInstallProgress
@@ -105,37 +107,37 @@ fun MorpheScreen(
     ScrollTickEffect(listState)
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf(MorpheFilterGroup.ALL) }
+    var sortMode by rememberSaveable { mutableIntStateOf(0) }
+    var installedOnly by rememberSaveable { mutableStateOf(false) }
 
-    val coreCompanionIds = remember { setOf("microG-re", "morphe") }
     val coreApps = remember(state.allApps) {
-        state.allApps.filter { it.id in coreCompanionIds }
+        state.allApps.filter { it.id in MorpheCatalog.CORE_COMPANION_IDS }
     }
 
     val allMorpheBuilds = remember(state.allApps) {
-        state.allApps.filter { app ->
-            app.id !in coreCompanionIds &&
-                app.id != "upm" &&
-                !app.id.startsWith("morphe_asset:") &&
-                app.downloadUrl.startsWith("http", ignoreCase = true) &&
-                !app.id.contains("disney", ignoreCase = true) &&
-                !app.name.contains("disney", ignoreCase = true) && (
-                app.id.endsWith("-rvb") ||
-                    app.id.contains("-morphe", ignoreCase = true) ||
-                    app.id.contains("-piko", ignoreCase = true) ||
-                    app.id.contains("-revanced", ignoreCase = true) ||
-                    app.name.contains("Morphe", ignoreCase = true) ||
-                    app.name.contains("Piko", ignoreCase = true) ||
-                    app.name.contains("Patch", ignoreCase = true)
-                )
-        }.sortedWith(
-            compareByDescending<HandsetAppItem> { it.isRecommended }
-                .thenBy { it.name.removeSuffix("*").lowercase() },
-        )
+        state.allApps.filter { MorpheCatalog.isRunnableReleaseBuild(it) }
+            .sortedWith(
+                compareByDescending<HandsetAppItem> { it.isRecommended }
+                    .thenBy { it.name.removeSuffix("*").lowercase() },
+            )
     }
 
-    val displayedBuilds = remember(allMorpheBuilds, searchQuery, activeFilter) {
+    val totalMorpheCount = coreApps.size + allMorpheBuilds.size
+    val showCoreCard = coreApps.isNotEmpty() && searchQuery.isBlank() && activeFilter == MorpheFilterGroup.ALL && !installedOnly
+
+    val displayedBuilds = remember(
+        allMorpheBuilds,
+        coreApps,
+        state.installedPackageNames,
+        searchQuery,
+        activeFilter,
+        sortMode,
+        installedOnly,
+        showCoreCard,
+    ) {
         val q = searchQuery.trim()
-        val matched = allMorpheBuilds.filter { app ->
+        val pool = if (showCoreCard) allMorpheBuilds else coreApps + allMorpheBuilds
+        val matched = pool.filter { app ->
             val catOk = when (activeFilter) {
                 MorpheFilterGroup.ALL -> true
                 MorpheFilterGroup.MEDIA -> app.category == StoreCategory.MEDIA || app.category == StoreCategory.MUSIC
@@ -144,18 +146,15 @@ fun MorpheScreen(
                 MorpheFilterGroup.CUSTOMIZATION -> app.category == StoreCategory.CUSTOMIZATION
                 MorpheFilterGroup.UTILITY -> app.category == StoreCategory.UTILITY || app.category == StoreCategory.PRIVACY || app.category == StoreCategory.HEALTH || app.category == StoreCategory.DEVELOPMENT
             }
-            (q.isNotEmpty() || catOk) && SearchMatcher.matches(app, q)
+            val installedOk = !installedOnly || (app.packageName.isNotBlank() && app.packageName in state.installedPackageNames)
+            (q.isNotEmpty() || catOk) && installedOk && SearchMatcher.matches(app, q)
         }
-        if (q.isNotEmpty()) {
-            matched.sortedByDescending { SearchMatcher.score(it, q) }
-        } else {
-            matched
-        }
+        SearchMatcher.sortApps(matched, sortMode, q, state.installedPackageNames)
     }
 
-    val pills = remember {
+    val pills = remember(str) {
         listOf(
-            IosCategoryPillSpec(MorpheFilterGroup.ALL, "All", Icons.Rounded.Apps),
+            IosCategoryPillSpec(MorpheFilterGroup.ALL, str.allFilter, Icons.Rounded.Apps),
             IosCategoryPillSpec(MorpheFilterGroup.MEDIA, "Media", Icons.Rounded.PlayCircleOutline),
             IosCategoryPillSpec(MorpheFilterGroup.SOCIAL, "Social", Icons.Rounded.AutoAwesome),
             IosCategoryPillSpec(MorpheFilterGroup.PRODUCTIVITY, "Productivity", Icons.Rounded.TaskAlt),
@@ -196,6 +195,7 @@ fun MorpheScreen(
                 item("morphe_header") {
                     LargeScreenHeader(
                         title = str.tabMorphe,
+                        subtitle = "$totalMorpheCount",
                         actions = {
                             IosLiquidGlassCircleButton(
                                 onClick = onSyncRepo,
@@ -245,7 +245,7 @@ fun MorpheScreen(
                                     Box(contentAlignment = Alignment.CenterStart) {
                                         if (searchQuery.isEmpty()) {
                                             Text(
-                                                text = "Search Morphe builds (${allMorpheBuilds.size})",
+                                                text = "${str.morpheSearchHint} ($totalMorpheCount)",
                                                 fontSize = 15.sp,
                                                 color = HandsetColors.InkSecondary,
                                                 maxLines = 1,
@@ -282,7 +282,7 @@ fun MorpheScreen(
                     Spacer(Modifier.height(16.dp))
                 }
 
-                if (coreApps.isNotEmpty() && searchQuery.isBlank() && activeFilter == MorpheFilterGroup.ALL) {
+                if (showCoreCard) {
                     item("morphe_core") {
                         IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
                             Column(modifier = Modifier.padding(18.dp)) {
@@ -295,7 +295,7 @@ fun MorpheScreen(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "Required for Patched Apps",
+                                    text = str.morpheCompanionHeading,
                                     color = Color.White,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
@@ -355,6 +355,7 @@ fun MorpheScreen(
                                         StoreActionPill(
                                             isInstalled = installed,
                                             progress = dl,
+                                            packageName = coreApp.packageName,
                                             subtleGetPill = true,
                                             onInstall = { onInstall(coreApp) },
                                             onCancel = { onCancelDownload(coreApp.id) },
@@ -368,24 +369,56 @@ fun MorpheScreen(
                 }
 
                 item("morphe_section_hdr") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (searchQuery.isNotBlank()) "Matching Builds" else "Releases",
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                        )
-                        Text(
-                            text = "${displayedBuilds.size}",
-                            color = HandsetColors.InkSecondary,
-                            fontSize = 14.sp,
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (searchQuery.isNotBlank()) str.morpheMatchingTitle else str.morpheReleasesTitle,
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                            )
+                            Text(
+                                text = "${displayedBuilds.size}",
+                                color = HandsetColors.InkSecondary,
+                                fontSize = 14.sp,
+                            )
+                        }
+                        AppSortChipStrip(
+                            sortMode = sortMode,
+                            onSelectSort = { sortMode = it },
+                            extraTrailingChips = {
+                                Box(
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .clip(CircleShape)
+                                        .background(if (installedOnly) HandsetColors.TrustVerified else Color.White.copy(alpha = 0.08f))
+                                        .border(
+                                            0.5.dp,
+                                            if (installedOnly) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f),
+                                            CircleShape,
+                                        )
+                                        .clickable {
+                                            sounds?.tap()
+                                            installedOnly = !installedOnly
+                                        }
+                                        .padding(horizontal = 13.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = str.morpheInstalledOnly,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (installedOnly) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (installedOnly) Color.White else HandsetColors.InkSecondary,
+                                    )
+                                }
+                            },
                         )
                     }
                 }
@@ -449,6 +482,7 @@ fun MorpheScreen(
                         StoreActionPill(
                             isInstalled = isInstalled,
                             progress = dl,
+                            packageName = app.packageName,
                             subtleGetPill = true,
                             onInstall = { onInstall(app) },
                             onCancel = { onCancelDownload(app.id) },

@@ -143,7 +143,7 @@ fun RadarScreen(
                 item("radar_header") {
                     LargeScreenHeader(
                         title = str.tabRadar,
-                        subtitle = "${state.radarEntries.size} Sources Tracked",
+                        subtitle = "${state.radarEntries.size} ${str.radarTrackedSuffix}",
                         actions = {
                             if (state.radarEntries.isNotEmpty()) {
                                 IosLiquidGlassCircleButton(
@@ -197,7 +197,7 @@ fun RadarScreen(
                                 decorationBox = { inner ->
                                     Box(contentAlignment = Alignment.CenterStart) {
                                         if (searchQuery.isEmpty()) {
-                                            Text("Filter tracked repos…", color = HandsetColors.InkSecondary, fontSize = 15.sp)
+                                            Text(str.radarFilterHint, color = HandsetColors.InkSecondary, fontSize = 15.sp)
                                         }
                                         inner()
                                     }
@@ -394,7 +394,7 @@ fun RadarScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = if (entry.includePreReleases) "Switch to Stable" else "Track Pre-releases",
+                                        text = if (entry.includePreReleases) str.radarSwitchToStable else str.radarTrackPreReleases,
                                         color = HandsetColors.AccentBlue,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
@@ -405,6 +405,7 @@ fun RadarScreen(
                                 StoreActionPill(
                                     isInstalled = isInstalled,
                                     progress = dl,
+                                    packageName = app.packageName,
                                     subtleGetPill = true,
                                     onInstall = { onInstall(app) },
                                     onCancel = { onCancelDownload(app.id) },

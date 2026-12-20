@@ -132,7 +132,7 @@ fun InspectOverlay(
                 val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                 val dest = File(apkDir, "${app.id}_$safeName")
                 statusText = "Downloading APK to inspect…"
-                HttpClientProvider.client.prepareGet(resolved.downloadUrl).execute { resp ->
+                HttpClientProvider.downloadClient.prepareGet(resolved.downloadUrl).execute { resp ->
                     if (!resp.status.isSuccess()) error("HTTP ${resp.status.value}")
                     val total = resp.contentLength() ?: resolved.sizeBytes
                     val ch = resp.bodyAsChannel()

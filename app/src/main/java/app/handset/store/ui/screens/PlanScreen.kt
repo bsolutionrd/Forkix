@@ -158,7 +158,7 @@ fun PlanScreen(
             item("header") {
                 LargeScreenHeader(
                     title = str.tabPlan,
-                    subtitle = "$done / $total Swapped",
+                    subtitle = "$done / $total ${str.planSwappedLabel}",
                     actions = {
                         if (rows.isNotEmpty()) {
                             IosLiquidGlassCircleButton(
@@ -192,14 +192,14 @@ fun PlanScreen(
                     IosGroupedCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Text(
-                                text = "Your Upgrade Plan is Empty",
+                                text = str.planEmptyTitle,
                                 color = Color.White,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Scan your phone or add alternatives from any app page to track swaps and savings.",
+                                text = str.planEmptyBody,
                                 color = HandsetColors.InkSecondary,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
@@ -281,7 +281,7 @@ fun PlanScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Pending Swaps",
+                                text = str.pendingSwapsTitle,
                                 color = Color.White,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
@@ -600,6 +600,7 @@ private fun LazyListScope.planLedgerItems(
                     StoreActionPill(
                         isInstalled = isInstalled,
                         progress = dl ?: AppInstallProgress.Idle,
+                        packageName = app.packageName,
                         doneStyleWhenInstalled = true,
                         onInstall = { onInstall(app) },
                         onCancel = { onCancelDownload(app.id) },

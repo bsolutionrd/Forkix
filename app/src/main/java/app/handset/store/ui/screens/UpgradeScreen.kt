@@ -679,6 +679,7 @@ private fun CategorySwapView(
                             StoreActionPill(
                                 isInstalled = isInstalled,
                                 progress = dl,
+                                packageName = alt.packageName,
                                 subtleGetPill = true,
                                 onInstall = { onInstall(alt) },
                                 onCancel = { onCancelDownload(alt.id) },
@@ -802,6 +803,7 @@ private fun StarterKitDetailView(
                 StoreActionPill(
                     isInstalled = isInstalled,
                     progress = dl,
+                    packageName = app.packageName,
                     subtleGetPill = true,
                     onInstall = { onInstall(app) },
                     onCancel = { onCancelDownload(app.id) },

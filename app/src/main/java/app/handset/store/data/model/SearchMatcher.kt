@@ -132,4 +132,34 @@ object SearchMatcher {
         if (app.isCurated) s += 20
         return s
     }
+
+    /** Shared sort implementation for Store and Morphe directories (0=Recommended, 1=A-Z, 2=Z-A, 3=Verified, 4=Installed). */
+    fun sortApps(
+        apps: List<HandsetAppItem>,
+        sortMode: Int,
+        searchQuery: String,
+        installedPackageNames: Set<String>,
+    ): List<HandsetAppItem> {
+        val q = searchQuery.trim()
+        return when {
+            q.isNotEmpty() && sortMode == 0 -> apps.sortedByDescending { score(it, q) }
+            sortMode == 1 -> apps.sortedBy { it.name.removeSuffix("*").lowercase(Locale.ROOT) }
+            sortMode == 2 -> apps.sortedByDescending { it.name.removeSuffix("*").lowercase(Locale.ROOT) }
+            sortMode == 3 -> apps.sortedWith(
+                compareBy<HandsetAppItem> { it.trustTier.ordinal }
+                    .thenByDescending { it.isRecommended }
+                    .thenBy { it.name.removeSuffix("*").lowercase(Locale.ROOT) },
+            )
+            sortMode == 4 -> apps.sortedWith(
+                compareByDescending<HandsetAppItem> { it.packageName in installedPackageNames }
+                    .thenByDescending { it.isRecommended }
+                    .thenBy { it.name.removeSuffix("*").lowercase(Locale.ROOT) },
+            )
+            else -> apps.sortedWith(
+                compareByDescending<HandsetAppItem> { it.isRecommended }
+                    .thenByDescending { it.isCurated }
+                    .thenBy { it.name.removeSuffix("*").lowercase(Locale.ROOT) },
+            )
+        }
+    }
 }

@@ -31,6 +31,7 @@ import app.handset.store.data.repo.QuizInput
 import app.handset.store.data.repo.ReceiptEngine
 import app.handset.store.data.repo.ReceiptResult
 import app.handset.store.engine.ApkDownloadManager
+import app.handset.store.engine.AppInstallManager
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.engine.DeviceScanReport
 import app.handset.store.engine.DeviceScannerEngine
@@ -126,6 +127,7 @@ data class HandsetUiState(
     val cartridges: List<CartridgeEntity> = emptyList(),
     val installedMatches: List<InstalledAppMatch> = emptyList(),
     val installedPackageNames: Set<String> = emptySet(),
+    val installedVersionsByPackage: Map<String, String> = emptyMap(),
     val downloadStates: Map<String, AppInstallProgress> = emptyMap(),
     val currency: String = "INR",
     val languageTag: String = "",
@@ -238,6 +240,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         val syncStatusText: String = "Offline seed ready",
         val installedMatches: List<InstalledAppMatch> = emptyList(),
         val installedPackageNames: Set<String> = emptySet(),
+        val installedVersionsByPackage: Map<String, String> = emptyMap(),
         val toastMessage: String? = null,
     )
 
@@ -397,6 +400,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             cartridges = cartridges,
             installedMatches = nav.installedMatches,
             installedPackageNames = nav.installedPackageNames,
+            installedVersionsByPackage = nav.installedVersionsByPackage,
             downloadStates = dlStates,
             currency = pref.currency,
             languageTag = pref.languageTag,
@@ -548,6 +552,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             navState.update {
                 it.copy(
                     installedPackageNames = installedKeys,
+                    installedVersionsByPackage = installedMap,
                     installedMatches = matches,
                 )
             }
@@ -595,6 +600,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
                 it.copy(
                     installedMatches = matches,
                     installedPackageNames = installedMap.keys,
+                    installedVersionsByPackage = installedMap,
                 )
             }
         }
@@ -1038,6 +1044,27 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         downloader.startDownloadAndInstall(app)
     }
 
+    fun launchApp(packageName: String) {
+        sounds.tap()
+        if (!AppInstallManager.openApp(getApplication(), packageName)) {
+            showToast("No launcher activity available for this package")
+        }
+    }
+
+    fun uninstallApp(packageName: String) {
+        sounds.tap()
+        if (!AppInstallManager.uninstallApp(getApplication(), packageName)) {
+            showToast("Could not open system uninstaller")
+        }
+    }
+
+    fun openAppSettings(packageName: String) {
+        sounds.tap()
+        if (!AppInstallManager.openAppSettings(getApplication(), packageName)) {
+            showToast("Could not open system app info")
+        }
+    }
+
     fun cancelDownload(appId: String) {
         executePlanJob?.cancel()
         executePlanJob = null
@@ -1058,6 +1085,30 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         showToast("Downloads stopped")
     }
 
+    /**
+     * Installs [apps] one by one, waiting until each download and Android installer prompt
+     * settles (or 90s elapses) before queuing the next item.
+     */
+    private suspend fun installSequentially(
+        apps: List<HandsetAppItem>,
+        onSettled: (suspend (HandsetAppItem, AppInstallProgress?) -> Unit)? = null,
+    ) {
+        for (app in apps) {
+            sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+            downloader.startDownloadAndInstall(app)
+            val settled = kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+                downloader.states.first { states ->
+                    val st = states[app.id]
+                    st != null &&
+                        !st.isActiveDownload &&
+                        st !is AppInstallProgress.Installing
+                }
+            }
+            onSettled?.invoke(app, settled?.get(app.id))
+            refreshLocalDeviceState()
+        }
+    }
+
     fun updateAllBatch(matches: List<InstalledAppMatch>) {
         if (updateAllJob?.isActive == true) {
             cancelAllPlanDownloads()
@@ -1076,27 +1127,15 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
+        val latestByAppId = ordered.associate { it.app.id to it.latestVersion }
         updateAllJob = viewModelScope.launch {
             navState.update { it.copy(isUpdatingAll = true) }
             showToast("Updating ${ordered.size} app${if (ordered.size == 1) "" else "s"} in queue…")
             try {
-                for (match in ordered) {
-                    val app = match.app
-                    sounds.play(HandsetSoundEvent.DOWNLOAD_START)
-                    downloader.startDownloadAndInstall(app)
-                    // Wait until download finishes, and while installer prompt is active (up to 90s)
-                    val settled = kotlinx.coroutines.withTimeoutOrNull(90_000L) {
-                        downloader.states.first { states ->
-                            val st = states[app.id]
-                            st != null &&
-                                !st.isActiveDownload &&
-                                st !is AppInstallProgress.Installing
-                        }
+                installSequentially(ordered.map { it.app }) { app, result ->
+                    if (result is AppInstallProgress.Installed) {
+                        prefs.markUpdateSatisfied(app.packageName, latestByAppId[app.id].orEmpty())
                     }
-                    if (settled?.get(app.id) is AppInstallProgress.Installed) {
-                        prefs.markUpdateSatisfied(app.packageName, match.latestVersion)
-                    }
-                    refreshLocalDeviceState()
                 }
                 checkUpdates()
             } finally {
@@ -1149,14 +1188,11 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         executePlanJob = viewModelScope.launch {
-            showToast("Installing ${toInstall.size} app${if (toInstall.size == 1) "" else "s"}…")
+            showToast("Installing ${toInstall.size} app${if (toInstall.size == 1) "" else "s"} in queue…")
             try {
-                for (app in toInstall) {
-                    sounds.play(HandsetSoundEvent.DOWNLOAD_START)
-                    downloader.startDownloadAndInstall(app)
-                    downloader.states.first { states ->
-                        val st = states[app.id]
-                        st != null && !st.isActiveDownload
+                installSequentially(toInstall) { app, result ->
+                    if (result is AppInstallProgress.Installed) {
+                        dao.setPlanCompleted(app.id, true)
                     }
                 }
             } finally {
@@ -1457,6 +1493,10 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun downloadAllMissingMorphe(apps: List<HandsetAppItem>) {
+        if (executePlanJob?.isActive == true) {
+            cancelAllPlanDownloads()
+            return
+        }
         val installed = uiState.value.installedPackageNames
         val missing = apps.filter { it.packageName.isBlank() || it.packageName !in installed }
         if (missing.isEmpty()) {
@@ -1467,9 +1507,14 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             navState.update { it.copy(pendingUnofficialApp = missing.first()) }
             return
         }
-        missing.forEach { downloader.startDownloadAndInstall(it) }
-        sounds.play(HandsetSoundEvent.DOWNLOAD_START)
-        showToast("Queued ${missing.size} Morphe builds")
+        executePlanJob = viewModelScope.launch {
+            showToast("Queued ${missing.size} Morphe build${if (missing.size == 1) "" else "s"} sequentially…")
+            try {
+                installSequentially(missing)
+            } finally {
+                executePlanJob = null
+            }
+        }
     }
 
     private fun normalizeMorpheToken(raw: String): String =
@@ -1583,12 +1628,28 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         requestInstall(prompt.app)
     }
 
+    fun openManualFeedback() {
+        sounds.tap()
+        viewModelScope.launch {
+            val cfg = repo.fetchFeedbackConfig()
+            if (cfg == null || cfg.endpointUrl.isBlank()) {
+                showToast("Feedback endpoint unavailable offline")
+                return@launch
+            }
+            navState.update {
+                it.copy(feedbackPrompt = FeedbackPromptState(config = cfg, isManual = true))
+            }
+        }
+    }
+
     fun dismissFeedbackPrompt() {
         val prompt = navState.value.feedbackPrompt ?: return
         sounds.tap()
         navState.update { it.copy(feedbackPrompt = null) }
-        viewModelScope.launch {
-            prefs.markFeedbackHandled(prompt.config.id)
+        if (!prompt.isManual) {
+            viewModelScope.launch {
+                prefs.markFeedbackHandled(prompt.config.id)
+            }
         }
     }
 

@@ -3,10 +3,14 @@ package app.handset.store.engine
 import android.content.Context
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.TrustTier
+import app.handset.store.data.network.FallbackDns
 import app.handset.store.data.network.HttpClientProvider
 import app.handset.store.data.repo.CatalogRepository
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.cancel
@@ -17,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -229,21 +234,92 @@ class ApkDownloadManager(
         activeJobs[app.id] = job
     }
 
+    private class HttpDownloadStatusException(val statusCode: Int, message: String) : IllegalStateException(message)
+
+    private fun isRetryableDownloadFailure(t: Throwable): Boolean = when (t) {
+        is CancellationException -> false
+        is HttpDownloadStatusException -> t.statusCode == 408 || t.statusCode == 429 || t.statusCode >= 500
+        else -> true
+    }
+
     private suspend fun downloadStreaming(
         url: String,
         dest: File,
         knownSize: Long,
         onProgress: (Long, Long) -> Unit,
     ) {
-        HttpClientProvider.client.prepareGet(url).execute { response ->
-            if (!response.status.isSuccess()) {
-                error("HTTP ${response.status.value} downloading APK")
+        val maxAttempts = 3
+        var lastError: Throwable? = null
+        for (attempt in 1..maxAttempts) {
+            coroutineContext.ensureActive()
+            if (attempt > 1) {
+                FallbackDns.clearCache()
+                delay(1_200L)
             }
-            val total = response.contentLength() ?: knownSize
+            try {
+                downloadAttempt(url, dest, knownSize, onProgress)
+                return
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                lastError = t
+                if (attempt >= maxAttempts || !isRetryableDownloadFailure(t)) {
+                    throw t
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("Download failed")
+    }
+
+    private suspend fun downloadAttempt(
+        url: String,
+        dest: File,
+        knownSize: Long,
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        val existingBytes = if (dest.exists()) dest.length() else 0L
+        if (knownSize > 0L && existingBytes == knownSize) {
+            onProgress(existingBytes, knownSize)
+            return
+        }
+        val requestOffset = if (existingBytes > 0L && (knownSize <= 0L || existingBytes < knownSize)) {
+            existingBytes
+        } else {
+            if (existingBytes > 0L) dest.delete()
+            0L
+        }
+
+        HttpClientProvider.downloadClient.prepareGet(url) {
+            header(HttpHeaders.UserAgent, "Handset-Android/1.0")
+            if (requestOffset > 0L) {
+                header(HttpHeaders.Range, "bytes=$requestOffset-")
+            }
+        }.execute { response ->
+            if (response.status.value == 416) {
+                dest.delete()
+                throw HttpDownloadStatusException(416, "Range reset needed (HTTP 416)")
+            }
+            if (!response.status.isSuccess()) {
+                throw HttpDownloadStatusException(
+                    response.status.value,
+                    "HTTP ${response.status.value} downloading APK",
+                )
+            }
+            val resuming = response.status == HttpStatusCode.PartialContent && requestOffset > 0L
+            val startBytes = if (resuming) requestOffset else 0L
+            val remainingLength = response.contentLength() ?: 0L
+            val total = when {
+                resuming && remainingLength > 0L -> startBytes + remainingLength
+                !resuming && remainingLength > 0L -> remainingLength
+                else -> knownSize
+            }
             val channel = response.bodyAsChannel()
             val buffer = ByteArray(16 * 1024)
-            var downloaded = 0L
-            FileOutputStream(dest).use { out ->
+            var downloaded = startBytes
+            if (downloaded > 0L) {
+                onProgress(downloaded, total)
+            }
+            FileOutputStream(dest, resuming).use { out ->
                 try {
                     while (!channel.isClosedForRead) {
                         coroutineContext.ensureActive()

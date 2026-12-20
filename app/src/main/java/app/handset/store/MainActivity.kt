@@ -74,6 +74,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import app.handset.store.ui.components.GlassNavTabSpec
 import app.handset.store.ui.components.IosLiquidGlassNavBar
 import app.handset.store.ui.components.LocalHazeState
+import app.handset.store.ui.components.LocalLaunchApp
 import app.handset.store.ui.components.LocalScreenBackdrop
 import app.handset.store.ui.components.MorpheTabIcon
 import app.handset.store.ui.screens.SettingsModalSheet
@@ -310,6 +311,7 @@ private fun HandsetRoot(
             LocalReducedMotion provides state.reducedMotion,
             LocalOpenDetailKey provides activeDetailKey,
             LocalDockVisible provides navShown,
+            LocalLaunchApp provides vm::launchApp,
             LocalScreenBackdrop provides screenBackdrop,
             LocalHazeState provides screenHaze,
         ) {
@@ -474,11 +476,15 @@ private fun HandsetRoot(
                         inPlan = state.planItems.any { it.appId == app.id },
                         bookmarked = app.id in state.bookmarks,
                         isInstalled = app.packageName in state.installedPackageNames,
+                        installedVersion = state.installedVersionsByPackage[app.packageName],
                         progress = state.downloadStates[app.id] ?: AppInstallProgress.Idle,
                         onBack = vm::closeDetail,
                         onToggleBookmark = { vm.toggleBookmark(app.id) },
                         onTogglePlan = { vm.togglePlan(app.id) },
                         onInstall = { vm.requestInstall(app) },
+                        onOpenApp = { vm.launchApp(app.packageName) },
+                        onUninstall = { vm.uninstallApp(app.packageName) },
+                        onOpenAppInfo = { vm.openAppSettings(app.packageName) },
                         onCancelDownload = { vm.cancelDownload(app.id) },
                         onOpenVirusTotal = { vm.openVirusTotal(app) },
                         onOpenInspect = { vm.openInspect(app) },
@@ -744,6 +750,7 @@ private fun HandsetRoot(
         },
         onSetVtKey = vm::saveVirusTotalApiKey,
         onOpenGuide = vm::openBeginnerTutorial,
+        onOpenFeedback = vm::openManualFeedback,
     )
 
     // One-time Unofficial Warning Bottom Sheet
@@ -1033,15 +1040,20 @@ private fun HandsetRoot(
         }
     }
 
-    // Optional Feedback Prompt after 3+ launches
+    // Optional Feedback Prompt after 3+ launches or via Settings -> Send Feedback
     state.feedbackPrompt?.let { fp ->
+        val fbStr = LocalStrings.current
         var draftFeedback by remember(fp.config.id) { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = vm::dismissFeedbackPrompt,
             containerColor = HandsetColors.BgSurface,
             shape = RoundedCornerShape(22.dp),
             title = {
-                Text(fp.config.title, style = HandsetType.CardTitle, color = HandsetColors.InkPrimary)
+                Text(
+                    text = if (fp.isManual) fbStr.sendFeedback else fp.config.title,
+                    style = HandsetType.CardTitle,
+                    color = HandsetColors.InkPrimary,
+                )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1049,7 +1061,7 @@ private fun HandsetRoot(
                     OutlinedTextField(
                         value = draftFeedback,
                         onValueChange = { draftFeedback = it },
-                        placeholder = { Text("Share a suggestion…", color = HandsetColors.InkTelemetry) },
+                        placeholder = { Text(fbStr.feedbackHint, color = HandsetColors.InkTelemetry) },
                         singleLine = false,
                         maxLines = 4,
                         enabled = !fp.submitting,
@@ -1075,7 +1087,7 @@ private fun HandsetRoot(
                     onClick = { vm.submitFeedback(draftFeedback) },
                 ) {
                     Text(
-                        text = if (fp.submitting) "Sending…" else "Send",
+                        text = if (fp.submitting) fbStr.feedbackSending else fbStr.feedbackSend,
                         style = HandsetType.Telemetry,
                         color = HandsetColors.SignalOrange,
                     )
@@ -1086,7 +1098,11 @@ private fun HandsetRoot(
                     enabled = !fp.submitting,
                     onClick = vm::dismissFeedbackPrompt,
                 ) {
-                    Text("Skip", style = HandsetType.Telemetry, color = HandsetColors.InkSecondary)
+                    Text(
+                        text = if (fp.isManual) fbStr.cancelLabel else fbStr.feedbackSkip,
+                        style = HandsetType.Telemetry,
+                        color = HandsetColors.InkSecondary,
+                    )
                 }
             },
         )

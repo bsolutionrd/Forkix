@@ -313,4 +313,40 @@ data class FeedbackPromptState(
     val config: FeedbackPromptConfig,
     val submitting: Boolean = false,
     val error: String? = null,
+    val isManual: Boolean = false,
 )
+
+/**
+ * Single source of truth for which catalog entries belong to the Morphe & patched-APK ecosystem,
+ * ensuring Store's Morphe filter and the dedicated Morphe tab show the exact same apps and counts.
+ */
+object MorpheCatalog {
+    val CORE_COMPANION_IDS: Set<String> = setOf("microG-re", "morphe")
+
+    fun isBlockedBuild(id: String, name: String): Boolean =
+        id == "upm" ||
+            id.startsWith("morphe_asset:") ||
+            id.contains("disney", ignoreCase = true) ||
+            name.contains("disney", ignoreCase = true)
+
+    fun matchesMorpheNaming(id: String, name: String, repoSlug: String = ""): Boolean =
+        id.endsWith("-rvb") ||
+            id.contains("-morphe", ignoreCase = true) ||
+            id.contains("-piko", ignoreCase = true) ||
+            id.contains("-revanced", ignoreCase = true) ||
+            name.contains("Morphe", ignoreCase = true) ||
+            name.contains("Piko", ignoreCase = true) ||
+            name.contains("Patch", ignoreCase = true) ||
+            name.contains("Revance", ignoreCase = true) ||
+            repoSlug.contains("Morphe-Automated-Build-Scripts", ignoreCase = true) ||
+            repoSlug.contains("handset-builds", ignoreCase = true)
+
+    fun isRunnableReleaseBuild(app: HandsetAppItem): Boolean =
+        app.id !in CORE_COMPANION_IDS &&
+            !isBlockedBuild(app.id, app.name) &&
+            app.downloadUrl.startsWith("http", ignoreCase = true) &&
+            matchesMorpheNaming(app.id, app.name, app.repoSlug)
+
+    fun isStoreMorpheFilterMatch(app: HandsetAppItem): Boolean =
+        app.id in CORE_COMPANION_IDS || isRunnableReleaseBuild(app)
+}

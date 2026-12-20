@@ -58,11 +58,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -127,11 +129,15 @@ fun AppDetailScreen(
     inPlan: Boolean,
     @Suppress("UNUSED_PARAMETER") bookmarked: Boolean,
     isInstalled: Boolean,
+    installedVersion: String? = null,
     progress: AppInstallProgress,
     onBack: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onToggleBookmark: () -> Unit,
     onTogglePlan: () -> Unit,
     onInstall: () -> Unit,
+    onOpenApp: () -> Unit = {},
+    onUninstall: () -> Unit = {},
+    onOpenAppInfo: () -> Unit = {},
     onCancelDownload: () -> Unit,
     onOpenVirusTotal: () -> Unit,
     onOpenInspect: () -> Unit,
@@ -165,10 +171,15 @@ fun AppDetailScreen(
 
     val shareApp: () -> Unit = {
         val cleanName = app.name.removeSuffix("*")
-        val shareText = if (app.isCurated) {
-            "Replace ${app.replacesLabel} with $cleanName via handset://plan/v1=${app.shortCode.ifBlank { app.id }}"
-        } else {
-            "Check out $cleanName (${app.packageName}) via handset."
+        val shareText = buildString {
+            if (app.isCurated) {
+                append("Replace ${app.replacesLabel} with $cleanName via handset://plan/v1=${app.shortCode.ifBlank { app.id }}")
+            } else {
+                append("Check out $cleanName (${app.packageName}) via handset.")
+            }
+            if (hostUrl != null) {
+                append("\n$hostUrl")
+            }
         }
         val share = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -280,17 +291,18 @@ fun AppDetailScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    val effectivelyInstalled = progress is AppInstallProgress.Installed || isInstalled
                                     IosAppActionPill(
                                         label = when {
                                             progress is AppInstallProgress.Installing -> "..."
-                                            progress is AppInstallProgress.Installed || isInstalled -> str.btnOpen
-                                            progress is AppInstallProgress.Failed -> "RETRY"
+                                            effectivelyInstalled -> str.btnOpen
+                                            progress is AppInstallProgress.Failed -> str.btnRetry
                                             else -> str.btnGet
                                         },
-                                        variant = if (isInstalled) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
+                                        variant = if (effectivelyInstalled) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
                                         progress = progress,
-                                        enabled = !isInstalled && progress !is AppInstallProgress.Installing,
-                                        onClick = onInstall,
+                                        enabled = progress !is AppInstallProgress.Installing,
+                                        onClick = { if (effectivelyInstalled) onOpenApp() else onInstall() },
                                         onCancel = onCancelDownload,
                                     )
                                     val sideCaption = when {
@@ -365,17 +377,44 @@ fun AppDetailScreen(
                                 onCancel = null,
                             )
                             is AppInstallProgress.Failed -> {
-                                Text(
-                                    text = progress.reason,
-                                    color = HandsetColors.DangerLocked,
-                                    fontSize = 13.sp,
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(HandsetColors.DangerLocked.copy(alpha = 0.14f))
+                                        .border(0.5.dp, HandsetColors.DangerLocked.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = progress.reason,
+                                        color = HandsetColors.DangerLocked,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "Copy",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .clickable {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Error", progress.reason))
+                                                onToast("Error details copied")
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
                             }
                             else -> Unit
                         }
                     }
 
-                    // Secondary pill actions row (Plan, VirusTotal, Source, Inspect)
+                    // Secondary pill actions row (Plan, Uninstall, App Info, VirusTotal, Inspect, Source, Radar)
                     Spacer(Modifier.height(14.dp))
                     Row(
                         modifier = Modifier
@@ -384,24 +423,36 @@ fun AppDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         DetailSecondaryPill(
-                            label = if (inPlan) "In Plan" else "Add to Plan",
+                            label = if (inPlan) str.inPlanLabel else str.addToPlan,
                             icon = if (inPlan) Icons.Rounded.Check else Icons.Rounded.Add,
                             active = inPlan,
                             onClick = onTogglePlan,
                         )
+                        if (isInstalled && app.packageName.isNotBlank()) {
+                            DetailSecondaryPill(
+                                label = str.btnUninstall,
+                                icon = Icons.Rounded.DeleteOutline,
+                                onClick = onUninstall,
+                            )
+                            DetailSecondaryPill(
+                                label = str.btnAppInfo,
+                                icon = Icons.Rounded.Tune,
+                                onClick = onOpenAppInfo,
+                            )
+                        }
                         DetailSecondaryPill(
                             label = "VirusTotal",
                             icon = Icons.Rounded.Security,
                             onClick = onOpenVirusTotal,
                         )
                         DetailSecondaryPill(
-                            label = "APK Info",
+                            label = str.apkInfoLabel,
                             icon = Icons.Rounded.Info,
                             onClick = onOpenInspect,
                         )
                         if (hostUrl != null) {
                             DetailSecondaryPill(
-                                label = "Source",
+                                label = str.sourceLinkLabel,
                                 icon = Icons.Rounded.OpenInNew,
                                 onClick = {
                                     runCatching {
@@ -440,21 +491,21 @@ fun AppDetailScreen(
                     ) {
                         val sizeOrVer = displayAssetTelemetry(app)
                         DetailStatCol(
-                            top = "PACKAGE",
+                            top = str.detailPackageCol,
                             middle = sizeOrVer,
                             bottom = if (sizeOrVer.contains("MB", true)) "APK Size" else "Version",
                             modifier = Modifier.weight(1f),
                         )
                         DetailStatVerticalDivider()
                         DetailStatCol(
-                            top = "SOURCE",
+                            top = str.detailSourceCol,
                             middle = if (app.trustTier == TrustTier.UNOFFICIAL) "Mod" else "FOSS",
                             bottom = if (app.trustTier == TrustTier.UNOFFICIAL) "Community" else "Open Source",
                             modifier = Modifier.weight(1f),
                         )
                         DetailStatVerticalDivider()
                         DetailStatCol(
-                            top = "CATEGORY",
+                            top = str.detailCategoryCol,
                             middle = app.category.label.take(8),
                             bottom = app.effort.badge.lowercase().replaceFirstChar { it.uppercase() },
                             modifier = Modifier.weight(1f),
@@ -493,7 +544,7 @@ fun AppDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Why Switch",
+                                text = str.detailWhySwitch,
                                 color = Color.White,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
@@ -539,7 +590,7 @@ fun AppDetailScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "Preview",
+                            text = str.detailPreview,
                             color = Color.White,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
@@ -633,16 +684,23 @@ fun AppDetailScreen(
                         .padding(horizontal = 20.dp),
                 ) {
                     Text(
-                        text = "Information",
+                        text = str.detailInformation,
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(10.dp))
+                    val versionDisplay = when {
+                        isInstalled && !installedVersion.isNullOrBlank() && app.version.isNotBlank() && installedVersion != app.version ->
+                            "$installedVersion -> ${app.version}"
+                        isInstalled && !installedVersion.isNullOrBlank() ->
+                            "${str.installedBadge} ($installedVersion)"
+                        else -> app.version.ifBlank { "Latest" }
+                    }
                     IosGroupedCard(cornerRadius = 18.dp) {
                         IosGroupedNavigationRow(
                             title = "Version",
-                            valueText = app.version.ifBlank { "Latest" },
+                            valueText = versionDisplay,
                             showChevron = false,
                         )
                         IosGroupedNavigationRow(
@@ -751,12 +809,18 @@ fun AppDetailScreen(
                             scaleY = miniScale
                         },
                 ) {
+                    val stickyInstalled = progress is AppInstallProgress.Installed || isInstalled
                     IosAppActionPill(
-                        label = if (isInstalled) str.btnOpen else str.btnGet,
-                        variant = if (isInstalled) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
+                        label = when {
+                            progress is AppInstallProgress.Installing -> "..."
+                            stickyInstalled -> str.btnOpen
+                            progress is AppInstallProgress.Failed -> str.btnRetry
+                            else -> str.btnGet
+                        },
+                        variant = if (stickyInstalled) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
                         progress = progress,
-                        enabled = !isInstalled && progress !is AppInstallProgress.Installing,
-                        onClick = onInstall,
+                        enabled = progress !is AppInstallProgress.Installing,
+                        onClick = { if (stickyInstalled) onOpenApp() else onInstall() },
                         onCancel = onCancelDownload,
                     )
                 }

@@ -2,7 +2,9 @@ package app.handset.store.engine
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
@@ -12,8 +14,11 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.handset.store.MainActivity
 import app.handset.store.data.local.HandsetDatabase
+import app.handset.store.data.local.UserPreferences
 import app.handset.store.data.repo.CatalogRepository
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 class UpdateCheckWorker(
@@ -24,32 +29,29 @@ class UpdateCheckWorker(
     override suspend fun doWork(): Result {
         val db = HandsetDatabase.get(applicationContext)
         val repo = CatalogRepository(applicationContext, db.dao())
+        val prefs = UserPreferences(applicationContext)
         val installedPkgs = DeviceScannerEngine.getInstalledPackagesMap(applicationContext)
         if (installedPkgs.isEmpty()) return Result.success()
 
-        val cached = db.dao().getCachedApps()
+        val cached = repo.observeAllApps().first()
         val hasSelf = cached.any { it.packageName == CatalogRepository.HANDSET_STORE_PACKAGE }
-        val matchingIds = buildList {
-            addAll(cached.filter { it.packageName in installedPkgs }.map { it.id })
-            if (!hasSelf && CatalogRepository.HANDSET_STORE_PACKAGE in installedPkgs) {
-                add(CatalogRepository.HANDSET_STORE_APP_ID)
-            }
+        val apps = if (hasSelf) {
+            cached
+        } else {
+            cached + repo.selfStoreFallbackItem()
         }
+        val matchingIds = apps.filter { it.packageName in installedPkgs }.map { it.id }
         if (matchingIds.isEmpty()) return Result.success()
 
         val versions = repo.checkLatestVersions(matchingIds)
-        val installedSelfVer = installedPkgs[CatalogRepository.HANDSET_STORE_PACKAGE]
-        val selfHasUpdate = if (!hasSelf && installedSelfVer != null) {
-            val latestSelf = versions[CatalogRepository.HANDSET_STORE_APP_ID].orEmpty()
-            DeviceScannerEngine.computeUpdateState(latestSelf, installedSelfVer).first
-        } else {
-            false
-        }
-        val updatesCount = cached.count { row ->
-            val inst = installedPkgs[row.packageName] ?: return@count false
-            val latest = versions[row.id] ?: return@count false
-            DeviceScannerEngine.computeUpdateState(latest, inst).first
-        } + (if (selfHasUpdate) 1 else 0)
+        val satisfied = prefs.getSatisfiedUpdates()
+        val matches = DeviceScannerEngine.matchInstalledCatalogApps(
+            context = applicationContext,
+            catalogApps = apps,
+            latestVersions = versions,
+            satisfiedUpdates = satisfied,
+        )
+        val updatesCount = matches.count { it.hasUpdate && !it.isPendingBuild }
 
         if (updatesCount > 0) {
             postNotification(updatesCount)
@@ -64,10 +66,17 @@ class UpdateCheckWorker(
             val ch = NotificationChannel(channelId, "App Updates", NotificationManager.IMPORTANCE_LOW)
             nm.createNotificationChannel(ch)
         }
+        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        val contentIntent = PendingIntent.getActivity(applicationContext, 1042, launchIntent, piFlags)
         val notif = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("handset. updates ready")
-            .setContentText("$count open-source app updates available.")
+            .setContentText("$count app update${if (count == 1) "" else "s"} ready to install.")
+            .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
         nm.notify(1042, notif)

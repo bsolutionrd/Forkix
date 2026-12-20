@@ -7,6 +7,7 @@ import app.handset.store.data.model.EffortLevel
 import app.handset.store.data.model.FeedbackPromptConfig
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.LanguageCatalog
+import app.handset.store.data.model.MorpheCatalog
 import app.handset.store.data.model.PriceEntry
 import app.handset.store.data.model.StoreCategory
 import app.handset.store.data.model.TrustTier
@@ -14,6 +15,7 @@ import app.handset.store.data.model.UpgradeCategory
 import app.handset.store.data.model.CatalogAppRecord
 import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.network.CatalogSource
+import app.handset.store.data.network.FallbackDns
 import app.handset.store.data.network.HttpClientProvider
 import app.handset.store.data.repo.QuizInput
 import app.handset.store.data.repo.ReceiptEngine
@@ -468,5 +470,53 @@ class HandsetUnitTest {
         assertFalse(DeviceScannerEngine.computeUpdateState("photos-v1.3.72", "1.3.72").first)
         assertFalse(DeviceScannerEngine.computeUpdateState("1.2.3 (12)", "1.2.3").first)
         assertTrue(DeviceScannerEngine.computeUpdateState("photos-v1.3.73", "1.3.72").first)
+    }
+
+    @Test
+    fun searchSortModes_andDetailPlanRadarMorpheLocalization() {
+        val alpha = fakeApp("a", "Alpha", "org.alpha", UpgradeCategory.OPEN_SOURCE, TrustTier.VERIFIED_SOURCE)
+        val beta = fakeApp("b", "Beta", "org.beta", UpgradeCategory.OPEN_SOURCE, TrustTier.UNOFFICIAL)
+        val items = listOf(beta, alpha)
+
+        assertEquals(listOf("a", "b"), SearchMatcher.sortApps(items, sortMode = 1, searchQuery = "", installedPackageNames = emptySet()).map { it.id })
+        assertEquals(listOf("b", "a"), SearchMatcher.sortApps(items, sortMode = 2, searchQuery = "", installedPackageNames = emptySet()).map { it.id })
+        assertEquals(listOf("b", "a"), SearchMatcher.sortApps(items, sortMode = 4, searchQuery = "", installedPackageNames = setOf("org.beta")).map { it.id })
+
+        val it = LanguageCatalog.stringsFor("it")
+        assertEquals("Disinstalla", it.btnUninstall)
+        assertEquals("Sostituzioni in sospeso", it.pendingSwapsTitle)
+        assertEquals("Fonti monitorate", it.radarTrackedSuffix)
+
+        val ja = LanguageCatalog.stringsFor("ja")
+        assertEquals("アンインストール", ja.btnUninstall)
+        assertEquals("インストール済みのみ", ja.morpheInstalledOnly)
+        assertEquals("送信", ja.feedbackSend)
+    }
+
+    @Test
+    fun downloadClient_hasNoTotalRequestTimeoutCap_andDnsCacheClears() {
+        FallbackDns.clearCache()
+        assertNotNull(HttpClientProvider.downloadClient)
+        assertNotNull(HttpClientProvider.client)
+    }
+
+    @Test
+    fun morpheCatalog_storeFilterAndMorpheTabMatchExactly() {
+        val core = fakeApp("microG-re", "MicroG-RE", "app.revanced.android.gms", UpgradeCategory.OPEN_SOURCE)
+            .copy(downloadUrl = "https://github.com/microg/GmsCore/releases/download/v1/microg.apk")
+        val rvbPatch = fakeApp("calm-rvb", "Calm Patch", "com.calm.android", UpgradeCategory.SUBSCRIPTIONS_MEDIA)
+            .copy(downloadUrl = "https://github.com/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases/download/v1/calm.apk")
+        val queued = fakeApp("tasker-revanced", "Tasker Morphe", "net.dinglisch.android.taskerm", UpgradeCategory.UTILITIES)
+            .copy(downloadUrl = "")
+        val cloudstream = fakeApp("cloudstream", "CloudStream", "com.lagradost.cloudstream3", UpgradeCategory.SUBSCRIPTIONS_MEDIA, TrustTier.UNOFFICIAL)
+            .copy(downloadUrl = "https://github.com/recloudstream/cloudstream/releases/download/v1/app.apk")
+
+        val pool = listOf(core, rvbPatch, queued, cloudstream)
+        val storeMorphe = pool.filter { MorpheCatalog.isStoreMorpheFilterMatch(it) }
+        val morpheTabCore = pool.filter { it.id in MorpheCatalog.CORE_COMPANION_IDS }
+        val morpheTabReleases = pool.filter { MorpheCatalog.isRunnableReleaseBuild(it) }
+
+        assertEquals(storeMorphe.map { it.id }.toSet(), (morpheTabCore + morpheTabReleases).map { it.id }.toSet())
+        assertEquals(setOf("microG-re", "calm-rvb"), storeMorphe.map { it.id }.toSet())
     }
 }

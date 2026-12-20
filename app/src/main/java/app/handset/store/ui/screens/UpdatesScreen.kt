@@ -453,6 +453,7 @@ fun UpdatesScreen(
                                     StoreActionPill(
                                         isInstalled = isInstalled,
                                         progress = dl,
+                                        packageName = app.packageName,
                                         subtleGetPill = true,
                                         onInstall = { onInstall(app) },
                                         onCancel = { onCancelDownload(app.id) },

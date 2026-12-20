@@ -53,6 +53,9 @@ import app.handset.store.ui.theme.HandsetType
 /** Current floating dock visibility, consumed by scroll-to-top buttons and sheets. */
 val LocalDockVisible = compositionLocalOf { true }
 
+/** App launcher callback provided at root so OPEN pills work on every screen without prop-drilling. */
+val LocalLaunchApp = compositionLocalOf<(String) -> Unit> { {} }
+
 /**
  * Corner radii for grouped list items: 16.dp outer corners and 4.dp inner gaps.
  */

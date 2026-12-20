@@ -31,6 +31,10 @@ import java.util.concurrent.TimeUnit
  */
 object FallbackDns : Dns {
     private val cache = ConcurrentHashMap<String, Pair<Long, List<InetAddress>>>()
+
+    fun clearCache() {
+        cache.clear()
+    }
     private val dohClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -116,11 +120,44 @@ object HttpClientProvider {
                     connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
                     connectTimeout(10, TimeUnit.SECONDS)
                     readTimeout(25, TimeUnit.SECONDS)
+                    retryOnConnectionFailure(true)
                     followRedirects(true)
                 }
             }
             install(HttpTimeout) {
                 requestTimeoutMillis = 30_000L
+                connectTimeoutMillis = 10_000L
+                socketTimeoutMillis = 25_000L
+            }
+        }
+    }
+
+    /**
+     * Dedicated streaming client for APK binaries: no total wall-clock request cap so large
+     * downloads over slower mobile/VPN links finish cleanly; stalls still time out after 60s of zero bytes.
+     */
+    val downloadClient: HttpClient by lazy {
+        HttpClient(OkHttp) {
+            engine {
+                config {
+                    dns(FallbackDns)
+                    dispatcher(Dispatcher().apply {
+                        maxRequests = 16
+                        maxRequestsPerHost = 6
+                    })
+                    connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+                    connectTimeout(20, TimeUnit.SECONDS)
+                    readTimeout(60, TimeUnit.SECONDS)
+                    writeTimeout(30, TimeUnit.SECONDS)
+                    callTimeout(0, TimeUnit.SECONDS)
+                    retryOnConnectionFailure(true)
+                    followRedirects(true)
+                    followSslRedirects(true)
+                }
+            }
+            install(HttpTimeout) {
+                connectTimeoutMillis = 20_000L
+                socketTimeoutMillis = 60_000L
             }
         }
     }
