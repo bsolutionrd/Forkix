@@ -16,8 +16,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 sealed interface InstallEvent {
-    data class Success(val packageName: String) : InstallEvent
-    data class Failure(val packageName: String, val message: String) : InstallEvent
+    val packageName: String
+    val appId: String
+
+    data class Success(override val packageName: String, override val appId: String = "") : InstallEvent
+    data class Failure(override val packageName: String, val message: String, override val appId: String = "") : InstallEvent
 }
 
 object InstallEvents {
@@ -33,27 +36,45 @@ class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME).orEmpty()
-        when (status) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+        val appId = intent.getStringExtra(AppInstallManager.EXTRA_APP_ID).orEmpty()
+        try {
+            when (status) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                    }
+                    val opened = if (confirmIntent == null) {
+                        false
+                    } else {
+                        runCatching {
+                            confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(confirmIntent)
+                        }.isSuccess
+                    }
+                    if (!opened) {
+                        InstallEvents.emit(
+                            InstallEvent.Failure(
+                                pkg,
+                                "Android blocked the install prompt. Open Handset Store and tap Install again.",
+                                appId,
+                            ),
+                        )
+                    }
                 }
-                if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(confirmIntent)
+                PackageInstaller.STATUS_SUCCESS -> {
+                    InstallEvents.emit(InstallEvent.Success(pkg, appId))
+                }
+                else -> {
+                    val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                        ?: "Installation cancelled or failed ($status)"
+                    InstallEvents.emit(InstallEvent.Failure(pkg, msg, appId))
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> {
-                InstallEvents.emit(InstallEvent.Success(pkg))
-            }
-            else -> {
-                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                    ?: "Installation cancelled or failed ($status)"
-                InstallEvents.emit(InstallEvent.Failure(pkg, msg))
-            }
+        } catch (t: Throwable) {
+            InstallEvents.emit(InstallEvent.Failure(pkg, t.message ?: "Install callback failed", appId))
         }
     }
 }
@@ -63,11 +84,14 @@ class InstallResultReceiver : BroadcastReceiver() {
  * silent Shizuku installs with clean fallback to system PackageInstaller sessions.
  */
 object AppInstallManager {
+    const val EXTRA_APP_ID = "app.handset.store.extra.APP_ID"
+
     suspend fun installApk(
         context: Context,
         apkFile: File,
         expectedPackage: String,
         useShizuku: Boolean = false,
+        appId: String = "",
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val parts = Bundles.parts(context, apkFile).ifEmpty { listOf(apkFile) }
@@ -75,7 +99,7 @@ object AppInstallManager {
                 val shizukuRes = ShizukuInstaller.installParts(context, parts)
                 if (shizukuRes.isSuccess) {
                     if (expectedPackage.isNotBlank()) {
-                        InstallEvents.emit(InstallEvent.Success(expectedPackage))
+                        InstallEvents.emit(InstallEvent.Success(expectedPackage, appId))
                     }
                     return@runCatching
                 }
@@ -103,7 +127,9 @@ object AppInstallManager {
                     }
                 }
 
-                val callbackIntent = Intent(context, InstallResultReceiver::class.java)
+                val callbackIntent = Intent(context, InstallResultReceiver::class.java).apply {
+                    putExtra(EXTRA_APP_ID, appId)
+                }
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)

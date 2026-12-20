@@ -128,13 +128,17 @@ class RadarRepository(private val dao: HandsetDao) {
                 existing?.name ?: resolved?.repoTitle?.ifBlank { null } ?: slug.substringAfter('/')
             }
             val author = slug.substringBefore('/').ifBlank { "Upstream" }
+            val defaultPackage = if (kind == RadarSourceKind.FDROID) slug else ""
+            val packageName = customPackage.trim()
+                .ifBlank { existing?.packageName.orEmpty() }
+                .ifBlank { defaultPackage }
             val entity = OrbitRepoEntity(
                 id = existing?.id ?: radarId,
                 name = name,
                 author = author,
                 repoUrl = cleanUrl,
                 sourceKind = kind.label,
-                packageName = customPackage.trim().ifBlank { existing?.packageName.orEmpty() },
+                packageName = packageName,
                 latestVersion = resolved?.version ?: existing?.latestVersion ?: "Latest",
                 sizeLabel = resolved?.sizeLabel ?: existing?.sizeLabel.orEmpty(),
                 downloadUrl = resolved?.apkUrl ?: existing?.downloadUrl.orEmpty(),
@@ -181,6 +185,14 @@ class RadarRepository(private val dao: HandsetDao) {
 
     suspend fun removeRepo(id: String) = withContext(Dispatchers.IO) {
         dao.deleteOrbitRepo(id)
+    }
+
+    suspend fun fillPackageNameIfBlank(id: String, packageName: String) = withContext(Dispatchers.IO) {
+        if (packageName.isBlank()) return@withContext
+        val existing = dao.getOrbitRepos().firstOrNull { it.id == id } ?: return@withContext
+        if (existing.packageName.isBlank()) {
+            dao.upsertOrbitRepo(existing.copy(packageName = packageName))
+        }
     }
 
     suspend fun togglePreRelease(entry: OrbitRepoEntity): OrbitRepoEntity {
@@ -356,10 +368,15 @@ class RadarRepository(private val dao: HandsetDao) {
             val n = it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)
             n.endsWith(".apk") || n.endsWith(".apks") || n.endsWith(".xapk") || n.endsWith(".apkm")
         }
-        return apks.firstOrNull { "arm64" in (it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)) }
-            ?: apks.firstOrNull { "universal" in (it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)) }
-            ?: apks.firstOrNull { "armeabi" !in (it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)) }
-            ?: apks.firstOrNull()
+        // F-Droid flavors can ship under a different package name, so use the regular build when both exist.
+        val nonFdroid = apks.filter {
+            "fdroid" !in it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)
+        }
+        val pool = nonFdroid.ifEmpty { apks }
+        return pool.firstOrNull { "arm64" in (it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)) }
+            ?: pool.firstOrNull { "universal" in (it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)) }
+            ?: pool.firstOrNull { "armeabi" !in (it["name"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase(Locale.ROOT)) }
+            ?: pool.firstOrNull()
     }
 
     private fun formatBytes(bytes: Long): String {

@@ -69,16 +69,25 @@ class ApkDownloadManager(
     private val activeFiles = ConcurrentHashMap<String, File>()
     private val completedApkFiles = ConcurrentHashMap<String, CompletedApk>()
     private val pkgToAppId = ConcurrentHashMap<String, String>()
+    private val installWatchdogs = ConcurrentHashMap<String, Job>()
 
     init {
         refreshLeftoverApkCount()
         scope.launch {
             InstallEvents.events.collect { ev ->
+                val id = ev.appId.ifBlank { pkgToAppId[ev.packageName].orEmpty() }
+                if (id.isNotBlank()) installWatchdogs.remove(id)?.cancel()
                 when (ev) {
-                    is InstallEvent.Success -> updateStateByPkg(ev.packageName, AppInstallProgress.Installed)
+                    is InstallEvent.Success -> updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Installed)
                     is InstallEvent.Failure -> {
                         completedApkFiles.remove(ev.packageName)?.file?.delete()
-                        updateStateByPkg(ev.packageName, AppInstallProgress.Failed(ev.message))
+                        if (ev.appId.isNotBlank()) {
+                            completedApkFiles.entries.firstOrNull { it.value.appId == ev.appId }?.let { entry ->
+                                entry.value.file.delete()
+                                completedApkFiles.remove(entry.key)
+                            }
+                        }
+                        updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Failed(ev.message))
                     }
                 }
                 refreshLeftoverApkCount()
@@ -90,6 +99,7 @@ class ApkDownloadManager(
 
     companion object {
         private val unsafeFileChars = Regex("[^A-Za-z0-9._-]")
+        private const val INSTALL_CALLBACK_TIMEOUT_MS = 5 * 60 * 1000L
 
         // Catalog and Radar IDs can contain '/' or ':', which would split the cache path into folders.
         fun cacheKey(appId: String): String = appId.replace(unsafeFileChars, "_")
@@ -144,12 +154,28 @@ class ApkDownloadManager(
         _states.update { it + (appId to state) }
     }
 
-    private fun updateStateByPkg(pkg: String, state: AppInstallProgress) {
-        val id = pkgToAppId[pkg] ?: return
+    private fun updateStateByEvent(appId: String, pkg: String, state: AppInstallProgress) {
+        val id = appId.ifBlank { pkgToAppId[pkg] } ?: return
         setState(id, state)
     }
 
+    // If the system installer never sends a result, drop out of Installing instead of hanging at 98%.
+    private fun armInstallWatchdog(appId: String) {
+        installWatchdogs.remove(appId)?.cancel()
+        installWatchdogs[appId] = scope.launch {
+            delay(INSTALL_CALLBACK_TIMEOUT_MS)
+            if (_states.value[appId] == AppInstallProgress.Installing) {
+                setState(
+                    appId,
+                    AppInstallProgress.Failed("Android didn't confirm the install. Check the app drawer, then try again."),
+                )
+            }
+            installWatchdogs.remove(appId)
+        }
+    }
+
     fun cancelDownload(appId: String) {
+        installWatchdogs.remove(appId)?.cancel()
         activeJobs.remove(appId)?.cancel()
         activeFiles.remove(appId)?.delete()
         setState(appId, AppInstallProgress.Idle)
@@ -159,10 +185,12 @@ class ApkDownloadManager(
     fun cancelAllDownloads() {
         val ids = activeJobs.keys.toList()
         ids.forEach { id ->
+            installWatchdogs.remove(id)?.cancel()
             activeJobs.remove(id)?.cancel()
             activeFiles.remove(id)?.delete()
             setState(id, AppInstallProgress.Idle)
         }
+        installWatchdogs.clear()
         _states.update { current ->
             current.mapValues { (_, st) ->
                 if (st.isActiveDownload || st is AppInstallProgress.Installing) AppInstallProgress.Idle else st
@@ -173,7 +201,9 @@ class ApkDownloadManager(
 
     fun startDownloadAndInstall(app: HandsetAppItem) {
         activeJobs.remove(app.id)?.cancel()
-        pkgToAppId[app.packageName] = app.id
+        if (app.packageName.isNotBlank()) {
+            pkgToAppId[app.packageName] = app.id
+        }
         setState(app.id, AppInstallProgress.Resolving)
 
         val job = scope.launch {
@@ -205,6 +235,14 @@ class ApkDownloadManager(
                 }
 
                 coroutineContext.ensureActive()
+                val effectivePackage = app.packageName.ifBlank {
+                    runCatching {
+                        context.packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)?.packageName
+                    }.getOrNull().orEmpty()
+                }
+                if (effectivePackage.isNotBlank()) {
+                    pkgToAppId[effectivePackage] = app.id
+                }
                 setState(app.id, AppInstallProgress.VerifyingSignature)
                 if (app.trustTier == TrustTier.VERIFIED_SOURCE && app.signingFingerprint.isNotBlank()) {
                     val sig = SignatureVerifier.verify(context, targetFile, app.signingFingerprint)
@@ -215,7 +253,7 @@ class ApkDownloadManager(
 
                 coroutineContext.ensureActive()
                 setState(app.id, AppInstallProgress.Installing)
-                completedApkFiles[app.packageName] = CompletedApk(
+                completedApkFiles[effectivePackage.ifBlank { app.packageName }] = CompletedApk(
                     appId = app.id,
                     appName = app.name.removeSuffix("*"),
                     file = targetFile,
@@ -223,9 +261,11 @@ class ApkDownloadManager(
                 AppInstallManager.installApk(
                     context = context,
                     apkFile = targetFile,
-                    expectedPackage = app.packageName,
+                    expectedPackage = effectivePackage,
                     useShizuku = useShizuku,
+                    appId = app.id,
                 ).getOrThrow()
+                armInstallWatchdog(app.id)
             } catch (ce: CancellationException) {
                 targetFile?.delete()
                 setState(app.id, AppInstallProgress.Idle)

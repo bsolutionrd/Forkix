@@ -472,19 +472,21 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
                         if (!targetVersion.isNullOrBlank()) {
                             prefs.markUpdateSatisfied(pkg, targetVersion)
                         }
+                        val completed = downloader.takeCompletedApk(pkg)
+                        if (completed != null && pkg.isNotBlank()) {
+                            radarRepo.fillPackageNameIfBlank(completed.appId, pkg)
+                        }
                         refreshLocalDeviceState()
-                        downloader.takeCompletedApk(pkg)?.let { completed ->
-                            if (completed.file.exists()) {
-                                navState.update {
-                                    it.copy(
-                                        pendingApkCleanup = ApkCleanupPrompt(
-                                            appId = completed.appId,
-                                            appName = completed.appName,
-                                            filePath = completed.file.absolutePath,
-                                            sizeBytes = completed.file.length(),
-                                        ),
-                                    )
-                                }
+                        if (completed != null && completed.file.exists()) {
+                            navState.update {
+                                it.copy(
+                                    pendingApkCleanup = ApkCleanupPrompt(
+                                        appId = completed.appId,
+                                        appName = completed.appName,
+                                        filePath = completed.file.absolutePath,
+                                        sizeBytes = completed.file.length(),
+                                    ),
+                                )
                             }
                         }
                     }

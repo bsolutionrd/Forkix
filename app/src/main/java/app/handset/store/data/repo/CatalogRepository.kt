@@ -857,7 +857,10 @@ class CatalogRepository(
         }
 
         val deviceAbis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
-        val scored = kwFiltered.map { asset ->
+        // F-Droid flavors can ship under a different package name, so use the regular build when both exist.
+        val nonFdroid = kwFiltered.filter { "fdroid" !in it.name.lowercase(Locale.ROOT) }
+        val pool = nonFdroid.ifEmpty { kwFiltered }
+        val scored = pool.map { asset ->
             val lower = asset.name.lowercase(Locale.ROOT)
             var score = 0
             var abiLabel = "universal"
@@ -882,7 +885,6 @@ class CatalogRepository(
                     abiLabel = "other-abi"
                 }
             }
-            if (lower.contains("foss") || lower.contains("fdroid")) score += 5
             asset.copy(abiLabel = abiLabel) to score
         }
 

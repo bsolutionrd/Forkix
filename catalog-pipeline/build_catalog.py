@@ -358,6 +358,11 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
         prefix_hits = [a for a in hits if (a.get("name") or "").lower().startswith(kw)]
         candidates = prefix_hits or hits
 
+    # F-Droid flavors can ship under a different package name, so use the regular build when both exist.
+    non_fdroid = [a for a in candidates if "fdroid" not in (a.get("name") or "").lower()]
+    if non_fdroid:
+        candidates = non_fdroid
+
     def score(asset: dict) -> int:
         name = (asset.get("name") or "").lower()
         base = 55
@@ -370,6 +375,8 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
                     break
         if "-legacy" in name or "_legacy" in name:
             base -= 25
+        if "-lite" in name or "_lite" in name:
+            base -= 15
         return base
 
     return max(candidates, key=score)
@@ -606,7 +613,10 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
         else:
             return None, None, rel_info, f"{source['id']}: {exc}"
 
-    if not allow_pending and not download_url.lower().split("?")[0].endswith(".apk"):
+    # Never publish an entry that has nothing to download. allow_pending entries come back on their own once an upstream build appears.
+    if not download_url:
+        return None, None, rel_info, None
+    if not download_url.lower().split("?")[0].endswith(".apk"):
         return None, None, rel_info, f"{source['id']}: resolved non-apk url {download_url}"
 
     entry_repo = repo if kind in ("github", "gitlab", "codeberg") else ""

@@ -3363,7 +3363,7 @@
     {
       "id": "japanese-interval-walking",
       "name": "Japanese Interval Walking",
-      "package": "com.aistudio.intervalwalking.jwpfqr",
+      "package": "com.premkumar.jiwtracker",
       "category": "health",
       "author": "premkumar-1122",
       "icon": "https://raw.githubusercontent.com/premkumar-1122/Japanese-Interval-Walking/main/app%2Fsrc%2Fmain%2Fres%2Fdrawable%2Fjiw.png",
@@ -6916,7 +6916,7 @@
     {
       "id": "simplelogin",
       "name": "SimpleLogin",
-      "package": "io.simplelogin.android.fdroid",
+      "package": "io.simplelogin.android",
       "category": "privacy",
       "author": "simple-login",
       "icon": "https://raw.githubusercontent.com/simple-login/Simple-Login-Android/refs/heads/master/fastlane/metadata/android/en-US/images/icon.png",
