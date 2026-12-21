@@ -109,6 +109,7 @@ import app.handset.store.ui.components.IosProgressiveStatusBarBlur
 import app.handset.store.ui.components.WavyDownloadBar
 import app.handset.store.ui.components.optimizedImageUrl
 import app.handset.store.ui.theme.HandsetColors
+import app.handset.store.ui.theme.LocalAppThemeStyle
 import app.handset.store.ui.theme.LocalHandsetSounds
 import app.handset.store.ui.theme.LocalStrings
 import app.handset.store.ui.theme.ScrollTickEffect
@@ -207,6 +208,7 @@ fun AppDetailScreen(
         label = "detailMiniScale",
     )
 
+    val useGlassBlur = LocalAppThemeStyle.current.usesGlassBlur
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -216,8 +218,13 @@ fun AppDetailScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(detailHaze)
-                .layerBackdrop(detailBackdrop)
+                .then(
+                    if (useGlassBlur) {
+                        Modifier.hazeSource(detailHaze).layerBackdrop(detailBackdrop)
+                    } else {
+                        Modifier
+                    },
+                )
                 .background(Color.Black),
             contentPadding = PaddingValues(
                 top = statusTop + 62.dp,

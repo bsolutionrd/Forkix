@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
@@ -66,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.data.local.CartridgeEntity
+import app.handset.store.data.model.AbiChoice
+import app.handset.store.data.model.AppThemeStyle
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.LanguageCatalog
 import app.handset.store.engine.AppInstallProgress
@@ -469,6 +473,17 @@ fun UpdatesScreen(
                                 IosSectionTitle(str.appearanceLocaleSection)
                                 IosGroupedCard {
                                     IosGroupedNavigationRow(
+                                        title = str.themeLabel,
+                                        valueText = when (state.themeStyle) {
+                                            AppThemeStyle.LIQUID_GLASS -> str.themeLiquidGlass
+                                            AppThemeStyle.NORMAL -> str.themeNormal
+                                            AppThemeStyle.MATERIAL -> str.themeMaterial
+                                        },
+                                        icon = Icons.Rounded.Palette,
+                                        iconBg = Color(0xFFBF5AF2),
+                                        onClick = onOpenSettings,
+                                    )
+                                    IosGroupedNavigationRow(
                                         title = "${str.languageLabel} & ${str.currencyLabel}",
                                         valueText = "${LanguageCatalog.displayName(state.languageTag, str.systemDefaultLabel)} · ${state.currency}",
                                         icon = Icons.Rounded.Language,
@@ -541,6 +556,18 @@ fun UpdatesScreen(
                                     }
                                 }
                                 IosGroupedCard {
+                                    val recommendedAbi = remember { AbiChoice.recommendedForDevice() }
+                                    IosGroupedNavigationRow(
+                                        title = str.abiPreferenceLabel,
+                                        valueText = if (state.abiPreference == AbiChoice.AUTO) {
+                                            "Auto (${recommendedAbi.shortLabel})"
+                                        } else {
+                                            state.abiPreference.shortLabel
+                                        },
+                                        icon = Icons.Rounded.Memory,
+                                        iconBg = Color(0xFF30D158),
+                                        onClick = onOpenSettings,
+                                    )
                                     IosGroupedNavigationRow(
                                         title = "${str.shizukuAutoInstall} ($shizukuStatus)",
                                         icon = Icons.Rounded.Bolt,
@@ -796,6 +823,29 @@ private fun LazyListScope.updateLedgerRows(
                         progress = progress,
                         onInstall = { onInstall(match.app) },
                         onCancel = { onCancelDownload(match.app.id) },
+                    )
+                }
+                progress is AppInstallProgress.Installing -> {
+                    IosAppActionPill(
+                        label = "...",
+                        variant = ActionPillVariant.MUTED,
+                        progress = progress,
+                        enabled = false,
+                        onClick = {},
+                    )
+                }
+                progress is AppInstallProgress.ReadyToInstall -> {
+                    IosAppActionPill(
+                        label = str.btnInstallCached,
+                        variant = ActionPillVariant.PRIMARY_BLUE,
+                        onClick = { onInstall(match.app) },
+                    )
+                }
+                progress is AppInstallProgress.Failed -> {
+                    IosAppActionPill(
+                        label = str.btnRetry,
+                        variant = ActionPillVariant.PRIMARY_BLUE,
+                        onClick = { onInstall(match.app) },
                     )
                 }
                 match.isPendingBuild -> {

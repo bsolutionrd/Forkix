@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
@@ -58,7 +60,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.handset.store.BuildConfig
+import app.handset.store.data.model.AbiChoice
+import app.handset.store.data.model.AppThemeStyle
 import app.handset.store.data.model.CurrencyCatalog
+import app.handset.store.data.model.HandsetStrings
 import app.handset.store.data.model.LanguageCatalog
 import app.handset.store.ui.HandsetUiState
 import app.handset.store.ui.components.IosExpandableSheetOverlay
@@ -75,6 +80,14 @@ private enum class SettingsSubRoute {
     MAIN,
     LANGUAGE,
     CURRENCY,
+    THEME,
+    ABI,
+}
+
+private fun themeLabelFor(style: AppThemeStyle, str: HandsetStrings): String = when (style) {
+    AppThemeStyle.LIQUID_GLASS -> str.themeLiquidGlass
+    AppThemeStyle.NORMAL -> str.themeNormal
+    AppThemeStyle.MATERIAL -> str.themeMaterial
 }
 
 @Composable
@@ -84,6 +97,8 @@ fun SettingsModalSheet(
     onDismiss: () -> Unit,
     onSelectLanguage: (String) -> Unit,
     onSelectCurrency: (String) -> Unit,
+    onSelectThemeStyle: (AppThemeStyle) -> Unit,
+    onSelectAbiPreference: (AbiChoice) -> Unit,
     onToggleSound: () -> Unit,
     onToggleReducedMotion: () -> Unit,
     onToggleShizuku: () -> Unit,
@@ -105,6 +120,8 @@ fun SettingsModalSheet(
         SettingsSubRoute.MAIN -> str.settingsTitle
         SettingsSubRoute.LANGUAGE -> str.languageLabel
         SettingsSubRoute.CURRENCY -> str.currencyLabel
+        SettingsSubRoute.THEME -> str.themeLabel
+        SettingsSubRoute.ABI -> str.abiPreferenceLabel
     }
 
     IosExpandableSheetOverlay(
@@ -155,6 +172,13 @@ fun SettingsModalSheet(
                             IosSectionTitle(str.appearanceLocaleSection)
                             IosGroupedCard {
                                 IosGroupedNavigationRow(
+                                    title = str.themeLabel,
+                                    valueText = themeLabelFor(state.themeStyle, str),
+                                    icon = Icons.Rounded.Palette,
+                                    iconBg = Color(0xFFBF5AF2),
+                                    onClick = { subRoute = SettingsSubRoute.THEME },
+                                )
+                                IosGroupedNavigationRow(
                                     title = str.languageLabel,
                                     valueText = LanguageCatalog.displayName(state.languageTag, str.systemDefaultLabel),
                                     icon = Icons.Rounded.Language,
@@ -198,8 +222,20 @@ fun SettingsModalSheet(
                         }
 
                         item("sec_installer") {
+                            val recommendedAbi = remember { AbiChoice.recommendedForDevice() }
                             IosSectionTitle(str.installerSafetySection)
                             IosGroupedCard {
+                                IosGroupedNavigationRow(
+                                    title = str.abiPreferenceLabel,
+                                    valueText = if (state.abiPreference == AbiChoice.AUTO) {
+                                        "Auto (${recommendedAbi.shortLabel})"
+                                    } else {
+                                        state.abiPreference.shortLabel
+                                    },
+                                    icon = Icons.Rounded.Memory,
+                                    iconBg = Color(0xFF30D158),
+                                    onClick = { subRoute = SettingsSubRoute.ABI },
+                                )
                                 IosGroupedNavigationRow(
                                     title = str.shizukuAutoInstall,
                                     icon = Icons.Rounded.Bolt,
@@ -372,6 +408,96 @@ fun SettingsModalSheet(
                                         showDivider = idx < filtered.lastIndex,
                                         onClick = {
                                             onSelectCurrency(opt.code)
+                                            subRoute = SettingsSubRoute.MAIN
+                                        },
+                                        trailing = {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = HandsetColors.AccentBlue,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsSubRoute.THEME -> {
+                    val themeOptions = remember(str) {
+                        listOf(
+                            Triple(AppThemeStyle.LIQUID_GLASS, str.themeLiquidGlass, str.themeLiquidGlassDesc),
+                            Triple(AppThemeStyle.NORMAL, str.themeNormal, str.themeNormalDesc),
+                            Triple(AppThemeStyle.MATERIAL, str.themeMaterial, str.themeMaterialDesc),
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
+                    ) {
+                        item("theme_card") {
+                            IosGroupedCard {
+                                themeOptions.forEachIndexed { idx, (style, name, desc) ->
+                                    val selected = state.themeStyle == style
+                                    IosGroupedNavigationRow(
+                                        title = name,
+                                        valueText = desc,
+                                        showChevron = false,
+                                        showDivider = idx < themeOptions.lastIndex,
+                                        onClick = {
+                                            onSelectThemeStyle(style)
+                                            subRoute = SettingsSubRoute.MAIN
+                                        },
+                                        trailing = {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = HandsetColors.AccentBlue,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsSubRoute.ABI -> {
+                    val recommendedAbi = remember { AbiChoice.recommendedForDevice() }
+                    val deviceAbisText = remember { android.os.Build.SUPPORTED_ABIS.joinToString(", ") }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
+                    ) {
+                        item("abi_device_info") {
+                            Text(
+                                text = "${str.abiRecommendedBadge}: ${recommendedAbi.label} ($deviceAbisText)",
+                                color = Color(0xFF30D158),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                            )
+                        }
+                        item("abi_card") {
+                            IosGroupedCard {
+                                AbiChoice.entries.forEachIndexed { idx, abi ->
+                                    val selected = state.abiPreference == abi
+                                    val isBest = abi == AbiChoice.AUTO || abi == recommendedAbi
+                                    IosGroupedNavigationRow(
+                                        title = abi.label,
+                                        valueText = if (isBest) str.abiRecommendedBadge else null,
+                                        valueColor = Color(0xFF30D158),
+                                        showChevron = false,
+                                        showDivider = idx < AbiChoice.entries.lastIndex,
+                                        onClick = {
+                                            onSelectAbiPreference(abi)
                                             subRoute = SettingsSubRoute.MAIN
                                         },
                                         trailing = {

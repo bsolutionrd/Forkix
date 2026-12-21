@@ -43,14 +43,17 @@ object FallbackDns : Dns {
     }
 
     override fun lookup(hostname: String): List<InetAddress> {
+        val cached = cache[hostname]
+        if (cached != null && System.currentTimeMillis() - cached.first < 60_000L) {
+            return cached.second
+        }
+
         val sys = runCatching { Dns.SYSTEM.lookup(hostname) }
             .getOrNull()
             ?.filterNot { it.isAnyLocalAddress || it.isLoopbackAddress }
-        if (!sys.isNullOrEmpty()) return sys
-
-        val cached = cache[hostname]
-        if (cached != null && System.currentTimeMillis() - cached.first < 5 * 60_000L) {
-            return cached.second
+        if (!sys.isNullOrEmpty()) {
+            cache[hostname] = System.currentTimeMillis() to sys
+            return sys
         }
 
         val endpoints = listOf(
@@ -133,31 +136,39 @@ object HttpClientProvider {
     }
 
     /**
+     * Dedicated high-throughput OkHttp client for binary APK downloads:
+     * supports concurrent range segments, long timeouts, and connection pooling.
+     */
+    val downloadOkHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(FallbackDns)
+            .dispatcher(Dispatcher().apply {
+                maxRequests = 24
+                maxRequestsPerHost = 8
+            })
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    /**
      * Dedicated streaming client for APK binaries: no total wall-clock request cap so large
      * downloads over slower mobile/VPN links finish cleanly; stalls still time out after 60s of zero bytes.
      */
     val downloadClient: HttpClient by lazy {
         HttpClient(OkHttp) {
             engine {
-                config {
-                    dns(FallbackDns)
-                    dispatcher(Dispatcher().apply {
-                        maxRequests = 16
-                        maxRequestsPerHost = 6
-                    })
-                    connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
-                    connectTimeout(20, TimeUnit.SECONDS)
-                    readTimeout(60, TimeUnit.SECONDS)
-                    writeTimeout(30, TimeUnit.SECONDS)
-                    callTimeout(0, TimeUnit.SECONDS)
-                    retryOnConnectionFailure(true)
-                    followRedirects(true)
-                    followSslRedirects(true)
-                }
+                preconfigured = downloadOkHttpClient
             }
             install(HttpTimeout) {
-                connectTimeoutMillis = 20_000L
-                socketTimeoutMillis = 60_000L
+                connectTimeoutMillis = 15_000L
+                socketTimeoutMillis = 45_000L
             }
         }
     }

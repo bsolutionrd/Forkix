@@ -7,6 +7,7 @@ import app.handset.store.data.catalog.CatalogDataPlane
 import app.handset.store.data.local.CachedAppEntity
 import app.handset.store.data.local.CartridgeEntity
 import app.handset.store.data.local.HandsetDao
+import app.handset.store.data.model.AbiChoice
 import app.handset.store.data.model.AppTierDetail
 import app.handset.store.data.model.CartridgeFeed
 import app.handset.store.data.model.CatalogAppRecord
@@ -53,6 +54,9 @@ class CatalogRepository(
 
     @Volatile
     var morpheRepoSlug: String = DEFAULT_MORPHE_BUILDS_REPO
+
+    @Volatile
+    var abiPreference: AbiChoice = AbiChoice.AUTO
 
     data class MorpheRepoAsset(
         val tag: String,
@@ -551,21 +555,34 @@ class CatalogRepository(
         out
     }
 
+    private fun isRollingBuildRepo(repo: String): Boolean {
+        val low = repo.lowercase(Locale.ROOT)
+        return low.contains("morphe") ||
+            low.endsWith("/rvb") ||
+            low.contains("uni-apks") ||
+            low.contains("handset-builds")
+    }
+
     /**
      * Tier 3 + Direct Host Fallback: Resolves best APK download URL for this device's CPU ABI,
      * strictly excluding non-APK files (.idsig, .sha256, .sig, .asc, .zip).
      */
-    suspend fun resolveBestApk(app: HandsetAppItem): Result<ResolvedReleaseAsset> = withContext(Dispatchers.IO) {
+    suspend fun resolveBestApk(
+        app: HandsetAppItem,
+        preferFreshRelease: Boolean = false,
+        abiOverride: AbiChoice? = null,
+    ): Result<ResolvedReleaseAsset> = withContext(Dispatchers.IO) {
         runCatching {
             if (app.id == HANDSET_STORE_APP_ID || app.packageName == HANDSET_STORE_PACKAGE) {
                 fetchSelfUpdateRelease()?.let { return@runCatching it }
             }
 
-            // 1. Direct .apk URL already provided (e.g. F-Droid official or Codeberg direct link)
-            if (app.downloadUrl.startsWith("https://") &&
+            val effectiveAbi = abiOverride ?: abiPreference
+            val directApk = if (
+                app.downloadUrl.startsWith("https://") &&
                 app.downloadUrl.substringBefore("?").lowercase(Locale.ROOT).endsWith(".apk")
             ) {
-                return@runCatching ResolvedReleaseAsset(
+                ResolvedReleaseAsset(
                     versionTag = app.version,
                     assetName = app.downloadUrl.substringAfterLast('/').substringBefore('?'),
                     downloadUrl = app.downloadUrl,
@@ -573,6 +590,8 @@ class CatalogRepository(
                     abiMatch = "universal",
                     hostLabel = hostLabelFor(app.downloadUrl),
                 )
+            } else {
+                null
             }
 
             val rawRepo = app.repoSlug.trim().lowercase(Locale.ROOT)
@@ -581,8 +600,25 @@ class CatalogRepository(
             } else {
                 rawRepo
             }
+            val rolling = repo.isNotEmpty() && isRollingBuildRepo(repo)
+
+            // Use direct .apk immediately for single-APK non-rolling apps when user left ABI on Auto.
+            if (!preferFreshRelease && !rolling && effectiveAbi == AbiChoice.AUTO && directApk != null && rawRepo.isEmpty()) {
+                return@runCatching directApk
+            }
+
             if (repo.isNotEmpty()) {
-                // 2. Try Tier 3 releases/<h1/h2>.json
+                // For rolling daily repos (Morphe / rvb / uni-apks) or updates, live host prevents stale 404 tags.
+                if (preferFreshRelease || rolling) {
+                    val hostFirst = resolveFromHostApi(repo, app.releaseKeyword, effectiveAbi)
+                    if (hostFirst != null) {
+                        return@runCatching hostFirst.copy(
+                            fallbackDownloadUrl = hostFirst.fallbackDownloadUrl.ifBlank { directApk?.downloadUrl.orEmpty() },
+                        )
+                    }
+                }
+
+                // Try Tier 3 releases/<h1/h2>.json (fast CDN, no GitHub API rate limit)
                 val tier3 = runCatching {
                     val path = CatalogDataPlane.releasesPath(repo)
                     val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.DATA_MIRRORS, path)
@@ -591,6 +627,7 @@ class CatalogRepository(
                     json.decodeFromJsonElement<ReleaseBucketEntry>(entryElem)
                 }.getOrNull()
 
+                var tier3Resolved: ResolvedReleaseAsset? = null
                 if (tier3 != null && tier3.r.isNotEmpty()) {
                     val release = tier3.r.firstOrNull { it.p == 0 } ?: tier3.r.first()
                     val repoPrefix = tier3.p.ifEmpty { "https://github.com/$repo/releases/download/" }
@@ -604,26 +641,37 @@ class CatalogRepository(
                             )
                         },
                         keyword = app.releaseKeyword,
+                        abiOverride = effectiveAbi,
                     )
                     if (best != null) {
-                        return@runCatching ResolvedReleaseAsset(
+                        tier3Resolved = ResolvedReleaseAsset(
                             versionTag = release.t,
                             assetName = best.name,
                             downloadUrl = best.url,
                             sizeBytes = best.size,
                             abiMatch = best.abiLabel,
                             hostLabel = hostLabelFor(best.url),
+                            fallbackDownloadUrl = directApk?.downloadUrl.orEmpty(),
                         )
                     }
                 }
 
-                // 3. Direct Host API fallback (GitHub / GitLab / Codeberg) if repo missing from Tier 3
-                val hostResolved = resolveFromHostApi(repo, app.releaseKeyword)
-                if (hostResolved != null) {
-                    return@runCatching hostResolved
+                if (!preferFreshRelease && !rolling && tier3Resolved != null) {
+                    return@runCatching tier3Resolved
                 }
 
-                // 4. Multi-mirror Morphe fallback (secondary GitHub builders, then off-GitHub GitLab mirror)
+                // Direct Host API fallback (GitHub API + un-ratelimited HTML / GitLab / Codeberg)
+                if (!preferFreshRelease && !rolling) {
+                    val hostResolved = resolveFromHostApi(repo, app.releaseKeyword, effectiveAbi)
+                    if (hostResolved != null) {
+                        return@runCatching hostResolved
+                    }
+                }
+                if (tier3Resolved != null) {
+                    return@runCatching tier3Resolved
+                }
+
+                // Multi-mirror Morphe fallback (secondary GitHub builders, then off-GitHub GitLab mirror)
                 val isMorpheCatalogApp = app.trustTier == TrustTier.UNOFFICIAL ||
                     repo.equals(DEFAULT_MORPHE_BUILDS_REPO, ignoreCase = true) ||
                     repo.equals(LEGACY_DEAD_MORPHE_REPO, ignoreCase = true) ||
@@ -631,15 +679,19 @@ class CatalogRepository(
                 if (isMorpheCatalogApp && app.releaseKeyword.isNotBlank()) {
                     for (mirror in SECONDARY_MORPHE_REPOS) {
                         if (mirror.equals(repo, ignoreCase = true)) continue
-                        resolveFromGithubRepo(mirror, app.releaseKeyword)?.let { return@runCatching it }
+                        resolveFromGithubRepo(mirror, app.releaseKeyword, effectiveAbi)?.let { return@runCatching it }
                     }
                     for (glMirror in GITLAB_MORPHE_MIRRORS) {
-                        resolveFromGitlabRepo(glMirror, app.releaseKeyword)?.let { return@runCatching it }
+                        resolveFromGitlabRepo(glMirror, app.releaseKeyword, effectiveAbi)?.let { return@runCatching it }
                     }
                 }
             }
 
-            // 4. F-Droid Package API fallback when package name exists
+            if (directApk != null) {
+                return@runCatching directApk
+            }
+
+            // F-Droid Package API fallback when package name exists
             if (app.packageName.isNotBlank() && app.repoSlug.isBlank()) {
                 val fdroidResolved = resolveFromFdroidApi(app.packageName)
                 if (fdroidResolved != null) {
@@ -651,14 +703,121 @@ class CatalogRepository(
         }
     }
 
-    private suspend fun resolveFromHostApi(repo: String, keyword: String): ResolvedReleaseAsset? {
-        resolveFromGithubRepo(repo, keyword)?.let { return it }
-        resolveFromGitlabRepo(repo, keyword)?.let { return it }
-        resolveFromCodebergRepo(repo, keyword)?.let { return it }
-        return null
+    /**
+     * Resolves all compatible APK architecture variants for [app] ordered with the best
+     * match for this device first. Returns <= 1 item for single-APK or direct URL apps.
+     */
+    suspend fun resolveAvailableApkVariants(app: HandsetAppItem): List<ResolvedReleaseAsset> = withContext(Dispatchers.IO) {
+        if (app.id == HANDSET_STORE_APP_ID || app.packageName == HANDSET_STORE_PACKAGE) {
+            return@withContext listOfNotNull(fetchSelfUpdateRelease())
+        }
+        val rawRepo = app.repoSlug.trim().lowercase(Locale.ROOT)
+        val repo = if (rawRepo.isEmpty() || rawRepo == LEGACY_DEAD_MORPHE_REPO) {
+            morpheRepoSlug.trim().lowercase(Locale.ROOT).ifBlank { DEFAULT_MORPHE_BUILDS_REPO.lowercase(Locale.ROOT) }
+        } else {
+            rawRepo
+        }
+        if (repo.isEmpty()) {
+            return@withContext emptyList()
+        }
+
+        val deviceAbis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
+        val rolling = isRollingBuildRepo(repo)
+
+        // Rolling build repos replace tags daily; resolve live host first so ABI picker never offers 404 URLs.
+        if (rolling) {
+            val liveFirst = resolveVariantsFromHostApi(repo, app.releaseKeyword, deviceAbis)
+            if (liveFirst.isNotEmpty()) {
+                return@withContext liveFirst
+            }
+        }
+
+        val tier3 = runCatching {
+            val path = CatalogDataPlane.releasesPath(repo)
+            val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.DATA_MIRRORS, path)
+            val bucket = json.decodeFromString<JsonObject>(bytes.decodeToString())
+            val entryElem = bucket[repo] ?: return@runCatching null
+            json.decodeFromJsonElement<ReleaseBucketEntry>(entryElem)
+        }.getOrNull()
+
+        if (tier3 != null && tier3.r.isNotEmpty()) {
+            val release = tier3.r.firstOrNull { it.p == 0 } ?: tier3.r.first()
+            val repoPrefix = tier3.p.ifEmpty { "https://github.com/$repo/releases/download/" }
+            val base = CatalogDataPlane.releaseBase(repoPrefix, release.t, release.b)
+            val ranked = rankApkAssets(
+                assets = release.a.map {
+                    CandidateAsset(
+                        name = it.n,
+                        size = it.s,
+                        url = CatalogDataPlane.assetUrl(base, it.n, it.u),
+                    )
+                },
+                keyword = app.releaseKeyword,
+                abiPreference = AbiChoice.AUTO,
+                deviceAbis = deviceAbis,
+            )
+            if (ranked.isNotEmpty()) {
+                return@withContext ranked.map { asset ->
+                    ResolvedReleaseAsset(
+                        versionTag = release.t,
+                        assetName = asset.name,
+                        downloadUrl = asset.url,
+                        sizeBytes = asset.size,
+                        abiMatch = asset.abiLabel,
+                        hostLabel = hostLabelFor(asset.url),
+                    )
+                }
+            }
+        }
+
+        val hostVariants = resolveVariantsFromHostApi(repo, app.releaseKeyword, deviceAbis)
+        if (hostVariants.isNotEmpty()) {
+            return@withContext hostVariants
+        }
+        emptyList()
     }
 
-    private suspend fun resolveFromGithubRepo(repo: String, keyword: String): ResolvedReleaseAsset? {
+    private fun fetchGithubLatestByHtml(repo: String): Pair<String, List<CandidateAsset>>? {
+        return runCatching {
+            val latestReq = okhttp3.Request.Builder()
+                .url("https://github.com/$repo/releases/latest")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36")
+                .build()
+            val finalUrl = HttpClientProvider.downloadOkHttpClient.newCall(latestReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                resp.request.url.toString()
+            }
+            val tag = finalUrl.trimEnd('/').substringAfterLast('/', "")
+            if (tag.isBlank() || tag == "latest" || tag == "releases") return@runCatching null
+
+            val expReq = okhttp3.Request.Builder()
+                .url("https://github.com/$repo/releases/expanded_assets/$tag")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36")
+                .build()
+            val html = HttpClientProvider.downloadOkHttpClient.newCall(expReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                resp.body?.string().orEmpty()
+            }
+            if (html.isBlank()) return@runCatching null
+
+            val hrefRegex = Regex("""href="([^"]+\.apk)"""", RegexOption.IGNORE_CASE)
+            val seen = HashSet<String>()
+            val assets = hrefRegex.findAll(html).mapNotNull { m ->
+                val rawHref = m.groupValues[1]
+                val fullUrl = if (rawHref.startsWith("http")) rawHref else "https://github.com$rawHref"
+                if (!seen.add(fullUrl)) return@mapNotNull null
+                val name = fullUrl.substringAfterLast('/').substringBefore('?')
+                CandidateAsset(name = name, size = 0L, url = fullUrl)
+            }.toList()
+            if (assets.isEmpty()) null else tag to assets
+        }.getOrNull()
+    }
+
+    private suspend fun resolveVariantsFromHostApi(
+        repo: String,
+        keyword: String,
+        deviceAbis: List<String>,
+    ): List<ResolvedReleaseAsset> {
         runCatching {
             val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
             val ghObj = json.decodeFromString<JsonObject>(ghText)
@@ -670,7 +829,78 @@ class CatalogRepository(
                 val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
                 CandidateAsset(n, s, u)
             }.orEmpty()
-            pickBestApkAsset(ghAssets, keyword)?.let { best ->
+            val ranked = rankApkAssets(ghAssets, keyword, AbiChoice.AUTO, deviceAbis)
+            if (ranked.isNotEmpty()) {
+                return ranked.map { best ->
+                    ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+                }
+            }
+        }
+        // Un-ratelimited HTML fallback when GitHub API hits 403 rate limit or latest is pre-release
+        fetchGithubLatestByHtml(repo)?.let { (tag, assets) ->
+            val ranked = rankApkAssets(assets, keyword, AbiChoice.AUTO, deviceAbis)
+            if (ranked.isNotEmpty()) {
+                return ranked.map { best ->
+                    ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+                }
+            }
+        }
+        runCatching {
+            val cbText = HttpClientProvider.fetchAbsoluteText("https://codeberg.org/api/v1/repos/$repo/releases/latest")
+            val cbObj = json.decodeFromString<JsonObject>(cbText)
+            val tag = cbObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+            val cbAssets = cbObj["assets"]?.jsonArray?.mapNotNull { el ->
+                val o = el.jsonObject
+                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                CandidateAsset(n, s, u)
+            }.orEmpty()
+            val ranked = rankApkAssets(cbAssets, keyword, AbiChoice.AUTO, deviceAbis)
+            if (ranked.isNotEmpty()) {
+                return ranked.map { best ->
+                    ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "Codeberg Releases")
+                }
+            }
+        }
+        return emptyList()
+    }
+
+    private suspend fun resolveFromHostApi(
+        repo: String,
+        keyword: String,
+        abiOverride: AbiChoice? = null,
+    ): ResolvedReleaseAsset? {
+        resolveFromGithubRepo(repo, keyword, abiOverride)?.let { return it }
+        resolveFromGitlabRepo(repo, keyword, abiOverride)?.let { return it }
+        resolveFromCodebergRepo(repo, keyword, abiOverride)?.let { return it }
+        return null
+    }
+
+    private suspend fun resolveFromGithubRepo(
+        repo: String,
+        keyword: String,
+        abiOverride: AbiChoice? = null,
+    ): ResolvedReleaseAsset? {
+        runCatching {
+            val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
+            val ghObj = json.decodeFromString<JsonObject>(ghText)
+            val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                val o = el.jsonObject
+                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                CandidateAsset(n, s, u)
+            }.orEmpty()
+            pickBestApkAsset(ghAssets, keyword, abiOverride)?.let { best ->
+                return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+            }
+        }
+
+        // Un-ratelimited GitHub HTML fallback when API hits 403 rate limit
+        fetchGithubLatestByHtml(repo)?.let { (tag, htmlAssets) ->
+            pickBestApkAsset(htmlAssets, keyword, abiOverride)?.let { best ->
                 return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
             }
         }
@@ -688,7 +918,7 @@ class CatalogRepository(
                     val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
                     CandidateAsset(n, s, u)
                 }.orEmpty()
-                pickBestApkAsset(ghAssets, keyword)?.let { best ->
+                pickBestApkAsset(ghAssets, keyword, abiOverride)?.let { best ->
                     return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
                 }
             }
@@ -696,7 +926,11 @@ class CatalogRepository(
         return null
     }
 
-    private suspend fun resolveFromGitlabRepo(repo: String, keyword: String): ResolvedReleaseAsset? {
+    private suspend fun resolveFromGitlabRepo(
+        repo: String,
+        keyword: String,
+        abiOverride: AbiChoice? = null,
+    ): ResolvedReleaseAsset? {
         runCatching {
             val encoded = repo.replace("/", "%2F")
             val glText = HttpClientProvider.fetchAbsoluteText("https://gitlab.com/api/v4/projects/$encoded/releases")
@@ -712,14 +946,18 @@ class CatalogRepository(
                 val n = o["name"]?.jsonPrimitive?.content ?: u.substringAfterLast('/')
                 CandidateAsset(n, 0L, u)
             }
-            pickBestApkAsset(glAssets, keyword)?.let { best ->
+            pickBestApkAsset(glAssets, keyword, abiOverride)?.let { best ->
                 return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitLab Releases")
             }
         }
         return null
     }
 
-    private suspend fun resolveFromCodebergRepo(repo: String, keyword: String): ResolvedReleaseAsset? {
+    private suspend fun resolveFromCodebergRepo(
+        repo: String,
+        keyword: String,
+        abiOverride: AbiChoice? = null,
+    ): ResolvedReleaseAsset? {
         runCatching {
             val cbText = HttpClientProvider.fetchAbsoluteText("https://codeberg.org/api/v1/repos/$repo/releases/latest")
             val cbObj = json.decodeFromString<JsonObject>(cbText)
@@ -731,7 +969,7 @@ class CatalogRepository(
                 val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
                 CandidateAsset(n, s, u)
             }.orEmpty()
-            pickBestApkAsset(cbAssets, keyword)?.let { best ->
+            pickBestApkAsset(cbAssets, keyword, abiOverride)?.let { best ->
                 return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "Codeberg Releases")
             }
         }
@@ -821,75 +1059,17 @@ class CatalogRepository(
         )
     }.getOrNull()
 
-    private data class CandidateAsset(
-        val name: String,
-        val size: Long,
-        val url: String,
-        val abiLabel: String = "universal",
-    )
-
-    private fun pickBestApkAsset(assets: List<CandidateAsset>, keyword: String): CandidateAsset? {
-        val apks = assets.filter { asset ->
-            val lower = asset.name.lowercase(Locale.ROOT)
-            lower.endsWith(".apk") &&
-                !lower.contains("debug") &&
-                !lower.contains(".idsig") &&
-                !lower.contains(".sha256") &&
-                !lower.contains(".sig")
-        }
-        if (apks.isEmpty()) return null
-
-        val kwFiltered = if (keyword.isNotBlank() && !keyword.equals("apk", ignoreCase = true) && !keyword.equals(".apk", ignoreCase = true)) {
-            val stem = keyword.trim().trimEnd('-', '_').lowercase(Locale.ROOT)
-            val normKw = stem.replace(Regex("[^a-z0-9]"), "")
-            val hits = apks.filter { asset ->
-                val low = asset.name.lowercase(Locale.ROOT)
-                val normAsset = low.replace(Regex("[^a-z0-9]"), "")
-                low.startsWith(keyword.lowercase(Locale.ROOT)) ||
-                    (stem.length >= 4 && low.contains(keyword, ignoreCase = true)) ||
-                    (normKw.length >= 4 && normAsset.contains(normKw)) ||
-                    (normKw.length in 2..3 && Regex("""(?:^|[-_.])${Regex.escape(stem)}(?:[-_.]|$)""").containsMatchIn(low))
-            }
-            if (hits.isEmpty()) return null
-            hits
-        } else {
-            apks
-        }
-
-        val deviceAbis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
-        // F-Droid flavors can ship under a different package name, so use the regular build when both exist.
-        val nonFdroid = kwFiltered.filter { "fdroid" !in it.name.lowercase(Locale.ROOT) }
-        val pool = nonFdroid.ifEmpty { kwFiltered }
-        val scored = pool.map { asset ->
-            val lower = asset.name.lowercase(Locale.ROOT)
-            var score = 0
-            var abiLabel = "universal"
-
-            when {
-                deviceAbis.any { lower.contains(it) } -> {
-                    val matched = deviceAbis.first { lower.contains(it) }
-                    score += if (matched == deviceAbis.firstOrNull()) 100 else 80
-                    abiLabel = matched
-                }
-                lower.contains("universal") || lower.contains("all") -> {
-                    score += 65
-                    abiLabel = "universal"
-                }
-                !lower.contains("arm64") && !lower.contains("armeabi") && !lower.contains("x86") -> {
-                    score += 55
-                    abiLabel = "universal"
-                }
-                else -> {
-                    // Explicit incompatible ABI penalty
-                    score -= 100
-                    abiLabel = "other-abi"
-                }
-            }
-            asset.copy(abiLabel = abiLabel) to score
-        }
-
-        return scored.maxByOrNull { it.second }?.first
-    }
+    private fun pickBestApkAsset(
+        assets: List<CandidateAsset>,
+        keyword: String,
+        abiOverride: AbiChoice? = null,
+    ): CandidateAsset? =
+        selectBestApkAsset(
+            assets = assets,
+            keyword = keyword,
+            abiPreference = abiOverride ?: abiPreference,
+            deviceAbis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) },
+        )
 
     private fun hostLabelFor(url: String): String = when {
         url.contains("github.com", ignoreCase = true) -> "GitHub Releases"
@@ -952,6 +1132,13 @@ class CatalogRepository(
         dao.clearCartridgeApps(cartridge.title)
         dao.deleteCartridge(cartridge.url)
     }
+
+    internal data class CandidateAsset(
+        val name: String,
+        val size: Long,
+        val url: String,
+        val abiLabel: String = "universal",
+    )
 
     companion object {
         const val HANDSET_STORE_APP_ID = "handset-store"
@@ -1291,5 +1478,109 @@ class CatalogRepository(
             "tasker-revanced" to "tasker",
             "macrodroid-revanced" to "macrodroid",
         )
+
+        internal fun selectBestApkAsset(
+            assets: List<CandidateAsset>,
+            keyword: String,
+            abiPreference: AbiChoice,
+            deviceAbis: List<String>,
+        ): CandidateAsset? = rankApkAssets(assets, keyword, abiPreference, deviceAbis).firstOrNull()
+
+        internal fun rankApkAssets(
+            assets: List<CandidateAsset>,
+            keyword: String,
+            abiPreference: AbiChoice,
+            deviceAbis: List<String>,
+        ): List<CandidateAsset> {
+            val apks = assets.filter { asset ->
+                val lower = asset.name.lowercase(Locale.ROOT)
+                lower.endsWith(".apk") &&
+                    !lower.contains("debug") &&
+                    !lower.contains(".idsig") &&
+                    !lower.contains(".sha256") &&
+                    !lower.contains(".sig")
+            }
+            if (apks.isEmpty()) return emptyList()
+
+            val kwFiltered = if (keyword.isNotBlank() && !keyword.equals("apk", ignoreCase = true) && !keyword.equals(".apk", ignoreCase = true)) {
+                val stem = keyword.trim().trimEnd('-', '_').lowercase(Locale.ROOT)
+                val normKw = stem.replace(Regex("[^a-z0-9]"), "")
+                val hits = apks.filter { asset ->
+                    val low = asset.name.lowercase(Locale.ROOT)
+                    val normAsset = low.replace(Regex("[^a-z0-9]"), "")
+                    low.startsWith(keyword.lowercase(Locale.ROOT)) ||
+                        (stem.length >= 4 && low.contains(keyword, ignoreCase = true)) ||
+                        (normKw.length >= 4 && normAsset.contains(normKw)) ||
+                        (normKw.length in 2..3 && Regex("""(?:^|[-_.])${Regex.escape(stem)}(?:[-_.]|$)""").containsMatchIn(low))
+                }
+                if (hits.isEmpty()) return emptyList()
+                hits
+            } else {
+                apks
+            }
+
+            // F-Droid flavors can ship under a different package name, so use the regular build when both exist.
+            val nonFdroid = kwFiltered.filter { "fdroid" !in it.name.lowercase(Locale.ROOT) }
+            val pool = nonFdroid.ifEmpty { kwFiltered }
+            val scored = pool.map { asset ->
+                val lower = asset.name.lowercase(Locale.ROOT)
+                var score = 0
+                var abiLabel = "universal"
+
+                val hasArm64 = lower.contains("arm64") || lower.contains("v8a")
+                val hasArmV7 = lower.contains("armeabi") || lower.contains("v7a")
+                val hasX86_64 = lower.contains("x86_64")
+                val hasAnyArchTag = hasArm64 || hasArmV7 || lower.contains("x86")
+                val isExplicitUniversal = lower.contains("universal") || lower.contains("-all") || lower.contains("_all") || !hasAnyArchTag
+
+                when (abiPreference) {
+                    AbiChoice.UNIVERSAL -> when {
+                        lower.contains("universal") -> { score += 140; abiLabel = "universal" }
+                        isExplicitUniversal -> { score += 120; abiLabel = "universal" }
+                        deviceAbis.any { lower.contains(it) } -> {
+                            val matched = deviceAbis.first { lower.contains(it) }
+                            score += 40
+                            abiLabel = matched
+                        }
+                        else -> { score -= 50; abiLabel = "other-abi" }
+                    }
+                    AbiChoice.ARM64 -> when {
+                        hasArm64 -> { score += 140; abiLabel = "arm64-v8a" }
+                        isExplicitUniversal -> { score += 60; abiLabel = "universal" }
+                        else -> { score -= 100; abiLabel = "other-abi" }
+                    }
+                    AbiChoice.ARMV7 -> when {
+                        hasArmV7 -> { score += 140; abiLabel = "armeabi-v7a" }
+                        isExplicitUniversal -> { score += 60; abiLabel = "universal" }
+                        else -> { score -= 100; abiLabel = "other-abi" }
+                    }
+                    AbiChoice.X86_64 -> when {
+                        hasX86_64 -> { score += 140; abiLabel = "x86_64" }
+                        isExplicitUniversal -> { score += 60; abiLabel = "universal" }
+                        else -> { score -= 100; abiLabel = "other-abi" }
+                    }
+                    AbiChoice.AUTO -> when {
+                        deviceAbis.any { lower.contains(it) } -> {
+                            val matched = deviceAbis.first { lower.contains(it) }
+                            score += if (matched == deviceAbis.firstOrNull()) 100 else 80
+                            abiLabel = matched
+                        }
+                        isExplicitUniversal -> {
+                            score += 65
+                            abiLabel = "universal"
+                        }
+                        else -> {
+                            score -= 100
+                            abiLabel = if (hasArm64) "arm64-v8a" else if (hasArmV7) "armeabi-v7a" else if (hasX86_64) "x86_64" else "other-abi"
+                        }
+                    }
+                }
+                asset.copy(abiLabel = abiLabel) to score
+            }
+
+            return scored
+                .sortedByDescending { it.second }
+                .map { it.first }
+        }
     }
 }

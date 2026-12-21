@@ -12,15 +12,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.handset.store.data.model.AppThemeStyle
 import app.handset.store.data.model.HandsetStrings
 import app.handset.store.data.model.LanguageCatalog
 
 val LocalStrings = staticCompositionLocalOf { HandsetStrings() }
+val LocalAppThemeStyle = staticCompositionLocalOf { AppThemeStyle.LIQUID_GLASS }
 
 private val ChassisDarkScheme = darkColorScheme(
     primary = HandsetColors.SignalOrange,
@@ -52,6 +55,34 @@ private val ChassisDarkScheme = darkColorScheme(
     onError = HandsetColors.InkPrimary,
     errorContainer = HandsetColors.DangerLockedDim,
     onErrorContainer = HandsetColors.DangerLocked,
+)
+
+private val MaterialDarkScheme = darkColorScheme(
+    primary = Color(0xFF7CACF8),
+    onPrimary = Color(0xFF062E6F),
+    primaryContainer = Color(0xFF0842A0),
+    onPrimaryContainer = Color(0xFFD3E3FD),
+    secondary = Color(0xFF6DD58C),
+    onSecondary = Color(0xFF0A3818),
+    secondaryContainer = Color(0xFF0F5223),
+    onSecondaryContainer = Color(0xFFC4EED0),
+    tertiary = Color(0xFFFFB951),
+    onTertiary = Color(0xFF452B00),
+    background = Color(0xFF111318),
+    onBackground = Color(0xFFE2E2E9),
+    surface = Color(0xFF111318),
+    onSurface = Color(0xFFE2E2E9),
+    surfaceContainerLowest = Color(0xFF0C0E13),
+    surfaceContainerLow = Color(0xFF191C22),
+    surfaceContainer = Color(0xFF1E2027),
+    surfaceContainerHigh = Color(0xFF282A31),
+    surfaceContainerHighest = Color(0xFF33353C),
+    surfaceVariant = Color(0xFF44474F),
+    onSurfaceVariant = Color(0xFFC4C6D0),
+    outline = Color(0xFF8E9099),
+    outlineVariant = Color(0xFF44474F),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
 )
 
 private val HardwareShapes = Shapes(
@@ -92,6 +123,7 @@ private object InstantMotion : MotionScheme {
 fun HandsetTheme(
     reducedMotion: Boolean = false,
     languageTag: String = "",
+    themeStyle: AppThemeStyle = AppThemeStyle.LIQUID_GLASS,
     content: @Composable () -> Unit,
 ) {
     val motion = remember(reducedMotion) {
@@ -101,12 +133,14 @@ fun HandsetTheme(
     val dir = remember(languageTag) {
         if (LanguageCatalog.isRtl(languageTag)) LayoutDirection.Rtl else LayoutDirection.Ltr
     }
+    val scheme = if (themeStyle == AppThemeStyle.MATERIAL) MaterialDarkScheme else ChassisDarkScheme
     CompositionLocalProvider(
         LocalStrings provides strings,
         LocalLayoutDirection provides dir,
+        LocalAppThemeStyle provides themeStyle,
     ) {
         MaterialExpressiveTheme(
-            colorScheme = ChassisDarkScheme,
+            colorScheme = scheme,
             motionScheme = motion,
             shapes = HardwareShapes,
             typography = HardwareTypography,

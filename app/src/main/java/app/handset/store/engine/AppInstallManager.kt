@@ -8,6 +8,7 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,7 +21,25 @@ sealed interface InstallEvent {
     val appId: String
 
     data class Success(override val packageName: String, override val appId: String = "") : InstallEvent
-    data class Failure(override val packageName: String, val message: String, override val appId: String = "") : InstallEvent
+    data class PendingUserAction(
+        override val packageName: String,
+        override val appId: String = "",
+        val backgroundNotificationPosted: Boolean = false,
+    ) : InstallEvent
+
+    data class Failure(
+        override val packageName: String,
+        val message: String,
+        override val appId: String = "",
+        val statusCode: Int = PackageInstaller.STATUS_FAILURE,
+    ) : InstallEvent {
+        val isSignatureConflict: Boolean
+            get() = statusCode == PackageInstaller.STATUS_FAILURE_CONFLICT ||
+                message.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", ignoreCase = true) ||
+                message.contains("INSTALL_FAILED_VERSION_DOWNGRADE", ignoreCase = true) ||
+                message.contains("signatures do not match", ignoreCase = true) ||
+                message.contains("already exists", ignoreCase = true)
+    }
 }
 
 object InstallEvents {
@@ -37,6 +56,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME).orEmpty()
         val appId = intent.getStringExtra(AppInstallManager.EXTRA_APP_ID).orEmpty()
+        val appName = intent.getStringExtra(AppInstallManager.EXTRA_APP_NAME).orEmpty().ifBlank { pkg.ifBlank { appId } }
         try {
             when (status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -54,23 +74,51 @@ class InstallResultReceiver : BroadcastReceiver() {
                             context.startActivity(confirmIntent)
                         }.isSuccess
                     }
-                    if (!opened) {
+                    if (!opened && confirmIntent != null) {
+                        DownloadForegroundService.showReadyToInstallNotification(
+                            context = context,
+                            appId = appId.ifBlank { pkg },
+                            appName = appName,
+                            versionTag = "Tap to confirm install",
+                            confirmIntent = confirmIntent,
+                        )
+                        InstallEvents.emit(
+                            InstallEvent.PendingUserAction(
+                                packageName = pkg,
+                                appId = appId,
+                                backgroundNotificationPosted = true,
+                            ),
+                        )
+                    } else if (!opened) {
                         InstallEvents.emit(
                             InstallEvent.Failure(
                                 pkg,
-                                "Android blocked the install prompt. Open Handset Store and tap Install again.",
+                                "Android didn't open the installer prompt. Tap Install to open it directly.",
                                 appId,
+                                statusCode = PackageInstaller.STATUS_FAILURE_ABORTED,
                             ),
                         )
                     }
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
+                    DownloadForegroundService.clearReadyNotification(context, appId)
                     InstallEvents.emit(InstallEvent.Success(pkg, appId))
                 }
                 else -> {
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                        ?: "Installation cancelled or failed ($status)"
-                    InstallEvents.emit(InstallEvent.Failure(pkg, msg, appId))
+                        ?.takeIf { it.isNotBlank() }
+                        ?: when (status) {
+                            PackageInstaller.STATUS_FAILURE_CONFLICT ->
+                                "Signature conflict with the installed app (installed from Play Store or another source). Uninstall the old copy first, then install."
+                            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                                "This APK is not compatible with your Android version or CPU ABI. Try another ABI in Settings."
+                            PackageInstaller.STATUS_FAILURE_STORAGE ->
+                                "Not enough free storage space to install."
+                            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                                "Installation was cancelled."
+                            else -> "Installation cancelled or failed ($status)"
+                        }
+                    InstallEvents.emit(InstallEvent.Failure(pkg, msg, appId, statusCode = status))
                 }
             }
         } catch (t: Throwable) {
@@ -85,6 +133,38 @@ class InstallResultReceiver : BroadcastReceiver() {
  */
 object AppInstallManager {
     const val EXTRA_APP_ID = "app.handset.store.extra.APP_ID"
+    const val EXTRA_APP_NAME = "app.handset.store.extra.APP_NAME"
+
+    fun isInstalledByThisStore(context: Context, packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        return runCatching {
+            val pm = context.packageManager
+            val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                pm.getInstallSourceInfo(packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstallerPackageName(packageName)
+            }
+            installer == context.packageName
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Launches Android's standard Package Installer activity via FileProvider for a single APK.
+     * Useful when PackageInstaller sessions are suppressed or fail silently on some OEM ROMs.
+     */
+    fun installWithSystemInstaller(context: Context, apkFile: File): Boolean {
+        if (!apkFile.exists() || apkFile.length() <= 0L) return false
+        return runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
 
     suspend fun installApk(
         context: Context,
@@ -92,12 +172,15 @@ object AppInstallManager {
         expectedPackage: String,
         useShizuku: Boolean = false,
         appId: String = "",
+        appName: String = "",
+        preferSystemUi: Boolean = false,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val parts = Bundles.parts(context, apkFile).ifEmpty { listOf(apkFile) }
             if (useShizuku && ShizukuInstaller.hasPermission()) {
                 val shizukuRes = ShizukuInstaller.installParts(context, parts)
                 if (shizukuRes.isSuccess) {
+                    DownloadForegroundService.clearReadyNotification(context, appId)
                     if (expectedPackage.isNotBlank() || appId.isNotBlank()) {
                         InstallEvents.emit(InstallEvent.Success(expectedPackage, appId))
                     }
@@ -105,10 +188,23 @@ object AppInstallManager {
                 }
             }
 
+            if (preferSystemUi && parts.size == 1 && apkFile.name.endsWith(".apk", ignoreCase = true)) {
+                if (installWithSystemInstaller(context, apkFile)) {
+                    return@runCatching
+                }
+            }
+
             val pi = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                val selfOwned = isInstalledByThisStore(context, expectedPackage)
+                params.setRequireUserAction(
+                    if (selfOwned) {
+                        PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                    } else {
+                        PackageInstaller.SessionParams.USER_ACTION_REQUIRED
+                    },
+                )
             }
             if (expectedPackage.isNotBlank()) {
                 params.setAppPackageName(expectedPackage)
@@ -129,6 +225,7 @@ object AppInstallManager {
 
                 val callbackIntent = Intent(context, InstallResultReceiver::class.java).apply {
                     putExtra(EXTRA_APP_ID, appId)
+                    putExtra(EXTRA_APP_NAME, appName)
                 }
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0

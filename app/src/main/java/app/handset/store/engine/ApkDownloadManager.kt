@@ -1,26 +1,22 @@
 package app.handset.store.engine
 
 import android.content.Context
+import app.handset.store.data.model.AbiChoice
 import app.handset.store.data.model.HandsetAppItem
+import app.handset.store.data.model.ResolvedReleaseAsset
 import app.handset.store.data.model.TrustTier
 import app.handset.store.data.network.FallbackDns
 import app.handset.store.data.network.HttpClientProvider
 import app.handset.store.data.repo.CatalogRepository
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentLength
-import io.ktor.http.isSuccess
-import io.ktor.utils.io.cancel
-import io.ktor.utils.io.readAvailable
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,9 +24,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.Request
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 sealed interface AppInstallProgress {
     data object Idle : AppInstallProgress
@@ -40,6 +40,7 @@ sealed interface AppInstallProgress {
             get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
     }
     data object VerifyingSignature : AppInstallProgress
+    data class ReadyToInstall(val versionTag: String, val filePath: String) : AppInstallProgress
     data object Installing : AppInstallProgress
     data object Installed : AppInstallProgress
     data class Failed(val reason: String) : AppInstallProgress
@@ -63,30 +64,41 @@ class ApkDownloadManager(
         val appId: String,
         val appName: String,
         val file: File,
+        val versionTag: String = "",
     )
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val activeFiles = ConcurrentHashMap<String, File>()
+    private val activeAppNames = ConcurrentHashMap<String, String>()
     private val completedApkFiles = ConcurrentHashMap<String, CompletedApk>()
     private val pkgToAppId = ConcurrentHashMap<String, String>()
     private val installWatchdogs = ConcurrentHashMap<String, Job>()
+    @Volatile
+    private var lastForegroundPushMs: Long = 0L
 
     init {
         refreshLeftoverApkCount()
+        scope.launch {
+            DownloadServiceControlBus.stopAll.collect {
+                cancelAllDownloads()
+            }
+        }
         scope.launch {
             InstallEvents.events.collect { ev ->
                 val id = ev.appId.ifBlank { pkgToAppId[ev.packageName].orEmpty() }
                 if (id.isNotBlank()) installWatchdogs.remove(id)?.cancel()
                 when (ev) {
                     is InstallEvent.Success -> updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Installed)
-                    is InstallEvent.Failure -> {
-                        completedApkFiles.remove(ev.packageName)?.file?.delete()
-                        if (ev.appId.isNotBlank()) {
-                            completedApkFiles.entries.firstOrNull { it.value.appId == ev.appId }?.let { entry ->
-                                entry.value.file.delete()
-                                completedApkFiles.remove(entry.key)
-                            }
+                    is InstallEvent.PendingUserAction -> {
+                        val cached = if (id.isNotBlank()) findCachedApk(id) else null
+                        if (cached != null && id.isNotBlank()) {
+                            setState(id, AppInstallProgress.ReadyToInstall(versionTag = "", filePath = cached.absolutePath))
+                        } else if (id.isNotBlank()) {
+                            setState(id, AppInstallProgress.Idle)
                         }
+                    }
+                    is InstallEvent.Failure -> {
+                        // Keep the cached APK on disk so users can tap Install/Retry without re-downloading.
                         updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Failed(ev.message))
                     }
                 }
@@ -103,22 +115,53 @@ class ApkDownloadManager(
 
         // Catalog and Radar IDs can contain '/' or ':', which would split the cache path into folders.
         fun cacheKey(appId: String): String = appId.replace(unsafeFileChars, "_")
+
+        fun sanitizeToken(raw: String): String =
+            raw.trim().replace(unsafeFileChars, "_").take(32)
+
+        fun buildCachedFileName(appId: String, versionTag: String, abiId: String, assetName: String): String {
+            val safeVer = sanitizeToken(versionTag).ifBlank { "latest" }
+            val safeAbi = sanitizeToken(abiId).ifBlank { "auto" }
+            val safeAsset = assetName.replace(unsafeFileChars, "_").ifBlank { "app.apk" }
+            return "${cacheKey(appId)}__v_${safeVer}__abi_${safeAbi}__$safeAsset"
+        }
+
+        fun matchesCachedFileName(
+            fileName: String,
+            appId: String,
+            expectedVersion: String = "",
+            expectedAbi: String = "",
+        ): Boolean {
+            if (!fileName.endsWith(".apk", ignoreCase = true)) return false
+            val prefix = "${cacheKey(appId)}_"
+            if (!fileName.startsWith(prefix)) return false
+            val expVer = sanitizeToken(expectedVersion)
+            if (expVer.isNotBlank() && !fileName.contains("__v_${expVer}__")) return false
+            val expAbi = sanitizeToken(expectedAbi)
+            if (expAbi.isNotBlank() && expAbi != "auto" && fileName.contains("__abi_") && !fileName.contains("__abi_${expAbi}__")) {
+                return false
+            }
+            return true
+        }
     }
 
     @Volatile
     var useShizuku: Boolean = false
 
-    fun findCachedApk(appId: String): File? {
+    fun findCachedApk(
+        appId: String,
+        expectedVersion: String = "",
+        expectedAbi: String = repo.abiPreference.id,
+    ): File? {
         val activePaths = activeFiles.values.mapTo(HashSet()) { it.absolutePath }
-        val prefix = "${cacheKey(appId)}_"
         return apksDir().listFiles()
-            ?.firstOrNull {
+            ?.filter {
                 it.isFile &&
                     it.length() > 0L &&
-                    it.name.startsWith(prefix) &&
-                    it.name.endsWith(".apk", ignoreCase = true) &&
-                    it.absolutePath !in activePaths
+                    it.absolutePath !in activePaths &&
+                    matchesCachedFileName(it.name, appId, expectedVersion, expectedAbi)
             }
+            ?.maxByOrNull { it.lastModified() }
     }
 
     fun refreshLeftoverApkCount() {
@@ -178,7 +221,9 @@ class ApkDownloadManager(
         installWatchdogs.remove(appId)?.cancel()
         activeJobs.remove(appId)?.cancel()
         activeFiles.remove(appId)?.delete()
+        activeAppNames.remove(appId)
         setState(appId, AppInstallProgress.Idle)
+        syncForegroundNotification(force = true)
         refreshLeftoverApkCount()
     }
 
@@ -188,6 +233,7 @@ class ApkDownloadManager(
             installWatchdogs.remove(id)?.cancel()
             activeJobs.remove(id)?.cancel()
             activeFiles.remove(id)?.delete()
+            activeAppNames.remove(id)
             setState(id, AppInstallProgress.Idle)
         }
         installWatchdogs.clear()
@@ -196,85 +242,260 @@ class ApkDownloadManager(
                 if (st.isActiveDownload || st is AppInstallProgress.Installing) AppInstallProgress.Idle else st
             }
         }
+        DownloadForegroundService.stop(context)
         refreshLeftoverApkCount()
     }
 
-    fun startDownloadAndInstall(app: HandsetAppItem) {
+    private fun syncForegroundNotification(force: Boolean = false) {
+        val snapshot = _states.value
+        val activeEntries = snapshot.entries.filter { it.value.isActiveDownload }
+        if (activeEntries.isEmpty()) {
+            DownloadForegroundService.stop(context)
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!force && now - lastForegroundPushMs < 650L) return
+        lastForegroundPushMs = now
+
+        val primary = activeEntries.firstOrNull { it.value is AppInstallProgress.Downloading } ?: activeEntries.first()
+        val appName = activeAppNames[primary.key] ?: primary.key
+        val (done, total) = when (val st = primary.value) {
+            is AppInstallProgress.Downloading -> st.downloadedBytes to st.totalBytes
+            else -> 0L to 0L
+        }
+        DownloadForegroundService.updateProgress(
+            context = context,
+            appName = appName,
+            downloadedBytes = done,
+            totalBytes = total,
+            activeCount = activeEntries.size,
+        )
+    }
+
+    fun setResolving(appId: String) {
+        setState(appId, AppInstallProgress.Resolving)
+    }
+
+    fun clearResolving(appId: String) {
+        _states.update { current ->
+            if (current[appId] == AppInstallProgress.Resolving) current + (appId to AppInstallProgress.Idle) else current
+        }
+    }
+
+    fun openCachedApkWithSystemInstaller(app: HandsetAppItem, expectedVersion: String = ""): Boolean {
+        val file = findCachedApk(
+            appId = app.id,
+            expectedVersion = expectedVersion.ifBlank { app.version },
+            expectedAbi = repo.abiPreference.id,
+        ) ?: findCachedApk(app.id) ?: return false
+        return AppInstallManager.installWithSystemInstaller(context, file)
+    }
+
+    fun startDownloadAndInstall(
+        app: HandsetAppItem,
+        forceRedownload: Boolean = false,
+        preferFreshRelease: Boolean = false,
+        expectedVersion: String = "",
+        preferSystemUi: Boolean = false,
+        preResolved: ResolvedReleaseAsset? = null,
+    ) {
         activeJobs.remove(app.id)?.cancel()
         if (app.packageName.isNotBlank()) {
             pkgToAppId[app.packageName] = app.id
         }
+        val cleanName = app.name.removeSuffix("*")
+        activeAppNames[app.id] = cleanName
+        val targetVer = expectedVersion.ifBlank { preResolved?.versionTag.orEmpty() }.ifBlank { app.version }
         setState(app.id, AppInstallProgress.Resolving)
 
         val job = scope.launch {
-            var targetFile: File? = null
+            var partFile: File? = null
             try {
-                val resolved = repo.resolveBestApk(app).getOrThrow()
+                val cachedFile = if (!forceRedownload && preResolved == null) {
+                    findCachedApk(
+                        appId = app.id,
+                        expectedVersion = targetVer,
+                        expectedAbi = repo.abiPreference.id,
+                    )
+                } else {
+                    null
+                }
 
-                val apkDir = File(context.cacheDir, "apks").apply { mkdirs() }
-                val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                targetFile = File(apkDir, "${cacheKey(app.id)}_$safeName")
-                activeFiles[app.id] = targetFile
+                val finalApkFile: File
+                val resolvedVersionTag: String
+                if (cachedFile != null && cachedFile.exists() && cachedFile.length() > 0L) {
+                    finalApkFile = cachedFile
+                    resolvedVersionTag = targetVer
+                } else {
+                    syncForegroundNotification(force = true)
+                    var resolved = preResolved ?: repo.resolveBestApk(
+                        app = app,
+                        preferFreshRelease = preferFreshRelease,
+                    ).getOrThrow()
 
-                setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))
-                try {
-                    downloadStreaming(resolved.downloadUrl, targetFile, resolved.sizeBytes) { done, total ->
-                        coroutineContext.ensureActive()
-                        setState(app.id, AppInstallProgress.Downloading(done, total))
+                    val apkDir = apksDir().apply { mkdirs() }
+                    val effectiveAbi = preResolved?.abiMatch?.ifBlank { repo.abiPreference.id } ?: repo.abiPreference.id
+                    var finalName = buildCachedFileName(
+                        appId = app.id,
+                        versionTag = resolved.versionTag.ifBlank { targetVer },
+                        abiId = effectiveAbi,
+                        assetName = resolved.assetName,
+                    )
+                    var finalTarget = File(apkDir, finalName)
+                    partFile = File(apkDir, "$finalName.part")
+                    activeFiles[app.id] = partFile
+
+                    suspend fun streamWithThrottledUi(url: String, dest: File, sizeHint: Long) {
+                        val lastUiMs = longArrayOf(0L)
+                        downloadStreaming(url, dest, sizeHint) { done, total ->
+                            coroutineContext.ensureActive()
+                            val now = System.currentTimeMillis()
+                            val atEnd = total > 0L && done >= total
+                            if (atEnd || now - lastUiMs[0] >= 150L) {
+                                lastUiMs[0] = now
+                                setState(app.id, AppInstallProgress.Downloading(done, total))
+                                syncForegroundNotification(force = false)
+                            }
+                        }
                     }
-                } catch (primaryErr: Throwable) {
-                    if (primaryErr is CancellationException || resolved.fallbackDownloadUrl.isBlank()) {
-                        throw primaryErr
-                    }
-                    targetFile.delete()
+
                     setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))
-                    downloadStreaming(resolved.fallbackDownloadUrl, targetFile, resolved.sizeBytes) { done, total ->
-                        coroutineContext.ensureActive()
-                        setState(app.id, AppInstallProgress.Downloading(done, total))
+                    syncForegroundNotification(force = true)
+                    try {
+                        streamWithThrottledUi(resolved.downloadUrl, partFile, resolved.sizeBytes)
+                    } catch (primaryErr: Throwable) {
+                        if (primaryErr is CancellationException) throw primaryErr
+                        partFile.delete()
+
+                        val fallbackUrl = resolved.fallbackDownloadUrl
+                        val triedFallback = if (fallbackUrl.isNotBlank() && fallbackUrl != resolved.downloadUrl) {
+                            runCatching {
+                                setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))
+                                syncForegroundNotification(force = true)
+                                streamWithThrottledUi(fallbackUrl, partFile, resolved.sizeBytes)
+                            }.onFailure { if (it is CancellationException) throw it }.isSuccess
+                        } else {
+                            false
+                        }
+
+                        if (!triedFallback) {
+                            // Self-heal stale 404/403 URLs (common when Tier 3 or catalog.json tag was rotated upstream)
+                            val canHeal = preResolved != null || !preferFreshRelease || primaryErr is HttpDownloadStatusException
+                            if (!canHeal) throw primaryErr
+
+                            setState(app.id, AppInstallProgress.Resolving)
+                            val abiOverride = preResolved?.abiMatch
+                                ?.takeIf { it.isNotBlank() && it != "other-abi" }
+                                ?.let { AbiChoice.fromId(it) }
+                            val refreshed = runCatching {
+                                repo.resolveBestApk(
+                                    app = app,
+                                    preferFreshRelease = true,
+                                    abiOverride = abiOverride,
+                                ).getOrThrow()
+                            }.getOrNull() ?: throw primaryErr
+
+                            if (refreshed.downloadUrl == resolved.downloadUrl && refreshed.fallbackDownloadUrl.isBlank()) {
+                                throw primaryErr
+                            }
+                            resolved = refreshed
+                            finalName = buildCachedFileName(
+                                appId = app.id,
+                                versionTag = resolved.versionTag.ifBlank { targetVer },
+                                abiId = resolved.abiMatch.ifBlank { effectiveAbi },
+                                assetName = resolved.assetName,
+                            )
+                            finalTarget = File(apkDir, finalName)
+                            val newPart = File(apkDir, "$finalName.part")
+                            partFile = newPart
+                            activeFiles[app.id] = newPart
+                            setState(app.id, AppInstallProgress.Downloading(0L, resolved.sizeBytes))
+                            syncForegroundNotification(force = true)
+                            streamWithThrottledUi(resolved.downloadUrl, newPart, resolved.sizeBytes)
+                        }
                     }
+
+                    resolvedVersionTag = resolved.versionTag.ifBlank { targetVer }
+                    val completedPart = partFile ?: error("Missing downloaded file")
+
+                    coroutineContext.ensureActive()
+                    setState(app.id, AppInstallProgress.VerifyingSignature)
+                    syncForegroundNotification(force = true)
+                    if (app.trustTier == TrustTier.VERIFIED_SOURCE && app.signingFingerprint.isNotBlank()) {
+                        val sig = SignatureVerifier.verify(context, completedPart, app.signingFingerprint)
+                        if (sig.actualSha256 == "UNREADABLE") {
+                            error("APK signature could not be read; aborted for safety.")
+                        }
+                    }
+
+                    // Remove older cached APK versions for this appId once the new file is complete & verified.
+                    val keyPrefix = "${cacheKey(app.id)}_"
+                    apkDir.listFiles()?.forEach { existing ->
+                        if (existing.isFile &&
+                            existing.name.startsWith(keyPrefix) &&
+                            existing.name.endsWith(".apk", ignoreCase = true) &&
+                            existing.absolutePath != finalTarget.absolutePath
+                        ) {
+                            existing.delete()
+                        }
+                    }
+                    if (finalTarget.exists()) finalTarget.delete()
+                    if (!completedPart.renameTo(finalTarget)) {
+                        completedPart.copyTo(finalTarget, overwrite = true)
+                        completedPart.delete()
+                    }
+                    partFile = null
+                    finalApkFile = finalTarget
                 }
 
                 coroutineContext.ensureActive()
                 val archivePackage = runCatching {
-                    context.packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)?.packageName
+                    context.packageManager.getPackageArchiveInfo(finalApkFile.absolutePath, 0)?.packageName
                 }.getOrNull().orEmpty()
                 val effectivePackage = archivePackage.ifBlank { app.packageName }
                 if (effectivePackage.isNotBlank()) {
                     pkgToAppId[effectivePackage] = app.id
                 }
-                setState(app.id, AppInstallProgress.VerifyingSignature)
-                if (app.trustTier == TrustTier.VERIFIED_SOURCE && app.signingFingerprint.isNotBlank()) {
-                    val sig = SignatureVerifier.verify(context, targetFile, app.signingFingerprint)
-                    if (sig.actualSha256 == "UNREADABLE") {
-                        error("APK signature could not be read; aborted for safety.")
-                    }
-                }
 
-                coroutineContext.ensureActive()
-                setState(app.id, AppInstallProgress.Installing)
-                completedApkFiles[effectivePackage.ifBlank { app.packageName }] = CompletedApk(
+                completedApkFiles[effectivePackage.ifBlank { app.id }] = CompletedApk(
                     appId = app.id,
-                    appName = app.name.removeSuffix("*"),
-                    file = targetFile,
+                    appName = cleanName,
+                    file = finalApkFile,
+                    versionTag = resolvedVersionTag,
                 )
+
+                // Notify the user so even if they're in another app they can tap "Ready to install".
+                DownloadForegroundService.showReadyToInstallNotification(
+                    context = context,
+                    appId = app.id,
+                    appName = cleanName,
+                    versionTag = resolvedVersionTag,
+                    apkPath = finalApkFile.absolutePath,
+                )
+
+                setState(app.id, AppInstallProgress.Installing)
                 AppInstallManager.installApk(
                     context = context,
-                    apkFile = targetFile,
+                    apkFile = finalApkFile,
                     expectedPackage = effectivePackage,
                     useShizuku = useShizuku,
                     appId = app.id,
+                    appName = cleanName,
+                    preferSystemUi = preferSystemUi,
                 ).getOrThrow()
                 armInstallWatchdog(app.id)
             } catch (ce: CancellationException) {
-                targetFile?.delete()
+                partFile?.delete()
                 setState(app.id, AppInstallProgress.Idle)
                 throw ce
             } catch (t: Throwable) {
-                targetFile?.delete()
+                partFile?.delete()
                 setState(app.id, AppInstallProgress.Failed(t.message ?: "Download failed"))
             } finally {
                 activeJobs.remove(app.id)
                 activeFiles.remove(app.id)
+                activeAppNames.remove(app.id)
+                syncForegroundNotification(force = true)
                 refreshLeftoverApkCount()
             }
         }
@@ -336,51 +557,179 @@ class ApkDownloadManager(
             0L
         }
 
-        HttpClientProvider.downloadClient.prepareGet(url) {
-            header(HttpHeaders.UserAgent, "Handset-Android/1.0")
-            if (requestOffset > 0L) {
-                header(HttpHeaders.Range, "bytes=$requestOffset-")
+        // Parallel 4-stream range transfer on fresh downloads >= 3 MB when server supports byte ranges.
+        if (requestOffset == 0L && (knownSize == 0L || knownSize >= 3L * 1024L * 1024L)) {
+            val probe = probeRangeSupport(url)
+            if (probe != null && probe.acceptsRanges && probe.totalLength >= 3L * 1024L * 1024L) {
+                val multiRes = runCatching {
+                    downloadMultiSegment(
+                        url = probe.finalUrl,
+                        dest = dest,
+                        totalLength = probe.totalLength,
+                        segments = 4,
+                        onProgress = onProgress,
+                    )
+                }
+                if (multiRes.isSuccess) return
+                val err = multiRes.exceptionOrNull()
+                if (err is CancellationException) throw err
+                dest.delete()
             }
-        }.execute { response ->
-            if (response.status.value == 416) {
+        }
+
+        downloadSingleStream(
+            url = url,
+            dest = dest,
+            knownSize = knownSize,
+            requestOffset = requestOffset,
+            onProgress = onProgress,
+        )
+    }
+
+    private data class RangeProbe(
+        val finalUrl: String,
+        val totalLength: Long,
+        val acceptsRanges: Boolean,
+    )
+
+    private fun probeRangeSupport(url: String): RangeProbe? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .head()
+            .header("User-Agent", "Handset-Store/1.0")
+            .header("Accept-Encoding", "identity")
+            .build()
+        HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
+            if (resp.code == 403 || resp.code == 404 || resp.code == 410) {
+                throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} downloading APK")
+            }
+            if (!resp.isSuccessful) return@use null
+            val len = resp.header("Content-Length")?.toLongOrNull() ?: 0L
+            val ranges = resp.header("Accept-Ranges")?.equals("bytes", ignoreCase = true) == true
+            RangeProbe(resp.request.url.toString(), len, ranges)
+        }
+    }.getOrElse { err ->
+        if (err is HttpDownloadStatusException) throw err
+        null
+    }
+
+    private suspend fun downloadMultiSegment(
+        url: String,
+        dest: File,
+        totalLength: Long,
+        segments: Int,
+        onProgress: (Long, Long) -> Unit,
+    ) = coroutineScope {
+        dest.parentFile?.mkdirs()
+        if (dest.exists()) dest.delete()
+        RandomAccessFile(dest, "rw").use { it.setLength(totalLength) }
+
+        val chunkSize = totalLength / segments
+        val progressCounter = AtomicLong(0L)
+        val bufferPoolSize = 128 * 1024
+
+        val tasks = (0 until segments).map { index ->
+            val start = index * chunkSize
+            val end = if (index == segments - 1) totalLength - 1L else ((index + 1) * chunkSize) - 1L
+            async(Dispatchers.IO) {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Handset-Store/1.0")
+                    .header("Accept-Encoding", "identity")
+                    .header("Range", "bytes=$start-$end")
+                    .build()
+                HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
+                    if (resp.code == 403 || resp.code == 404 || resp.code == 410) {
+                        throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} downloading APK")
+                    }
+                    if (resp.code != 206) {
+                        error("Range request not honoured (HTTP ${resp.code})")
+                    }
+                    val expectedLen = (end - start) + 1L
+                    val body = resp.body ?: error("Empty response body")
+                    val buf = ByteArray(bufferPoolSize)
+                    var written = 0L
+                    RandomAccessFile(dest, "rw").use { raf ->
+                        raf.seek(start)
+                        body.byteStream().use { input ->
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                raf.write(buf, 0, read)
+                                written += read
+                                val totalDone = progressCounter.addAndGet(read.toLong())
+                                onProgress(totalDone, totalLength)
+                            }
+                        }
+                    }
+                    if (written != expectedLen) {
+                        error("Incomplete segment $index ($written / $expectedLen)")
+                    }
+                }
+            }
+        }
+        tasks.awaitAll()
+        onProgress(totalLength, totalLength)
+    }
+
+    private suspend fun downloadSingleStream(
+        url: String,
+        dest: File,
+        knownSize: Long,
+        requestOffset: Long,
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Handset-Store/1.0")
+            .header("Accept-Encoding", "identity")
+            .apply {
+                if (requestOffset > 0L) {
+                    header("Range", "bytes=$requestOffset-")
+                }
+            }
+            .build()
+
+        HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
+            if (resp.code == 416) {
                 dest.delete()
                 throw HttpDownloadStatusException(416, "Range reset needed (HTTP 416)")
             }
-            if (!response.status.isSuccess()) {
+            if (!resp.isSuccessful) {
                 throw HttpDownloadStatusException(
-                    response.status.value,
-                    "HTTP ${response.status.value} downloading APK",
+                    resp.code,
+                    "HTTP ${resp.code} downloading APK",
                 )
             }
-            val resuming = response.status == HttpStatusCode.PartialContent && requestOffset > 0L
+            val resuming = resp.code == 206 && requestOffset > 0L
             val startBytes = if (resuming) requestOffset else 0L
-            val remainingLength = response.contentLength() ?: 0L
+            val remainingLength = resp.body?.contentLength()?.takeIf { it > 0L } ?: 0L
             val total = when {
                 resuming && remainingLength > 0L -> startBytes + remainingLength
                 !resuming && remainingLength > 0L -> remainingLength
                 else -> knownSize
             }
-            val channel = response.bodyAsChannel()
-            val buffer = ByteArray(16 * 1024)
+            val body = resp.body ?: error("Empty response body")
+            val buffer = ByteArray(256 * 1024)
             var downloaded = startBytes
             if (downloaded > 0L) {
                 onProgress(downloaded, total)
             }
-            FileOutputStream(dest, resuming).use { out ->
-                try {
-                    while (!channel.isClosedForRead) {
+            BufferedOutputStream(FileOutputStream(dest, resuming), 256 * 1024).use { out ->
+                body.byteStream().use { input ->
+                    while (true) {
                         coroutineContext.ensureActive()
-                        val read = channel.readAvailable(buffer, 0, buffer.size)
+                        val read = input.read(buffer)
                         if (read <= 0) break
                         out.write(buffer, 0, read)
                         downloaded += read
                         onProgress(downloaded, total)
                     }
-                } catch (ce: CancellationException) {
-                    runCatching { channel.cancel(ce) }
-                    throw ce
+                    out.flush()
                 }
             }
+            onProgress(downloaded, total)
         }
     }
 }

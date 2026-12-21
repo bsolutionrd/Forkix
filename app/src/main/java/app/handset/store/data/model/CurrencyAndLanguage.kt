@@ -299,6 +299,19 @@ data class HandsetStrings(
     val feedbackSend: String = "Send",
     val feedbackSending: String = "Sending…",
     val feedbackSkip: String = "Skip",
+    val themeLabel: String = "Theme",
+    val themeLiquidGlass: String = "Liquid Glass",
+    val themeLiquidGlassDesc: String = "Translucent blur & refraction (default)",
+    val themeNormal: String = "Normal",
+    val themeNormalDesc: String = "Fast solid dark · smooth on all phones",
+    val themeMaterial: String = "Material",
+    val themeMaterialDesc: String = "Material 3 tonal dark · crisp & fast",
+    val abiPreferenceLabel: String = "Device Installer (ABI)",
+    val abiRecommendedBadge: String = "Best for your phone",
+    val btnInstallCached: String = "INSTALL",
+    val installReadyTitle: String = "Ready to install",
+    val reinstallCleanAction: String = "Uninstall & Reinstall",
+    val openInstallerAction: String = "System Installer",
 )
 
 object LanguageCatalog {
@@ -405,6 +418,12 @@ object LanguageCatalog {
                 morpheSearchHint = "Cerca build Morphe", morpheCompanionHeading = "Richiesti per le app modificate",
                 morpheReleasesTitle = "Release", morpheMatchingTitle = "Risultati", morpheInstalledOnly = "Solo installate",
                 feedbackHint = "Scrivi un suggerimento…", feedbackSend = "Invia", feedbackSending = "Invio…", feedbackSkip = "Salta",
+                themeLabel = "Tema", themeLiquidGlass = "Liquid Glass", themeLiquidGlassDesc = "Sfocatura e rifrazione (predefinito)",
+                themeNormal = "Normale", themeNormalDesc = "Scuro veloce senza sfocatura",
+                themeMaterial = "Material", themeMaterialDesc = "Superfici Material 3 · fluido",
+                abiPreferenceLabel = "Architettura APK (ABI)", abiRecommendedBadge = "Consigliato per il telefono",
+                btnInstallCached = "INSTALLA", installReadyTitle = "Pronto per l'installazione",
+                reinstallCleanAction = "Disinstalla e reinstalla", openInstallerAction = "Programma di installazione",
             )
             code.startsWith("ja") -> HandsetStrings(
                 tabStore = "ストア", tabMorphe = "Morphe", tabUpgrade = "入替", tabPlan = "プラン", tabRadar = "レーダー", tabUpdates = "更新",
@@ -459,6 +478,12 @@ object LanguageCatalog {
                 morpheSearchHint = "Morphe ビルドを検索", morpheCompanionHeading = "パッチ済みアプリに必須",
                 morpheReleasesTitle = "リリース", morpheMatchingTitle = "一致するビルド", morpheInstalledOnly = "インストール済みのみ",
                 feedbackHint = "改善点やご要望を入力…", feedbackSend = "送信", feedbackSending = "送信中…", feedbackSkip = "スキップ",
+                themeLabel = "テーマ", themeLiquidGlass = "Liquid Glass", themeLiquidGlassDesc = "半透明ブラー＆ガラス反射（標準）",
+                themeNormal = "ノーマル", themeNormalDesc = "高速ソリッドダーク・軽量",
+                themeMaterial = "Material", themeMaterialDesc = "Material 3 トーンダーク・快適",
+                abiPreferenceLabel = "インストーラーABI選択", abiRecommendedBadge = "お使いの端末に最適",
+                btnInstallCached = "インストール", installReadyTitle = "インストール準備完了",
+                reinstallCleanAction = "削除して再インストール", openInstallerAction = "システムインストーラー",
             )
             code.startsWith("zh") -> HandsetStrings(
                 tabStore = "商店", tabMorphe = "Morphe", tabUpgrade = "替换", tabPlan = "计划", tabRadar = "雷达", tabUpdates = "更新",
@@ -513,6 +538,12 @@ object LanguageCatalog {
                 morpheSearchHint = "搜索 Morphe 构建", morpheCompanionHeading = "修改版应用依赖组件",
                 morpheReleasesTitle = "可用版本", morpheMatchingTitle = "匹配结果", morpheInstalledOnly = "仅显示已安装",
                 feedbackHint = "分享建议或问题…", feedbackSend = "发送", feedbackSending = "发送中…", feedbackSkip = "跳过",
+                themeLabel = "界面主题", themeLiquidGlass = "液态玻璃 (Liquid Glass)", themeLiquidGlassDesc = "半透明毛玻璃光效（默认）",
+                themeNormal = "标准纯黑 (Normal)", themeNormalDesc = "无模糊零掉帧，中端机更流畅",
+                themeMaterial = "Material 风格", themeMaterialDesc = "Material 3 色调卡片，轻快省电",
+                abiPreferenceLabel = "安装包架构 (ABI)", abiRecommendedBadge = "最适合本机",
+                btnInstallCached = "安装", installReadyTitle = "已下载可安装",
+                reinstallCleanAction = "卸载并重装", openInstallerAction = "系统安装器",
             )
             code.startsWith("hi") -> HandsetStrings(
                 tabStore = "स्टोर", tabMorphe = "मोर्फे", tabUpgrade = "अपग्रेड", tabPlan = "प्लान", tabRadar = "रडार", tabUpdates = "अपडेट",

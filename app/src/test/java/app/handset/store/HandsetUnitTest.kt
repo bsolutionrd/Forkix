@@ -1,6 +1,8 @@
 package app.handset.store
 
 import app.handset.store.data.local.PlanItemEntity
+import app.handset.store.data.model.AbiChoice
+import app.handset.store.data.model.AppThemeStyle
 import app.handset.store.data.model.CurrencyCatalog
 import app.handset.store.data.model.CurrencyPrice
 import app.handset.store.data.model.EffortLevel
@@ -17,6 +19,7 @@ import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.network.CatalogSource
 import app.handset.store.data.network.FallbackDns
 import app.handset.store.data.network.HttpClientProvider
+import app.handset.store.data.repo.CatalogRepository
 import app.handset.store.data.repo.QuizInput
 import app.handset.store.data.repo.ReceiptEngine
 import app.handset.store.data.radar.RadarRepository
@@ -24,6 +27,7 @@ import app.handset.store.engine.ApkDownloadManager
 import app.handset.store.engine.ApkInsights
 import app.handset.store.engine.Bundles
 import app.handset.store.engine.DeviceScannerEngine
+import app.handset.store.engine.InstallEvent
 import app.handset.store.engine.InstalledAppMatch
 import app.handset.store.ui.FeedbackGateHelper
 import app.handset.store.ui.PlanProgressHelper
@@ -497,6 +501,7 @@ class HandsetUnitTest {
     @Test
     fun downloadClient_hasNoTotalRequestTimeoutCap_andDnsCacheClears() {
         FallbackDns.clearCache()
+        assertNotNull(HttpClientProvider.downloadOkHttpClient)
         assertNotNull(HttpClientProvider.downloadClient)
         assertNotNull(HttpClientProvider.client)
     }
@@ -535,5 +540,52 @@ class HandsetUnitTest {
         assertEquals("dev.patrickgold.florisboard", parsed["florisboard"]?.packageName)
         assertEquals("com.donnnno.arcticons", parsed["arcticons"]?.packageName)
         assertEquals("com.akshaykadam.pixelboard", parsed["gboard-pixelboard-morphe"]?.packageName)
+    }
+
+    @Test
+    fun abiSelection_respectsPreferenceAndDeviceRecommendation() {
+        assertEquals(AbiChoice.ARM64, AbiChoice.recommendedForDevice(listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals(AbiChoice.ARMV7, AbiChoice.recommendedForDevice(listOf("armeabi-v7a")))
+        assertEquals(AbiChoice.X86_64, AbiChoice.recommendedForDevice(listOf("x86_64")))
+        assertEquals(AbiChoice.UNIVERSAL, AbiChoice.recommendedForDevice(emptyList()))
+
+        val assets = listOf(
+            CatalogRepository.CandidateAsset("app-armeabi-v7a.apk", 10L, "https://example.com/v7.apk"),
+            CatalogRepository.CandidateAsset("app-arm64-v8a.apk", 12L, "https://example.com/v8.apk"),
+            CatalogRepository.CandidateAsset("app-universal.apk", 18L, "https://example.com/uni.apk"),
+        )
+        assertEquals(
+            "app-universal.apk",
+            CatalogRepository.selectBestApkAsset(assets, "apk", AbiChoice.UNIVERSAL, listOf("arm64-v8a"))?.name,
+        )
+        assertEquals(
+            "app-armeabi-v7a.apk",
+            CatalogRepository.selectBestApkAsset(assets, "apk", AbiChoice.ARMV7, listOf("arm64-v8a"))?.name,
+        )
+        assertEquals(
+            "app-arm64-v8a.apk",
+            CatalogRepository.selectBestApkAsset(assets, "apk", AbiChoice.AUTO, listOf("arm64-v8a", "armeabi-v7a"))?.name,
+        )
+
+        val ranked = CatalogRepository.rankApkAssets(assets, "apk", AbiChoice.AUTO, listOf("arm64-v8a", "armeabi-v7a"))
+        assertEquals(3, ranked.size)
+        assertEquals("arm64-v8a", ranked.first().abiLabel)
+        assertEquals(setOf("arm64-v8a", "armeabi-v7a", "universal"), ranked.map { it.abiLabel }.toSet())
+    }
+
+    @Test
+    fun themeStyles_cachedFilenames_andConflictDetectionWork() {
+        assertTrue(AppThemeStyle.fromId("liquid_glass").usesGlassBlur)
+        assertFalse(AppThemeStyle.fromId("normal").usesGlassBlur)
+        assertFalse(AppThemeStyle.fromId("material").usesGlassBlur)
+        assertEquals(AppThemeStyle.LIQUID_GLASS, AppThemeStyle.fromId("unknown"))
+
+        val cachedName = ApkDownloadManager.buildCachedFileName("youtube-revanced", "v20.14.43", "arm64-v8a", "yt-arm64.apk")
+        assertTrue(ApkDownloadManager.matchesCachedFileName(cachedName, "youtube-revanced", "v20.14.43", "arm64-v8a"))
+        assertFalse(ApkDownloadManager.matchesCachedFileName(cachedName, "youtube-revanced", "v20.15.00", "arm64-v8a"))
+        assertFalse(ApkDownloadManager.matchesCachedFileName(cachedName, "youtube-revanced", "v20.14.43", "universal"))
+
+        val conflict = InstallEvent.Failure("org.example", "INSTALL_FAILED_UPDATE_INCOMPATIBLE", "id", statusCode = 5)
+        assertTrue(conflict.isSignatureConflict)
     }
 }

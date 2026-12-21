@@ -13,6 +13,8 @@ import app.handset.store.data.local.HandsetDatabase
 import app.handset.store.data.local.OrbitRepoEntity
 import app.handset.store.data.local.PlanItemEntity
 import app.handset.store.data.local.UserPreferences
+import app.handset.store.data.model.AbiChoice
+import app.handset.store.data.model.AppThemeStyle
 import app.handset.store.data.model.AppTierDetail
 import app.handset.store.data.model.EffortLevel
 import app.handset.store.data.model.FeedbackPromptConfig
@@ -20,6 +22,7 @@ import app.handset.store.data.model.FeedbackPromptState
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.network.CatalogSource
 import app.handset.store.data.model.PriceEntry
+import app.handset.store.data.model.ResolvedReleaseAsset
 import app.handset.store.data.model.SelfUpdatePrompt
 import app.handset.store.data.model.StarterCollection
 import app.handset.store.data.model.StoreCategory
@@ -35,6 +38,7 @@ import app.handset.store.engine.AppInstallManager
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.engine.DeviceScanReport
 import app.handset.store.engine.DeviceScannerEngine
+import app.handset.store.engine.DownloadForegroundService
 import app.handset.store.engine.InstallEvent
 import app.handset.store.engine.InstallEvents
 import app.handset.store.engine.InstalledAppMatch
@@ -114,6 +118,22 @@ data class ApkCleanupPrompt(
 )
 
 @Immutable
+data class InstallIssuePrompt(
+    val app: HandsetAppItem?,
+    val appName: String,
+    val packageName: String,
+    val message: String,
+    val isSignatureConflict: Boolean,
+    val hasCachedApk: Boolean,
+)
+
+@Immutable
+data class AbiPickPrompt(
+    val app: HandsetAppItem,
+    val variants: List<ResolvedReleaseAsset>,
+)
+
+@Immutable
 data class HandsetUiState(
     val activeTab: MainTab = MainTab.HOME,
     val selectedCategory: StoreCategory = StoreCategory.UTILITY,
@@ -140,6 +160,8 @@ data class HandsetUiState(
     val soundRespectSilent: Boolean = true,
     val soundScrollTicks: Boolean = true,
     val useShizuku: Boolean = false,
+    val themeStyle: AppThemeStyle = AppThemeStyle.LIQUID_GLASS,
+    val abiPreference: AbiChoice = AbiChoice.AUTO,
     val virusTotalApiKey: String = "",
     val vtApp: HandsetAppItem? = null,
     val inspectApp: HandsetAppItem? = null,
@@ -158,6 +180,8 @@ data class HandsetUiState(
     val lastQuiz: QuizInput = QuizInput(),
     val pendingUnofficialApp: HandsetAppItem? = null,
     val pendingApkCleanup: ApkCleanupPrompt? = null,
+    val installIssuePrompt: InstallIssuePrompt? = null,
+    val pendingAbiPick: AbiPickPrompt? = null,
     val leftoverApkCount: Int = 0,
     val sharedPlanPreview: List<HandsetAppItem>? = null,
     val selfUpdatePrompt: SelfUpdatePrompt? = null,
@@ -230,6 +254,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         val lastQuiz: QuizInput = QuizInput(),
         val pendingUnofficialApp: HandsetAppItem? = null,
         val pendingApkCleanup: ApkCleanupPrompt? = null,
+        val installIssuePrompt: InstallIssuePrompt? = null,
+        val pendingAbiPick: AbiPickPrompt? = null,
         val sharedPlanPreview: List<HandsetAppItem>? = null,
         val selfUpdatePrompt: SelfUpdatePrompt? = null,
         val feedbackPrompt: FeedbackPromptState? = null,
@@ -258,6 +284,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         val useShizuku: Boolean = false,
         val vtApiKey: String = "",
         val morpheRepoSlug: String = CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO,
+        val themeStyle: AppThemeStyle = AppThemeStyle.LIQUID_GLASS,
+        val abiPreference: AbiChoice = AbiChoice.AUTO,
     )
 
     private val prefFlow = combine<Any?, PrefSnapshot>(
@@ -274,6 +302,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         prefs.useShizukuFlow,
         prefs.virusTotalApiKeyFlow,
         prefs.morpheRepoSlugFlow,
+        prefs.themeStyleFlow,
+        prefs.abiPreferenceFlow,
     ) { arr ->
         PrefSnapshot(
             currency = arr[0] as String,
@@ -289,6 +319,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             useShizuku = arr[10] as Boolean,
             vtApiKey = arr[11] as String,
             morpheRepoSlug = arr[12] as String,
+            themeStyle = AppThemeStyle.fromId(arr[13] as String),
+            abiPreference = AbiChoice.fromId(arr[14] as String),
         )
     }
 
@@ -319,6 +351,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         sounds.scrollTicksEnabled = pref.soundScrollTicks
         downloader.useShizuku = pref.useShizuku
         repo.morpheRepoSlug = pref.morpheRepoSlug
+        repo.abiPreference = pref.abiPreference
 
         val liveAssets = nav.morpheLiveAssets
         val matchedAssetNames = HashSet<String>()
@@ -413,6 +446,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             soundRespectSilent = pref.soundRespectSilent,
             soundScrollTicks = pref.soundScrollTicks,
             useShizuku = pref.useShizuku,
+            themeStyle = pref.themeStyle,
+            abiPreference = pref.abiPreference,
             virusTotalApiKey = pref.vtApiKey,
             vtApp = nav.vtApp,
             inspectApp = nav.inspectApp,
@@ -431,6 +466,8 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             lastQuiz = nav.lastQuiz,
             pendingUnofficialApp = nav.pendingUnofficialApp,
             pendingApkCleanup = nav.pendingApkCleanup,
+            installIssuePrompt = nav.installIssuePrompt,
+            pendingAbiPick = nav.pendingAbiPick,
             leftoverApkCount = leftoverApks,
             sharedPlanPreview = nav.sharedPlanPreview,
             selfUpdatePrompt = nav.selfUpdatePrompt,
@@ -499,23 +536,39 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
                             }
                         }
                         refreshLocalDeviceState()
-                        if (cleanupItem != null && cleanupItem.second.second.exists()) {
-                            val (cAppId, nameAndFile) = cleanupItem
-                            val (cName, cFile) = nameAndFile
-                            navState.update {
-                                it.copy(
-                                    pendingApkCleanup = ApkCleanupPrompt(
-                                        appId = cAppId,
-                                        appName = cName,
-                                        filePath = cFile.absolutePath,
-                                        sizeBytes = cFile.length(),
-                                    ),
-                                )
-                            }
+                    }
+                    is InstallEvent.PendingUserAction -> {
+                        if (ev.backgroundNotificationPosted) {
+                            showToast("Ready to install · Tap notification to finish")
                         }
                     }
                     is InstallEvent.Failure -> {
                         sounds.play(HandsetSoundEvent.INSTALL_BLOCKED)
+                        val pkg = ev.packageName
+                        val evAppId = ev.appId
+                        val app = uiState.value.allApps.firstOrNull {
+                            (evAppId.isNotBlank() && it.id == evAppId) ||
+                                (pkg.isNotBlank() && it.packageName == pkg)
+                        }
+                        val cached = if (app != null) {
+                            downloader.findCachedApk(app.id) != null
+                        } else if (evAppId.isNotBlank()) {
+                            downloader.findCachedApk(evAppId) != null
+                        } else {
+                            false
+                        }
+                        navState.update {
+                            it.copy(
+                                installIssuePrompt = InstallIssuePrompt(
+                                    app = app,
+                                    appName = app?.name?.removeSuffix("*") ?: pkg.ifBlank { evAppId.ifBlank { "App" } },
+                                    packageName = pkg.ifBlank { app?.packageName.orEmpty() },
+                                    message = ev.message,
+                                    isSignatureConflict = ev.isSignatureConflict,
+                                    hasCachedApk = cached,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -725,12 +778,16 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun completeOnboardingSetup(languageTag: String, currencyCode: String) {
+    fun completeOnboardingSetup(
+        languageTag: String,
+        currencyCode: String,
+        themeStyle: AppThemeStyle = uiState.value.themeStyle,
+    ) {
         sounds.tap()
         val wasFirstOnboarding = uiState.value.showOnboardingSetup
         val normalizedCurrency = app.handset.store.data.model.CurrencyCatalog.find(currencyCode).code
         viewModelScope.launch {
-            prefs.setLanguageAndCurrencyOnboarded(languageTag, normalizedCurrency)
+            prefs.setLanguageAndCurrencyOnboarded(languageTag, normalizedCurrency, themeStyle.id)
             navState.value.draftScanConfig?.let { draft ->
                 val updatedDraft = ReceiptEngine.updateReceiptSettings(
                     draft,
@@ -1061,13 +1118,106 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun requestInstall(app: HandsetAppItem) {
+    fun setThemeStyle(style: AppThemeStyle) {
+        sounds.tap()
+        viewModelScope.launch {
+            prefs.setThemeStyle(style.id)
+        }
+    }
+
+    fun setAbiPreference(abi: AbiChoice) {
+        sounds.tap()
+        repo.abiPreference = abi
+        viewModelScope.launch {
+            prefs.setAbiPreference(abi.id)
+            showToast("Installer ABI: ${abi.label}")
+        }
+    }
+
+    fun dismissInstallIssue() {
+        sounds.tap()
+        navState.update { it.copy(installIssuePrompt = null) }
+    }
+
+    fun retryIssueWithSystemInstaller() {
+        val issue = navState.value.installIssuePrompt ?: return
+        val app = issue.app
+        navState.update { it.copy(installIssuePrompt = null) }
+        if (app != null) {
+            if (!downloader.openCachedApkWithSystemInstaller(app)) {
+                requestInstall(app, preferSystemUi = true)
+            }
+        }
+    }
+
+    fun uninstallAndPrepareReinstall() {
+        val issue = navState.value.installIssuePrompt ?: return
+        navState.update { it.copy(installIssuePrompt = null) }
+        if (issue.packageName.isNotBlank()) {
+            uninstallApp(issue.packageName)
+            showToast("After uninstalling, tap Install to install the cached APK")
+        }
+    }
+
+    fun confirmAbiPick(variant: ResolvedReleaseAsset) {
+        val prompt = navState.value.pendingAbiPick ?: return
+        navState.update { it.copy(pendingAbiPick = null) }
+        sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+        downloader.startDownloadAndInstall(
+            app = prompt.app,
+            preResolved = variant,
+        )
+    }
+
+    fun dismissAbiPick() {
+        sounds.tap()
+        navState.update { it.copy(pendingAbiPick = null) }
+    }
+
+    fun requestInstall(app: HandsetAppItem, preferSystemUi: Boolean = false) {
         if (app.trustTier == TrustTier.UNOFFICIAL && !uiState.value.unofficialAck) {
             navState.update { it.copy(pendingUnofficialApp = app) }
             return
         }
-        sounds.play(HandsetSoundEvent.DOWNLOAD_START)
-        downloader.startDownloadAndInstall(app)
+        val matchedUpdate = uiState.value.installedMatches.firstOrNull {
+            it.app.id == app.id && it.hasUpdate && !it.isPendingBuild
+        }
+        val targetVersion = matchedUpdate?.latestVersion.orEmpty()
+        val isAlreadyInstalled = (app.packageName.isNotBlank() && app.packageName in uiState.value.installedPackageNames) ||
+            matchedUpdate != null
+        val isSelfStore = app.id == CatalogRepository.HANDSET_STORE_APP_ID ||
+            app.packageName == CatalogRepository.HANDSET_STORE_PACKAGE
+
+        // Updates, reinstalls, cached APKs, or direct-URL apps don't need the architecture picker.
+        if (isAlreadyInstalled || isSelfStore || preferSystemUi ||
+            app.repoSlug.isBlank() || downloader.findCachedApk(app.id) != null
+        ) {
+            sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+            downloader.startDownloadAndInstall(
+                app = app,
+                preferFreshRelease = targetVersion.isNotBlank(),
+                expectedVersion = targetVersion,
+                preferSystemUi = preferSystemUi,
+            )
+            return
+        }
+
+        // Fresh install from a multi-ABI repo: check if multiple architectures exist and prompt like Orion Store.
+        downloader.setResolving(app.id)
+        viewModelScope.launch {
+            val variants = runCatching { repo.resolveAvailableApkVariants(app) }.getOrDefault(emptyList())
+            val uniqueArchs = variants.distinctBy { it.abiMatch }
+            if (uniqueArchs.size > 1) {
+                downloader.clearResolving(app.id)
+                navState.update { it.copy(pendingAbiPick = AbiPickPrompt(app = app, variants = uniqueArchs)) }
+            } else {
+                sounds.play(HandsetSoundEvent.DOWNLOAD_START)
+                downloader.startDownloadAndInstall(
+                    app = app,
+                    preResolved = variants.firstOrNull(),
+                )
+            }
+        }
     }
 
     fun launchApp(packageName: String) {
@@ -1117,11 +1267,17 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
      */
     private suspend fun installSequentially(
         apps: List<HandsetAppItem>,
+        preferFreshRelease: Boolean = false,
+        expectedVersions: Map<String, String> = emptyMap(),
         onSettled: (suspend (HandsetAppItem, AppInstallProgress?) -> Unit)? = null,
     ) {
         for (app in apps) {
             sounds.play(HandsetSoundEvent.DOWNLOAD_START)
-            downloader.startDownloadAndInstall(app)
+            downloader.startDownloadAndInstall(
+                app = app,
+                preferFreshRelease = preferFreshRelease,
+                expectedVersion = expectedVersions[app.id].orEmpty(),
+            )
             val settled = kotlinx.coroutines.withTimeoutOrNull(90_000L) {
                 downloader.states.first { states ->
                     val st = states[app.id]
@@ -1158,7 +1314,11 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             navState.update { it.copy(isUpdatingAll = true) }
             showToast("Updating ${ordered.size} app${if (ordered.size == 1) "" else "s"} in queue…")
             try {
-                installSequentially(ordered.map { it.app }) { app, result ->
+                installSequentially(
+                    apps = ordered.map { it.app },
+                    preferFreshRelease = true,
+                    expectedVersions = latestByAppId,
+                ) { app, result ->
                     if (result is AppInstallProgress.Installed) {
                         prefs.markUpdateSatisfied(app.packageName, latestByAppId[app.id].orEmpty())
                     }
@@ -1176,7 +1336,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             prefs.ackUnofficial()
             navState.update { it.copy(pendingUnofficialApp = null) }
-            downloader.startDownloadAndInstall(app)
+            requestInstall(app)
         }
     }
 
@@ -1244,6 +1404,20 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun handleDeepLink(intent: Intent?) {
+        val installAppId = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APP_ID).orEmpty()
+        val installApkPath = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APK_PATH).orEmpty()
+        if (installAppId.isNotBlank() || installApkPath.isNotBlank()) {
+            val matchedApp = uiState.value.allApps.firstOrNull { it.id == installAppId }
+            if (matchedApp != null) {
+                requestInstall(matchedApp)
+                return
+            } else if (installApkPath.isNotBlank()) {
+                val f = java.io.File(installApkPath)
+                if (f.exists() && AppInstallManager.installWithSystemInstaller(getApplication(), f)) {
+                    return
+                }
+            }
+        }
         val data: Uri = intent?.data ?: return
         if (data.scheme != "handset") return
         when (data.host) {

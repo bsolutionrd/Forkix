@@ -43,6 +43,8 @@ object PrefKeys {
     val ONBOARDED_SETUP = booleanPreferencesKey("onboarded_setup")
     val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
     val SATISFIED_UPDATES_JSON = stringPreferencesKey("satisfied_updates_json")
+    val THEME_STYLE = stringPreferencesKey("theme_style")
+    val ABI_PREFERENCE = stringPreferencesKey("abi_preference")
 }
 
 class UserPreferences(private val context: Context) {
@@ -106,18 +108,41 @@ class UserPreferences(private val context: Context) {
         prefs[PrefKeys.ONBOARDED_SETUP] ?: false
     }
 
+    val themeStyleFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.THEME_STYLE] ?: "liquid_glass"
+    }
+
+    val abiPreferenceFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.ABI_PREFERENCE] ?: "auto"
+    }
+
     suspend fun setCurrency(currency: String) {
         val code = CurrencyCatalog.find(currency).code
         context.dataStore.edit { it[PrefKeys.CURRENCY] = code }
     }
 
-    suspend fun setLanguageAndCurrencyOnboarded(languageTag: String, currencyCode: String) {
+    suspend fun setLanguageAndCurrencyOnboarded(
+        languageTag: String,
+        currencyCode: String,
+        themeStyleId: String? = null,
+    ) {
         val code = CurrencyCatalog.find(currencyCode).code
         context.dataStore.edit {
             it[PrefKeys.APP_LANGUAGE] = languageTag.trim()
             it[PrefKeys.CURRENCY] = code
+            if (!themeStyleId.isNullOrBlank()) {
+                it[PrefKeys.THEME_STYLE] = themeStyleId
+            }
             it[PrefKeys.ONBOARDED_SETUP] = true
         }
+    }
+
+    suspend fun setThemeStyle(themeStyleId: String) {
+        context.dataStore.edit { it[PrefKeys.THEME_STYLE] = themeStyleId }
+    }
+
+    suspend fun setAbiPreference(abiId: String) {
+        context.dataStore.edit { it[PrefKeys.ABI_PREFERENCE] = abiId }
     }
 
     suspend fun setLanguage(languageTag: String) {

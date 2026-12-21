@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -135,10 +136,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import app.handset.store.data.model.AppThemeStyle
 import app.handset.store.engine.AppInstallProgress
 import app.handset.store.ui.theme.HandsetColors
 import app.handset.store.ui.theme.HandsetSoundEvent
 import app.handset.store.ui.theme.HandsetType
+import app.handset.store.ui.theme.LocalAppThemeStyle
 import app.handset.store.ui.theme.LocalHandsetSounds
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -186,15 +189,17 @@ fun IosProgressiveStatusBarBlur(
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bandHeight = statusTop + extraHeightBelowStatusBar
-    if (hazeState == null) {
+    val themeStyle = LocalAppThemeStyle.current
+    if (hazeState == null || !themeStyle.usesGlassBlur) {
+        val barColor = if (themeStyle == AppThemeStyle.MATERIAL) Color(0xFF111318) else Color.Black
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .height(bandHeight)
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.88f),
-                        0.55f to Color.Black.copy(alpha = 0.52f),
+                        0.0f to barColor.copy(alpha = 0.90f),
+                        0.55f to barColor.copy(alpha = 0.56f),
                         1.0f to Color.Transparent,
                     ),
                 ),
@@ -225,7 +230,7 @@ fun IosProgressiveStatusBarBlur(
             .hazeBlur(
                 input = HazeInput.Sources(hazeState),
                 style = style,
-                performanceMode = HazePerformanceMode.Quality,
+                performanceMode = HazePerformanceMode.Balanced,
             ),
     )
 }
@@ -250,6 +255,7 @@ fun IosLiquidGlassCircleButton(
     val scope = rememberCoroutineScope()
     val currentOnClick by rememberUpdatedState(onClick)
     val calm = LocalReducedMotion.current
+    val themeStyle = LocalAppThemeStyle.current
 
     val pressScaleAnim = remember { Animatable(1f) }
     val glowAnim = remember { Animatable(0f) }
@@ -273,7 +279,7 @@ fun IosLiquidGlassCircleButton(
     }
 
     Box(modifier = modifier.size(size)) {
-        val glassModifier = if (backdrop != null && !calm) {
+        val glassModifier = if (backdrop != null && !calm && themeStyle.usesGlassBlur) {
             Modifier
                 .fillMaxSize()
                 .drawBackdrop(
@@ -730,9 +736,15 @@ fun <T> IosLiquidGlassNavBar(
     val maxJellyYPx = with(density) { 3.dp.toPx() }
     val verticalJellyScalePx = with(density) { 96.dp.toPx() }
 
-    val glassSurfaceColor = Color(0xFF141416).copy(alpha = 0.64f)
-    val idlePillTint = Color.White.copy(alpha = 0.14f)
-    val activeTint = HandsetColors.AccentBlue
+    val themeStyle = LocalAppThemeStyle.current
+    val useGlass = themeStyle.usesGlassBlur
+    val glassSurfaceColor = when (themeStyle) {
+        AppThemeStyle.LIQUID_GLASS -> Color(0xFF141416).copy(alpha = 0.64f)
+        AppThemeStyle.NORMAL -> Color(0xF2151518)
+        AppThemeStyle.MATERIAL -> Color(0xF51E2027)
+    }
+    val idlePillTint = if (themeStyle == AppThemeStyle.MATERIAL) Color(0xFF33353C) else Color.White.copy(alpha = 0.14f)
+    val activeTint = if (themeStyle == AppThemeStyle.MATERIAL) MaterialTheme.colorScheme.primary else HandsetColors.AccentBlue
     val inactiveTint = Color.White.copy(alpha = 0.86f)
 
     val expandActive = physics.expandState.floatValue > 0.002f
@@ -748,7 +760,7 @@ fun <T> IosLiquidGlassNavBar(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (allMeasured && expandActive) {
+                    if (useGlass && allMeasured && expandActive) {
                         Modifier.layerBackdrop(tabsBackdrop)
                     } else {
                         Modifier
@@ -768,7 +780,7 @@ fun <T> IosLiquidGlassNavBar(
                         translationY = physics.jellyYState.floatValue * expand
                     },
             ) {
-                if (screenBackdrop != null) {
+                if (useGlass && screenBackdrop != null) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -815,7 +827,12 @@ fun <T> IosLiquidGlassNavBar(
                         Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
-                            .background(glassSurfaceColor),
+                            .background(glassSurfaceColor)
+                            .border(
+                                width = 0.6.dp,
+                                color = if (themeStyle == AppThemeStyle.MATERIAL) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f),
+                                shape = CircleShape,
+                            ),
                     )
                 }
             }
@@ -1031,7 +1048,7 @@ fun <T> IosLiquidGlassNavBar(
         )
 
         // Layer 2: Continuous refractive optical droplet sliding along the finger
-        if (allMeasured && expandActive) {
+        if (useGlass && allMeasured && expandActive) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1112,11 +1129,17 @@ fun LiquidGlassSearchPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bgTint = Color(0xFF1C1C1E).copy(alpha = 0.62f)
+    val themeStyle = LocalAppThemeStyle.current
+    val useGlass = themeStyle.usesGlassBlur
+    val bgTint = when (themeStyle) {
+        AppThemeStyle.LIQUID_GLASS -> Color(0xFF1C1C1E).copy(alpha = 0.62f)
+        AppThemeStyle.NORMAL -> Color(0xEB1C1C1E)
+        AppThemeStyle.MATERIAL -> Color(0xFF23252D)
+    }
     val rim = Brush.verticalGradient(
         listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f)),
     )
-    val pillMod = if (backdrop != null) {
+    val pillMod = if (useGlass && backdrop != null) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { CircleShape },
@@ -1350,11 +1373,13 @@ fun IosGroupedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val themeStyle = LocalAppThemeStyle.current
+    val bgColor = if (themeStyle == AppThemeStyle.MATERIAL) Color(0xFF1E2027) else Color(0xFF1C1C1E)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF1C1C1E))
+            .background(bgColor)
             .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape),
         content = content,
     )
@@ -1748,7 +1773,9 @@ fun IosExpandableSheetOverlay(
         )
 
         val sheetBackdrop = rememberLayerBackdrop()
-        val sheetHaze = rememberHazeState()
+        val themeStyle = LocalAppThemeStyle.current
+        val useGlass = themeStyle.usesGlassBlur
+        val sheetBg = if (themeStyle == AppThemeStyle.MATERIAL) Color(0xFF14161C) else Color(0xFF0A0A0C)
 
         Box(
             modifier = Modifier
@@ -1757,14 +1784,14 @@ fun IosExpandableSheetOverlay(
                     translationY = sheetTopOffsetPx + dismissDragPx.value + (1f - presentation.value) * containerH
                 }
                 .clip(sheetShape)
-                .background(Color(0xFF0A0A0C))
+                .background(sheetBg)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .nestedScroll(nestedConn),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(sheetBackdrop),
+                    .then(if (useGlass) Modifier.layerBackdrop(sheetBackdrop) else Modifier),
             ) {
                 content(14.dp + extraStatusPad + 54.dp, navBottom + 28.dp)
             }
@@ -1776,8 +1803,8 @@ fun IosExpandableSheetOverlay(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color(0xFF0A0A0C),
-                            0.72f to Color(0xE00A0A0C),
+                            0.0f to sheetBg,
+                            0.72f to sheetBg.copy(alpha = 0.88f),
                             1.0f to Color.Transparent,
                         ),
                     )

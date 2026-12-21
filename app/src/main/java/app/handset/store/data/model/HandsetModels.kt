@@ -1,8 +1,59 @@
 package app.handset.store.data.model
 
+import android.os.Build
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+
+/**
+ * Rendering mode for Handset Store surfaces & chrome.
+ * LIQUID_GLASS is the default translucent backdrop/haze look; NORMAL and MATERIAL
+ * bypass expensive blur/refraction passes for smooth 60/120fps on mid-range SoCs.
+ */
+enum class AppThemeStyle(val id: String) {
+    LIQUID_GLASS("liquid_glass"),
+    NORMAL("normal"),
+    MATERIAL("material"),
+    ;
+
+    val usesGlassBlur: Boolean get() = this == LIQUID_GLASS
+
+    companion object {
+        fun fromId(id: String?): AppThemeStyle =
+            entries.firstOrNull { it.id == id } ?: LIQUID_GLASS
+    }
+}
+
+/**
+ * Preferred APK ABI variant when resolving GitHub/GitLab/Codeberg/F-Droid releases.
+ */
+enum class AbiChoice(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+) {
+    AUTO("auto", "Auto (Best for device)", "Auto"),
+    ARM64("arm64-v8a", "v8a · arm64-v8a (64-bit)", "v8a"),
+    ARMV7("armeabi-v7a", "v7 · armeabi-v7a (32-bit)", "v7"),
+    UNIVERSAL("universal", "Universal (All CPUs)", "Universal"),
+    X86_64("x86_64", "x86_64 (PC / Emulator)", "x86_64"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): AbiChoice =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: AUTO
+
+        fun recommendedForDevice(supportedAbis: List<String> = Build.SUPPORTED_ABIS?.toList().orEmpty()): AbiChoice {
+            val lower = supportedAbis.map { it.lowercase() }
+            return when {
+                lower.any { "arm64" in it || "v8a" in it } -> ARM64
+                lower.any { "x86_64" in it } -> X86_64
+                lower.any { "armeabi" in it || "v7a" in it } -> ARMV7
+                else -> UNIVERSAL
+            }
+        }
+    }
+}
 
 /**
  * App Store browse categories shown on the Home tab.

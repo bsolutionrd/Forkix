@@ -1,16 +1,20 @@
 package app.handset.store
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -127,6 +131,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.handset.store.data.model.AppThemeStyle
 import app.handset.store.data.model.CurrencyCatalog
 import app.handset.store.data.model.LanguageCatalog
 import app.handset.store.engine.AppInstallProgress
@@ -179,7 +184,11 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
-            HandsetTheme(reducedMotion = state.reducedMotion, languageTag = state.languageTag) {
+            HandsetTheme(
+                reducedMotion = state.reducedMotion,
+                languageTag = state.languageTag,
+                themeStyle = state.themeStyle,
+            ) {
                 CompositionLocalProvider(LocalHandsetSounds provides vm.sounds) {
                     HandsetRoot(vm) { highRefresh -> setHighRefreshRate(highRefresh) }
                 }
@@ -247,6 +256,20 @@ private fun HandsetRoot(
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { }
+    var askedNotifications by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.showOnboardingSetup, askedNotifications) {
+        if (!state.showOnboardingSetup && !askedNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askedNotifications = true
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -304,6 +327,8 @@ private fun HandsetRoot(
 
     val screenBackdrop = rememberLayerBackdrop()
     val screenHaze = rememberHazeState()
+    val useGlassBlur = state.themeStyle.usesGlassBlur
+    val rootBg = if (state.themeStyle == AppThemeStyle.MATERIAL) Color(0xFF111318) else HandsetColors.BgChassis
 
     SharedTransitionLayout {
         CompositionLocalProvider(
@@ -312,13 +337,13 @@ private fun HandsetRoot(
             LocalOpenDetailKey provides activeDetailKey,
             LocalDockVisible provides navShown,
             LocalLaunchApp provides vm::launchApp,
-            LocalScreenBackdrop provides screenBackdrop,
-            LocalHazeState provides screenHaze,
+            LocalScreenBackdrop provides if (useGlassBlur) screenBackdrop else null,
+            LocalHazeState provides if (useGlassBlur) screenHaze else null,
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(HandsetColors.BgChassis),
+                    .background(rootBg),
             ) {
                 Box(
                     modifier = Modifier
@@ -328,7 +353,7 @@ private fun HandsetRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(screenBackdrop),
+                            .then(if (useGlassBlur) Modifier.layerBackdrop(screenBackdrop) else Modifier),
                     ) {
                         AnimatedContent(
                             targetState = state.activeTab,
@@ -440,14 +465,14 @@ private fun HandsetRoot(
                         }
                     }
 
-                    // True optical Liquid Glass floating 6-tab navigation bar
+                    // True optical Liquid Glass floating 6-tab navigation bar (auto-switches to Normal/Material)
                     FloatingPillDock(
                         activeTab = state.activeTab,
                         remainingCount = state.remainingUnswappedCount,
                         updateCount = state.actionableUpdateCount,
                         shown = navShown,
                         reducedMotion = state.reducedMotion,
-                        screenBackdrop = screenBackdrop,
+                        screenBackdrop = if (useGlassBlur) screenBackdrop else null,
                         onSelect = vm::selectTab,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
@@ -740,6 +765,8 @@ private fun HandsetRoot(
         onDismiss = vm::closeSettings,
         onSelectLanguage = vm::setLanguage,
         onSelectCurrency = vm::setCurrency,
+        onSelectThemeStyle = vm::setThemeStyle,
+        onSelectAbiPreference = vm::setAbiPreference,
         onToggleSound = vm::toggleSoundEffects,
         onToggleReducedMotion = { vm.setReducedMotion(!state.reducedMotion) },
         onToggleShizuku = vm::toggleUseShizuku,
@@ -826,11 +853,162 @@ private fun HandsetRoot(
         )
     }
 
-    // First-run Language & Currency setup sheet (or opened from Settings/Tools)
+    // Orion-style Per-Download Architecture Picker (shown on fresh install when multiple ABIs exist)
+    state.pendingAbiPick?.let { pick ->
+        val str = LocalStrings.current
+        ModalBottomSheet(
+            onDismissRequest = vm::dismissAbiPick,
+            containerColor = HandsetColors.BgSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "${pick.app.name.removeSuffix("*")} · ${str.abiPreferenceLabel}",
+                    style = HandsetType.CardTitle.copy(fontSize = 19.sp),
+                    color = HandsetColors.InkPrimary,
+                )
+                val firstTag = pick.variants.firstOrNull()?.versionTag.orEmpty()
+                if (firstTag.isNotBlank()) {
+                    Text(
+                        text = "$firstTag · ${pick.variants.firstOrNull()?.hostLabel.orEmpty()}",
+                        style = HandsetType.BodySmall,
+                        color = HandsetColors.InkSecondary,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                pick.variants.forEachIndexed { idx, variant ->
+                    val isRecommended = idx == 0
+                    val sizeText = if (variant.sizeBytes > 0L) {
+                        String.format(java.util.Locale.US, "%.1f MB", variant.sizeBytes / (1024f * 1024f))
+                    } else {
+                        "APK"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isRecommended) HandsetColors.SignalOrange.copy(alpha = 0.16f) else HandsetColors.BgElevated,
+                            )
+                            .border(
+                                width = if (isRecommended) 1.dp else 0.5.dp,
+                                color = if (isRecommended) HandsetColors.SignalOrange else HandsetColors.BorderHairline,
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .clickable { vm.confirmAbiPick(variant) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = variant.abiMatch.ifBlank { "universal" },
+                                    style = HandsetType.CardTitle.copy(fontSize = 15.5.sp),
+                                    color = Color.White,
+                                )
+                                if (isRecommended) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF30D158).copy(alpha = 0.22f))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = str.abiRecommendedBadge,
+                                            style = HandsetType.Telemetry.copy(fontSize = 10.sp),
+                                            color = Color(0xFF30D158),
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = variant.assetName,
+                                style = HandsetType.MonoData.copy(fontSize = 11.5.sp),
+                                color = HandsetColors.InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = sizeText,
+                            style = HandsetType.Telemetry,
+                            color = if (isRecommended) HandsetColors.SignalOrange else HandsetColors.InkSecondary,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+
+    // Actionable Install / Update Error & Signature Conflict Dialog
+    state.installIssuePrompt?.let { issue ->
+        val str = LocalStrings.current
+        AlertDialog(
+            onDismissRequest = vm::dismissInstallIssue,
+            containerColor = HandsetColors.BgSurface,
+            shape = RoundedCornerShape(HandsetDimens.CardRadius),
+            title = {
+                Text(
+                    issue.appName,
+                    style = HandsetType.CardTitle,
+                    color = HandsetColors.InkPrimary,
+                )
+            },
+            text = {
+                Text(
+                    issue.message,
+                    style = HandsetType.BodySmall,
+                    color = HandsetColors.InkSecondary,
+                )
+            },
+            confirmButton = {
+                if (issue.isSignatureConflict && issue.packageName.isNotBlank()) {
+                    TextButton(onClick = vm::uninstallAndPrepareReinstall) {
+                        Text(str.reinstallCleanAction, style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                    }
+                } else if (issue.app != null && issue.hasCachedApk) {
+                    TextButton(onClick = vm::retryIssueWithSystemInstaller) {
+                        Text(str.openInstallerAction, style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                    }
+                } else {
+                    TextButton(onClick = vm::dismissInstallIssue) {
+                        Text("OK", style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                    }
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (issue.isSignatureConflict && issue.app != null && issue.hasCachedApk) {
+                        TextButton(onClick = vm::retryIssueWithSystemInstaller) {
+                            Text(str.openInstallerAction, style = HandsetType.Telemetry, color = HandsetColors.AccentBlue)
+                        }
+                    }
+                    TextButton(onClick = vm::dismissInstallIssue) {
+                        Text(str.cancelLabel, style = HandsetType.Telemetry, color = HandsetColors.InkSecondary)
+                    }
+                }
+            },
+        )
+    }
+
+    // First-run Language, Currency & Theme setup sheet (or opened from Settings/Tools)
     if (state.showOnboardingSetup || showLocaleSetupModal) {
         val str = LocalStrings.current
         var selectedLang by remember(state.languageTag) { mutableStateOf(state.languageTag) }
         var selectedCurrency by remember(state.currency) { mutableStateOf(state.currency) }
+        var selectedTheme by remember(state.themeStyle) { mutableStateOf(state.themeStyle) }
         var currencyQuery by remember { mutableStateOf("") }
         val orderedCurrencies = remember(state.currency) {
             CurrencyCatalog.orderedForSelection(state.currency)
@@ -847,7 +1025,7 @@ private fun HandsetRoot(
         ModalBottomSheet(
             onDismissRequest = {
                 if (showLocaleSetupModal) showLocaleSetupModal = false
-                else vm.completeOnboardingSetup(selectedLang, selectedCurrency)
+                else vm.completeOnboardingSetup(selectedLang, selectedCurrency, selectedTheme)
             },
             containerColor = HandsetColors.BgSurface,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -855,6 +1033,7 @@ private fun HandsetRoot(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -931,6 +1110,53 @@ private fun HandsetRoot(
                     }
                 }
 
+                Text(str.themeLabel, style = HandsetType.Telemetry, color = HandsetColors.SignalOrange)
+                val themeChoices = remember(str) {
+                    listOf(
+                        Triple(AppThemeStyle.LIQUID_GLASS, str.themeLiquidGlass, "Glass"),
+                        Triple(AppThemeStyle.NORMAL, str.themeNormal, "Fast"),
+                        Triple(AppThemeStyle.MATERIAL, str.themeMaterial, "M3"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    themeChoices.forEach { (style, title, tag) ->
+                        val active = selectedTheme == style
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) HandsetColors.SignalOrange.copy(alpha = 0.22f) else HandsetColors.BgElevated)
+                                .border(
+                                    1.dp,
+                                    if (active) HandsetColors.SignalOrange else HandsetColors.BorderHairline,
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .clickable {
+                                    selectedTheme = style
+                                    vm.setThemeStyle(style)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                style = HandsetType.BodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = tag,
+                                style = HandsetType.Telemetry.copy(fontSize = 10.sp),
+                                color = if (active) HandsetColors.SignalOrange else HandsetColors.InkSecondary,
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(4.dp))
                 HardwareKeyButton(
                     label = str.continueLabel,
@@ -938,7 +1164,7 @@ private fun HandsetRoot(
                     modifier = Modifier.fillMaxWidth(),
                     minHeight = 46.dp,
                     onClick = {
-                        vm.completeOnboardingSetup(selectedLang, selectedCurrency)
+                        vm.completeOnboardingSetup(selectedLang, selectedCurrency, selectedTheme)
                         showLocaleSetupModal = false
                     },
                 )

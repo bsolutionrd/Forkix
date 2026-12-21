@@ -120,6 +120,7 @@ import app.handset.store.ui.components.StoreSkeleton
 import app.handset.store.ui.components.optimizedImageUrl
 import app.handset.store.ui.theme.HandsetColors
 import app.handset.store.ui.theme.HandsetType
+import app.handset.store.ui.theme.LocalAppThemeStyle
 import app.handset.store.ui.theme.LocalHandsetSounds
 import app.handset.store.ui.theme.LocalStrings
 import app.handset.store.ui.theme.ScrollTickEffect
@@ -280,12 +281,18 @@ fun HomeScreen(
         },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            val useGlassBlur = LocalAppThemeStyle.current.usesGlassBlur
             LazyColumn(
                 state = mainListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(screenHaze)
-                    .layerBackdrop(homeListBackdrop),
+                    .then(
+                        if (useGlassBlur) {
+                            Modifier.hazeSource(screenHaze).layerBackdrop(homeListBackdrop)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentPadding = PaddingValues(bottom = 128.dp),
             ) {
                 // 1. Single Apple-Store Style Header
@@ -1223,6 +1230,7 @@ fun StoreActionPill(
     val canOpen = onOpen != null || packageName.isNotBlank()
     val (label, variant, enabled) = when {
         progress is AppInstallProgress.Installing -> Triple("...", ActionPillVariant.MUTED, false)
+        progress is AppInstallProgress.ReadyToInstall -> Triple(str.btnInstallCached, ActionPillVariant.PRIMARY_BLUE, true)
         effectivelyInstalled -> Triple(
             if (doneStyleWhenInstalled) str.btnDone else str.btnOpen,
             if (doneStyleWhenInstalled) ActionPillVariant.DONE_GREEN else ActionPillVariant.SECONDARY_GRAY,
@@ -1239,7 +1247,7 @@ fun StoreActionPill(
         progress = progress,
         enabled = enabled,
         onClick = {
-            if (effectivelyInstalled) {
+            if (effectivelyInstalled && progress !is AppInstallProgress.ReadyToInstall) {
                 if (onOpen != null) onOpen() else if (packageName.isNotBlank()) launchApp(packageName)
             } else {
                 onInstall()
