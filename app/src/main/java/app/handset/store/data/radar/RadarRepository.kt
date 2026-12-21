@@ -1,7 +1,7 @@
 package app.handset.store.data.radar
 
 import app.handset.store.data.local.HandsetDao
-import app.handset.store.data.local.OrbitRepoEntity
+import app.handset.store.data.local.RadarRepoEntity
 import app.handset.store.data.model.EffortLevel
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.model.StoreCategory
@@ -72,9 +72,9 @@ class RadarRepository(private val dao: HandsetDao) {
         RadarDiscoveryPreset("Shizuku", "RikkaApps", "https://github.com/RikkaApps/Shizuku", "moe.shizuku.privileged.api", "Use system APIs directly without root"),
     )
 
-    fun observeRadarEntries(): Flow<List<OrbitRepoEntity>> = dao.observeOrbitRepos()
+    fun observeRadarEntries(): Flow<List<RadarRepoEntity>> = dao.observeRadarRepos()
 
-    fun toAppItem(e: OrbitRepoEntity): HandsetAppItem {
+    fun toAppItem(e: RadarRepoEntity): HandsetAppItem {
         val slug = parseSlug(e.repoUrl) ?: e.repoUrl
         val shortAuthor = e.author.ifBlank { slug.substringBefore('/').ifBlank { "Radar" } }
         return HandsetAppItem(
@@ -114,14 +114,13 @@ class RadarRepository(private val dao: HandsetDao) {
         customName: String = "",
         customPackage: String = "",
         includePre: Boolean = false,
-    ): Result<OrbitRepoEntity> = withContext(Dispatchers.IO) {
+    ): Result<RadarRepoEntity> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanUrl = normalizeRepoUrl(rawUrl)
             val kind = detectKind(cleanUrl)
             val slug = parseSlug(cleanUrl) ?: error("Invalid repository URL or owner/repo")
-            val legacyId = "orbit:${slug.lowercase(Locale.ROOT)}"
             val radarId = "radar:${slug.lowercase(Locale.ROOT)}"
-            val existing = dao.getOrbitRepos().firstOrNull { it.id == radarId || it.id == legacyId }
+            val existing = dao.getRadarRepos().firstOrNull { it.id == radarId }
             val resolved = probeLatestRelease(kind, slug, includePre)
 
             val name = customName.trim().ifBlank {
@@ -132,7 +131,7 @@ class RadarRepository(private val dao: HandsetDao) {
             val packageName = customPackage.trim()
                 .ifBlank { existing?.packageName.orEmpty() }
                 .ifBlank { defaultPackage }
-            val entity = OrbitRepoEntity(
+            val entity = RadarRepoEntity(
                 id = existing?.id ?: radarId,
                 name = name,
                 author = author,
@@ -150,13 +149,13 @@ class RadarRepository(private val dao: HandsetDao) {
                 addedAt = existing?.addedAt ?: System.currentTimeMillis(),
                 lastCheckedAt = System.currentTimeMillis(),
             )
-            dao.upsertOrbitRepo(entity)
+            dao.upsertRadarRepo(entity)
             entity
         }
     }
 
     suspend fun refreshAll(): Int = withContext(Dispatchers.IO) {
-        val current = dao.getOrbitRepos()
+        val current = dao.getRadarRepos()
         if (current.isEmpty()) return@withContext 0
         var updated = 0
         coroutineScope {
@@ -175,7 +174,7 @@ class RadarRepository(private val dao: HandsetDao) {
                         notes = probe.notes.ifBlank { entry.notes },
                         lastCheckedAt = System.currentTimeMillis(),
                     )
-                    dao.upsertOrbitRepo(next)
+                    dao.upsertRadarRepo(next)
                     updated++
                 }
             }.awaitAll()
@@ -184,28 +183,28 @@ class RadarRepository(private val dao: HandsetDao) {
     }
 
     suspend fun removeRepo(id: String) = withContext(Dispatchers.IO) {
-        dao.deleteOrbitRepo(id)
+        dao.deleteRadarRepo(id)
     }
 
     suspend fun fillPackageNameIfBlank(id: String, packageName: String) = withContext(Dispatchers.IO) {
         if (packageName.isBlank()) return@withContext
-        val existing = dao.getOrbitRepos().firstOrNull { it.id == id } ?: return@withContext
+        val existing = dao.getRadarRepos().firstOrNull { it.id == id } ?: return@withContext
         if (existing.packageName.isBlank()) {
-            dao.upsertOrbitRepo(existing.copy(packageName = packageName))
+            dao.upsertRadarRepo(existing.copy(packageName = packageName))
         }
     }
 
-    suspend fun togglePreRelease(entry: OrbitRepoEntity): OrbitRepoEntity {
+    suspend fun togglePreRelease(entry: RadarRepoEntity): RadarRepoEntity {
         val toggled = !entry.includePreReleases
         return addOrUpdateRepo(entry.repoUrl, entry.name, entry.packageName, toggled).getOrElse {
             val copy = entry.copy(includePreReleases = toggled)
-            dao.upsertOrbitRepo(copy)
+            dao.upsertRadarRepo(copy)
             copy
         }
     }
 
     suspend fun exportJson(): String = withContext(Dispatchers.IO) {
-        val entries = dao.getOrbitRepos().map {
+        val entries = dao.getRadarRepos().map {
             RadarBackupEntry(
                 name = it.name,
                 repoUrl = it.repoUrl,

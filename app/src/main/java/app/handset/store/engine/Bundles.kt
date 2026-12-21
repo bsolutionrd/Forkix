@@ -2,130 +2,234 @@ package app.handset.store.engine
 
 import android.content.Context
 import android.os.Build
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.Locale
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import kotlin.math.abs
 
 /**
- * Extracts and selects split APKs (XAPK, APKM, APKS, ZIP bundles) matching the device ABI and DPI.
- * Third-party GPL-3.0 credits: see NOTICE.
+ * Handset split-package helper for resolving base and split APKs inside XAPK, APKS, APKM, and ZIP archives.
  */
 object Bundles {
-    private val DPI = listOf("ldpi" to 120, "mdpi" to 160, "tvdpi" to 213, "hdpi" to 240, "xhdpi" to 320, "xxhdpi" to 480, "xxxhdpi" to 640)
-    private val DPI_NAME = listOf("xxxhdpi", "xxhdpi", "xhdpi", "tvdpi", "nodpi", "anydpi", "hdpi", "mdpi", "ldpi")
-    private val ABI = listOf("arm64-v8a", "armeabi-v7a", "armeabi", "x86-64", "x86")
 
-    fun abiOf(name: String): String? {
-        val n = name.lowercase().replace('_', '-')
-        return ABI.firstOrNull { Regex("(^|[^a-z0-9])${Regex.escape(it)}([^a-z0-9]|$)").containsMatchIn(n) }
-    }
+    private val densityTable = linkedMapOf(
+        "ldpi" to 120,
+        "mdpi" to 160,
+        "tvdpi" to 213,
+        "hdpi" to 240,
+        "xhdpi" to 320,
+        "xxhdpi" to 480,
+        "xxxhdpi" to 640,
+    )
 
-    fun dpiOf(name: String): String? {
-        val n = name.lowercase()
-        return DPI_NAME.firstOrNull { Regex("(^|[^a-z])$it([^a-z]|$)").containsMatchIn(n) }
-    }
+    private val densityTokens = listOf(
+        "xxxhdpi", "xxhdpi", "xhdpi", "tvdpi", "nodpi", "anydpi", "hdpi", "mdpi", "ldpi",
+    )
 
-    fun choose(names: List<String>, abis: List<String>, densityDpi: Int): List<String> {
-        val want = abis.map { it.lowercase().replace('_', '-') }
-        val abiOk = names.filter { n -> abiOf(n).let { it == null || it in want } }
-        val densities = abiOk.mapNotNull { dpiOf(it) }.filter { it != "nodpi" && it != "anydpi" }.toSet()
-        val closest = densities.minByOrNull { d -> abs((DPI.firstOrNull { it.first == d }?.second ?: densityDpi) - densityDpi) }
-        val kept = if (closest == null) abiOk else abiOk.filter { n -> dpiOf(n).let { it == null || it == "nodpi" || it == "anydpi" || it == closest } }
-        return kept.sortedBy { n ->
-            val l = n.lowercase()
-            when {
-                l == "base.apk" -> 0
-                "split" in l || "config." in l || "config_" in l -> 2
-                else -> 1
+    private val abiTokens = listOf(
+        "arm64-v8a", "armeabi-v7a", "armeabi", "x86-64", "x86",
+    )
+
+    fun abiOf(fileName: String): String? {
+        val normalized = fileName.lowercase(Locale.ROOT).replace('_', '-')
+        return abiTokens.firstOrNull { token ->
+            val idx = normalized.indexOf(token)
+            if (idx < 0) {
+                false
+            } else {
+                val leftOk = idx == 0 || !normalized[idx - 1].isLetterOrDigit()
+                val rightIdx = idx + token.length
+                val rightOk = rightIdx >= normalized.length || !normalized[rightIdx].isLetterOrDigit()
+                leftOk && rightOk
             }
         }
     }
 
-    fun parts(ctx: Context, f: File): List<File> {
-        if (readableApk(ctx, f)) return listOf(f)
-        if (!isZip(f)) return emptyList()
-        val names = zipNames(f)
-        val packed = names.any { entry -> apkName(entry) != null }
-        if (!packed && names.any { it.substringAfterLast('/').substringAfterLast('\\').equals("AndroidManifest.xml", true) }) {
-            val copy = File(f.parentFile, "${f.nameWithoutExtension}.apk")
-            if (copy.absolutePath != f.absolutePath && (!copy.exists() || copy.length() != f.length())) f.copyTo(copy, overwrite = true)
-            copy.setReadable(true, false)
-            return if (readableApk(ctx, copy)) listOf(copy) else emptyList()
+    fun dpiOf(fileName: String): String? {
+        val normalized = fileName.lowercase(Locale.ROOT)
+        return densityTokens.firstOrNull { token ->
+            Regex("""(^|[^a-z])${Regex.escape(token)}([^a-z]|$)""").containsMatchIn(normalized)
         }
-        val parent = f.parentFile ?: return emptyList()
-        val dir = File(parent, "splits-${f.nameWithoutExtension}-${f.length()}").apply { mkdirs() }
-        parent.listFiles { d -> d.isDirectory && d.name.startsWith("splits-${f.nameWithoutExtension}-") && d.name != dir.name }
-            ?.forEach { it.deleteRecursively() }
-        val have = dir.listFiles { x -> x.isFile && x.extension.equals("apk", true) }?.toList().orEmpty()
-        val apks = if (have.isNotEmpty()) have else extractApks(f, dir)
-        if (apks.isEmpty()) return emptyList()
-        val abis = Build.SUPPORTED_ABIS.toList()
-        val dpi = ctx.resources.displayMetrics.densityDpi
-        val picked = choose(apks.map { it.name }, abis, dpi).toSet()
-        return apks.filter { it.name in picked }.ifEmpty { apks }
-            .sortedBy { it.name.lowercase().let { n -> if (n == "base.apk") 0 else 1 } }
     }
 
-    private fun readableApk(ctx: Context, f: File): Boolean =
-        runCatching { ctx.packageManager.getPackageArchiveInfo(f.absolutePath, 0)?.packageName }.getOrNull() != null
+    fun choose(entryNames: List<String>, supportedAbis: List<String>, targetDpi: Int): List<String> {
+        val normalizedAbis = supportedAbis.map { it.lowercase(Locale.ROOT).replace('_', '-') }.toSet()
+        val abiFiltered = entryNames.filter { entry ->
+            val entryAbi = abiOf(entry)
+            entryAbi == null || entryAbi in normalizedAbis
+        }
 
-    private fun apkName(entry: String): String? {
-        if (entry.endsWith("/")) return null
-        val name = entry.substringAfterLast('/').substringAfterLast('\\')
-        return name.takeIf { it.endsWith(".apk", true) && ".." !in it && it.isNotBlank() }
+        val specificDensities = abiFiltered
+            .mapNotNull(::dpiOf)
+            .filter { it != "nodpi" && it != "anydpi" }
+            .toSet()
+
+        val preferredDensity = specificDensities.minByOrNull { label ->
+            val dpi = densityTable[label] ?: targetDpi
+            abs(dpi - targetDpi)
+        }
+
+        val densityFiltered = if (preferredDensity == null) {
+            abiFiltered
+        } else {
+            abiFiltered.filter { entry ->
+                val d = dpiOf(entry)
+                d == null || d == "nodpi" || d == "anydpi" || d == preferredDensity
+            }
+        }
+
+        return densityFiltered.sortedWith(
+            compareBy<String> { name ->
+                val lower = name.lowercase(Locale.ROOT)
+                when {
+                    lower == "base.apk" -> 0
+                    "split" in lower || "config." in lower || "config_" in lower -> 2
+                    else -> 1
+                }
+            }.thenBy { it },
+        )
     }
 
-    private fun zipNames(f: File): List<String> = runCatching {
-        ZipFile(f).use { zip -> zip.entries().asSequence().map { it.name }.toList() }
+    fun parts(context: Context, archiveFile: File): List<File> {
+        if (isValidSingleApk(context, archiveFile)) {
+            return listOf(archiveFile)
+        }
+        if (!hasZipSignature(archiveFile)) {
+            return emptyList()
+        }
+
+        val archiveEntries = readArchiveEntryNames(archiveFile)
+        val hasNestedApks = archiveEntries.any { sanitizedApkLeaf(it) != null }
+        val looksLikeMisnamedApk = !hasNestedApks && archiveEntries.any { entry ->
+            entry.substringAfterLast('/').substringAfterLast('\\')
+                .equals("AndroidManifest.xml", ignoreCase = true)
+        }
+        if (looksLikeMisnamedApk) {
+            val renamed = File(archiveFile.parentFile, "${archiveFile.nameWithoutExtension}.apk")
+            if (renamed.absolutePath != archiveFile.absolutePath &&
+                (!renamed.exists() || renamed.length() != archiveFile.length())
+            ) {
+                archiveFile.copyTo(renamed, overwrite = true)
+            }
+            renamed.setReadable(true, false)
+            return if (isValidSingleApk(context, renamed)) listOf(renamed) else emptyList()
+        }
+
+        val parentDir = archiveFile.parentFile ?: return emptyList()
+        val stagingDir = File(parentDir, "splits-${archiveFile.nameWithoutExtension}-${archiveFile.length()}")
+            .apply { mkdirs() }
+        parentDir.listFiles { child ->
+            child.isDirectory &&
+                child.name.startsWith("splits-${archiveFile.nameWithoutExtension}-") &&
+                child.name != stagingDir.name
+        }?.forEach { stale -> stale.deleteRecursively() }
+
+        val existingParts = stagingDir
+            .listFiles { child -> child.isFile && child.extension.equals("apk", ignoreCase = true) }
+            ?.toList()
+            .orEmpty()
+        val extracted = if (existingParts.isNotEmpty()) existingParts else extractArchiveApks(archiveFile, stagingDir)
+        if (extracted.isEmpty()) return emptyList()
+
+        val selectedNames = choose(
+            entryNames = extracted.map { it.name },
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            targetDpi = context.resources.displayMetrics.densityDpi,
+        ).toSet()
+
+        return extracted
+            .filter { it.name in selectedNames }
+            .ifEmpty { extracted }
+            .sortedBy { if (it.name.equals("base.apk", ignoreCase = true)) 0 else 1 }
+    }
+
+    private fun isValidSingleApk(context: Context, file: File): Boolean =
+        runCatching {
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName != null
+        }.getOrDefault(false)
+
+    private fun sanitizedApkLeaf(entryName: String): String? {
+        if (entryName.endsWith('/')) return null
+        val leaf = entryName.substringAfterLast('/').substringAfterLast('\\')
+        if (leaf.isBlank() || ".." in leaf || !leaf.endsWith(".apk", ignoreCase = true)) {
+            return null
+        }
+        return leaf
+    }
+
+    private fun hasZipSignature(file: File): Boolean = runCatching {
+        FileInputStream(file).use { input ->
+            val header = ByteArray(2)
+            input.read(header) == 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
+        }
+    }.getOrDefault(false)
+
+    private fun readArchiveEntryNames(file: File): List<String> = runCatching {
+        ZipFile(file).use { zip ->
+            zip.entries().asSequence().map { it.name }.toList()
+        }
     }.getOrElse {
         runCatching {
-            ZipInputStream(f.inputStream().buffered()).use { zin ->
+            ZipInputStream(BufferedInputStream(FileInputStream(file))).use { zin ->
                 buildList {
-                    var e = zin.nextEntry
-                    while (e != null) {
-                        add(e.name)
+                    var next = zin.nextEntry
+                    while (next != null) {
+                        add(next.name)
                         zin.closeEntry()
-                        e = zin.nextEntry
+                        next = zin.nextEntry
                     }
                 }
             }
         }.getOrDefault(emptyList())
     }
 
-    private fun extractApks(f: File, dir: File): List<File> {
-        fun write(name: String, copy: (File) -> Unit): File? {
-            val leaf = apkName(name) ?: return null
-            val out = File(dir, leaf)
-            copy(out)
-            out.setReadable(true, false)
-            return out.takeIf { it.length() > 0 }
+    private fun extractArchiveApks(archive: File, destDir: File): List<File> {
+        fun copyEntry(entryName: String, writer: (File) -> Unit): File? {
+            val leaf = sanitizedApkLeaf(entryName) ?: return null
+            val target = File(destDir, leaf)
+            writer(target)
+            target.setReadable(true, false)
+            return target.takeIf { it.length() > 0L }
         }
-        val fromZip = runCatching {
-            ZipFile(f).use { zip ->
-                zip.entries().asSequence().mapNotNull { e ->
-                    if (e.isDirectory) null else write(e.name) { out -> zip.getInputStream(e).use { inp -> out.outputStream().use { inp.copyTo(it) } } }
-                }.toList()
+
+        val viaZipFile = runCatching {
+            ZipFile(archive).use { zip ->
+                val list = ArrayList<File>()
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.isDirectory) continue
+                    copyEntry(entry.name) { target ->
+                        zip.getInputStream(entry).use { input ->
+                            FileOutputStream(target).use { output -> input.copyTo(output) }
+                        }
+                    }?.let(list::add)
+                }
+                list
             }
         }.getOrNull()
-        if (!fromZip.isNullOrEmpty()) return fromZip
+
+        if (!viaZipFile.isNullOrEmpty()) return viaZipFile
+
         return runCatching {
-            ZipInputStream(f.inputStream().buffered()).use { zin ->
+            ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zin ->
                 buildList {
-                    var e = zin.nextEntry
-                    while (e != null) {
-                        write(e.name) { out -> out.outputStream().use { zin.copyTo(it) } }?.let { add(it) }
+                    var entry = zin.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            copyEntry(entry.name) { target ->
+                                FileOutputStream(target).use { output -> zin.copyTo(output) }
+                            }?.let(::add)
+                        }
                         zin.closeEntry()
-                        e = zin.nextEntry
+                        entry = zin.nextEntry
                     }
                 }
             }
         }.getOrDefault(emptyList())
     }
-
-    private fun isZip(f: File) = runCatching {
-        val h = ByteArray(4)
-        f.inputStream().use { if (it.read(h) != 4) return false }
-        h[0] == 0x50.toByte() && h[1] == 0x4B.toByte()
-    }.getOrDefault(false)
 }

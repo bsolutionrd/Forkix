@@ -19,6 +19,7 @@ import app.handset.store.data.model.SearchMatcher
 import app.handset.store.data.network.CatalogSource
 import app.handset.store.data.network.FallbackDns
 import app.handset.store.data.network.HttpClientProvider
+import app.handset.store.data.catalog.CatalogDataPlane
 import app.handset.store.data.repo.CatalogRepository
 import app.handset.store.data.repo.QuizInput
 import app.handset.store.data.repo.ReceiptEngine
@@ -529,7 +530,17 @@ class HandsetUnitTest {
     @Test
     fun installCacheKey_sanitizesSlashes_andFixedPackageNamesMatch() {
         assertEquals("radar_imranr98_obtainium", ApkDownloadManager.cacheKey("radar:imranr98/obtainium"))
-        assertEquals("orbit_FossifyOrg_File-Manager", ApkDownloadManager.cacheKey("orbit:FossifyOrg/File-Manager"))
+        assertEquals("radar_FossifyOrg_File-Manager", ApkDownloadManager.cacheKey("radar:FossifyOrg/File-Manager"))
+
+        // Verify Handset HS1 catalog & version shard addressing and codecs
+        assertEquals("HS1", CatalogDataPlane.FORMAT)
+        assertTrue(CatalogDataPlane.catalogPath("newpipe").endsWith(".hs1"))
+        assertTrue(CatalogDataPlane.versionsPath("newpipe").endsWith(".json"))
+        val decodedApps = CatalogDataPlane.decodeCatalog(
+            """[{"id":"newpipe","name":"NewPipe","packageName":"org.schabi.newpipe"}]""".toByteArray(),
+        )
+        assertEquals(1, decodedApps.size)
+        assertEquals("newpipe", decodedApps.first().id)
 
         val parsed = HttpClientProvider.json.decodeFromString<List<CatalogAppRecord>>(
             java.io.File("src/main/assets/catalog.json").readText(),

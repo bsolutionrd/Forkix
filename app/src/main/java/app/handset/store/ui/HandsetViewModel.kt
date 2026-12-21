@@ -10,7 +10,7 @@ import app.handset.store.BuildConfig
 import app.handset.store.data.local.BookmarkEntity
 import app.handset.store.data.local.CartridgeEntity
 import app.handset.store.data.local.HandsetDatabase
-import app.handset.store.data.local.OrbitRepoEntity
+import app.handset.store.data.local.RadarRepoEntity
 import app.handset.store.data.local.PlanItemEntity
 import app.handset.store.data.local.UserPreferences
 import app.handset.store.data.model.AbiChoice
@@ -141,7 +141,7 @@ data class HandsetUiState(
     val detailOrigin: String? = null,
     val detailRemote: AppTierDetail? = null,
     val allApps: List<HandsetAppItem> = emptyList(),
-    val radarEntries: List<OrbitRepoEntity> = emptyList(),
+    val radarEntries: List<RadarRepoEntity> = emptyList(),
     val planItems: List<PlanItemEntity> = emptyList(),
     val bookmarks: Set<String> = emptySet(),
     val cartridges: List<CartridgeEntity> = emptyList(),
@@ -1202,7 +1202,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        // Fresh install from a multi-ABI repo: check if multiple architectures exist and prompt like Orion Store.
+        // Fresh install from a multi-ABI repo: check if multiple architectures exist and show a picker.
         downloader.setResolving(app.id)
         viewModelScope.launch {
             val variants = runCatching { repo.resolveAvailableApkVariants(app) }.getOrDefault(emptyList())
@@ -1637,7 +1637,7 @@ class HandsetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun toggleRadarPreRelease(entry: app.handset.store.data.local.OrbitRepoEntity) {
+    fun toggleRadarPreRelease(entry: app.handset.store.data.local.RadarRepoEntity) {
         sounds.tap()
         viewModelScope.launch {
             radarRepo.togglePreRelease(entry)

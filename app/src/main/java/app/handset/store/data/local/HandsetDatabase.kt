@@ -17,6 +17,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.handset.store.data.model.CurrencyCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -288,8 +290,8 @@ data class CartridgeEntity(
     val lastSyncedAt: Long = 0L,
 )
 
-@Entity(tableName = "orbit_repos")
-data class OrbitRepoEntity(
+@Entity(tableName = "radar_repos")
+data class RadarRepoEntity(
     @PrimaryKey val id: String,
     val name: String,
     val author: String,
@@ -393,17 +395,17 @@ interface HandsetDao {
     @Query("DELETE FROM cartridges WHERE url = :url")
     suspend fun deleteCartridge(url: String)
 
-    @Query("SELECT * FROM orbit_repos ORDER BY addedAt DESC")
-    fun observeOrbitRepos(): Flow<List<OrbitRepoEntity>>
+    @Query("SELECT * FROM radar_repos ORDER BY addedAt DESC")
+    fun observeRadarRepos(): Flow<List<RadarRepoEntity>>
 
-    @Query("SELECT * FROM orbit_repos ORDER BY addedAt DESC")
-    suspend fun getOrbitRepos(): List<OrbitRepoEntity>
+    @Query("SELECT * FROM radar_repos ORDER BY addedAt DESC")
+    suspend fun getRadarRepos(): List<RadarRepoEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertOrbitRepo(repo: OrbitRepoEntity)
+    suspend fun upsertRadarRepo(repo: RadarRepoEntity)
 
-    @Query("DELETE FROM orbit_repos WHERE id = :id")
-    suspend fun deleteOrbitRepo(id: String)
+    @Query("DELETE FROM radar_repos WHERE id = :id")
+    suspend fun deleteRadarRepo(id: String)
 }
 
 @Database(
@@ -412,9 +414,9 @@ interface HandsetDao {
         PlanItemEntity::class,
         BookmarkEntity::class,
         CartridgeEntity::class,
-        OrbitRepoEntity::class,
+        RadarRepoEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class HandsetDatabase : RoomDatabase() {
@@ -423,13 +425,59 @@ abstract class HandsetDatabase : RoomDatabase() {
     companion object {
         @Volatile private var instance: HandsetDatabase? = null
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `radar_repos` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `author` TEXT NOT NULL,
+                        `repoUrl` TEXT NOT NULL,
+                        `sourceKind` TEXT NOT NULL,
+                        `packageName` TEXT NOT NULL,
+                        `latestVersion` TEXT NOT NULL,
+                        `sizeLabel` TEXT NOT NULL,
+                        `downloadUrl` TEXT NOT NULL,
+                        `iconUrl` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `includePreReleases` INTEGER NOT NULL,
+                        `releaseDate` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `addedAt` INTEGER NOT NULL,
+                        `lastCheckedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                val cursor = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='orbit_repos'")
+                val hasLegacy = cursor.use { it.moveToFirst() }
+                if (hasLegacy) {
+                    db.execSQL(
+                        """
+                        INSERT OR IGNORE INTO `radar_repos`
+                        SELECT
+                            CASE WHEN `id` LIKE 'orbit:%' THEN 'radar:' || substr(`id`, 7) ELSE `id` END,
+                            `name`, `author`, `repoUrl`, `sourceKind`, `packageName`,
+                            `latestVersion`, `sizeLabel`, `downloadUrl`, `iconUrl`, `description`,
+                            `includePreReleases`, `releaseDate`, `notes`, `addedAt`, `lastCheckedAt`
+                        FROM `orbit_repos`
+                        """.trimIndent(),
+                    )
+                    db.execSQL("DROP TABLE IF EXISTS `orbit_repos`")
+                }
+            }
+        }
+
         fun get(context: Context): HandsetDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     HandsetDatabase::class.java,
                     "handset_store.db",
-                ).fallbackToDestructiveMigration(true).build().also { instance = it }
+                ).addMigrations(MIGRATION_3_4)
+                    .fallbackToDestructiveMigration(true)
+                    .build()
+                    .also { instance = it }
             }
     }
 }

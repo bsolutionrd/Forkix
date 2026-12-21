@@ -1363,7 +1363,7 @@ fun IosSegmentedControl(
 }
 
 /* ========================================================================== *
- * Appndroid Grouped Cards, Rows & Section Headers
+ * Grouped Cards, Rows & Section Headers
  * ========================================================================== */
 
 @Composable
@@ -1496,7 +1496,7 @@ fun IosGroupedNavigationRow(
 }
 
 /* ========================================================================== *
- * True Appndroid GET / OPEN / UPDATE / Progress Ring Action Button
+ * Capsule GET / OPEN / UPDATE / Progress Ring Action Button
  * ========================================================================== */
 
 enum class ActionPillVariant {

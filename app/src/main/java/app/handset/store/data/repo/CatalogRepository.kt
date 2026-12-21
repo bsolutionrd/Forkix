@@ -326,7 +326,7 @@ class CatalogRepository(
                 runCatching {
                     val bin = HttpClientProvider.fetchWithFailover(
                         HttpClientProvider.DATA_MIRRORS,
-                        "catalog/$part.bin",
+                        CatalogDataPlane.catalogFile(part),
                     )
                     CatalogDataPlane.decodeCatalog(bin)
                 }.getOrDefault(emptyList())
@@ -539,7 +539,7 @@ class CatalogRepository(
                     runCatching {
                         val bytes = HttpClientProvider.fetchWithFailover(
                             HttpClientProvider.DATA_MIRRORS,
-                            "versions/$part.bin",
+                            CatalogDataPlane.versionsFile(part),
                         )
                         CatalogDataPlane.decodeVersions(bytes)
                     }.getOrDefault(emptyMap())

@@ -153,11 +153,12 @@ enum class TrustTier {
     EXTERNAL_CARTRIDGE,
 }
 
-// Wire models (Schema 3 + apps.json)
+// Feed index models (HS1 + apps.json)
 
 @Serializable
 data class CatalogIndex(
-    val schema: Int = 3,
+    val schema: Int = 1,
+    val format: String = "HS1",
     val generated_at: String = "",
     val apps: Int = 0,
     val repos: Int = 0,

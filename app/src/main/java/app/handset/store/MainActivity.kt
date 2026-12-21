@@ -481,7 +481,7 @@ private fun HandsetRoot(
                 // App detail sheet
                 AnimatedOverlay(value = state.detailApp) { app ->
                     val origin = state.detailOrigin ?: "app_icon"
-                    val trackAction: (() -> Unit)? = if (app.repoSlug.isNotBlank() && !app.id.startsWith("radar:") && !app.id.startsWith("orbit:")) {
+                    val trackAction: (() -> Unit)? = if (app.repoSlug.isNotBlank() && !app.id.startsWith("radar:")) {
                         {
                             vm.addRadarRepo(
                                 rawUrl = app.repoSlug,
@@ -853,7 +853,7 @@ private fun HandsetRoot(
         )
     }
 
-    // Orion-style Per-Download Architecture Picker (shown on fresh install when multiple ABIs exist)
+    // Per-Download Architecture Picker (shown on fresh install when multiple ABIs exist)
     state.pendingAbiPick?.let { pick ->
         val str = LocalStrings.current
         ModalBottomSheet(

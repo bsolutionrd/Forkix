@@ -11,82 +11,108 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /**
- * Optional silent installer backed by Shizuku `pm install` for single APKs and split bundles.
- * Third-party GPL-3.0 credits: see NOTICE.
+ * Handset silent installer bridge backed by Shizuku `pm` sessions.
  */
 object ShizukuInstaller {
-    private const val SHIZUKU_REQ_CODE = 1044
+    private const val PERMISSION_REQUEST_CODE = 2048
 
-    fun isAvailable(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+    fun isAvailable(): Boolean =
+        runCatching { Shizuku.pingBinder() }.getOrDefault(false)
 
-    fun hasPermission(): Boolean = runCatching {
-        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    }.getOrDefault(false)
+    fun hasPermission(): Boolean =
+        runCatching {
+            Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
 
     suspend fun requestPermission(): Boolean = withContext(Dispatchers.Main) {
         if (!isAvailable()) return@withContext false
         if (hasPermission()) return@withContext true
-        suspendCancellableCoroutine { cont ->
-            val listener = object : Shizuku.OnRequestPermissionResultListener {
+        suspendCancellableCoroutine { continuation ->
+            val callback = object : Shizuku.OnRequestPermissionResultListener {
                 override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
-                    if (requestCode != SHIZUKU_REQ_CODE) return
+                    if (requestCode != PERMISSION_REQUEST_CODE) return
                     Shizuku.removeRequestPermissionResultListener(this)
-                    if (cont.isActive) cont.resume(grantResult == PackageManager.PERMISSION_GRANTED)
-                }
-            }
-            Shizuku.addRequestPermissionResultListener(listener)
-            runCatching { Shizuku.requestPermission(SHIZUKU_REQ_CODE) }.onFailure {
-                Shizuku.removeRequestPermissionResultListener(listener)
-                if (cont.isActive) cont.resume(false)
-            }
-            cont.invokeOnCancellation { Shizuku.removeRequestPermissionResultListener(listener) }
-        }
-    }
-
-    private fun sh(cmd: String): Process = Shizuku::class.java
-        .getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
-        .apply { isAccessible = true }
-        .invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-
-    suspend fun installParts(ctx: Context, parts: List<File>): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            require(hasPermission()) { "Shizuku permission missing" }
-            val userFlag = if (Build.VERSION.SDK_INT >= 30) " --user current" else ""
-            if (parts.size == 1) {
-                val f = parts[0]
-                val p = sh("pm install -r$userFlag -S ${f.length()}")
-                p.outputStream.use { out -> f.inputStream().use { it.copyTo(out) } }
-                val out = p.inputStream.bufferedReader().readText().trim()
-                val err = p.errorStream.bufferedReader().readText().trim()
-                val code = p.waitFor()
-                if (code != 0 || "Failure" in out) {
-                    error((out + " " + err).trim().ifEmpty { "Shizuku install failed ($code)" })
-                }
-            } else {
-                val total = parts.sumOf { it.length() }
-                val create = sh("pm install-create -r$userFlag -S $total")
-                val cout = create.inputStream.bufferedReader().readText()
-                val ccode = create.waitFor()
-                val sid = Regex("""\[(\d+)]""").find(cout)?.groupValues?.get(1)
-                    ?: error(cout.trim().ifEmpty { "pm install-create failed ($ccode)" })
-                try {
-                    parts.forEachIndexed { idx, file ->
-                        val splitName = if (idx == 0) "base.apk" else "split$idx.apk"
-                        val write = sh("pm install-write -S ${file.length()} $sid $splitName -")
-                        write.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
-                        val wout = write.inputStream.bufferedReader().readText()
-                        val wcode = write.waitFor()
-                        if (wcode != 0 || "Failure" in wout) error(wout.trim().ifEmpty { "pm install-write failed" })
+                    if (continuation.isActive) {
+                        continuation.resume(grantResult == PackageManager.PERMISSION_GRANTED)
                     }
-                    val commit = sh("pm install-commit $sid")
-                    val commitOut = commit.inputStream.bufferedReader().readText()
-                    val commitCode = commit.waitFor()
-                    if (commitCode != 0 || "Failure" in commitOut) error(commitOut.trim().ifEmpty { "pm install-commit failed" })
-                } catch (t: Throwable) {
-                    runCatching { sh("pm install-abandon $sid").waitFor() }
-                    throw t
                 }
+            }
+            Shizuku.addRequestPermissionResultListener(callback)
+            runCatching {
+                Shizuku.requestPermission(PERMISSION_REQUEST_CODE)
+            }.onFailure {
+                Shizuku.removeRequestPermissionResultListener(callback)
+                if (continuation.isActive) continuation.resume(false)
+            }
+            continuation.invokeOnCancellation {
+                Shizuku.removeRequestPermissionResultListener(callback)
             }
         }
     }
+
+    private fun openShell(command: String): Process {
+        val method = Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java,
+        )
+        method.isAccessible = true
+        return method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
+    }
+
+    private fun Process.readCombinedOutput(): Triple<Int, String, String> {
+        val stdOut = inputStream.bufferedReader().readText().trim()
+        val stdErr = errorStream.bufferedReader().readText().trim()
+        val exit = waitFor()
+        return Triple(exit, stdOut, stdErr)
+    }
+
+    suspend fun installParts(@Suppress("UNUSED_PARAMETER") context: Context, parts: List<File>): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(hasPermission()) { "Shizuku permission not granted" }
+                require(parts.isNotEmpty()) { "No APK files to install" }
+
+                val userScope = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) " --user current" else ""
+                if (parts.size == 1) {
+                    val apk = parts.first()
+                    val proc = openShell("pm install -r$userScope -S ${apk.length()}")
+                    proc.outputStream.use { out -> apk.inputStream().use { it.copyTo(out) } }
+                    val (exit, stdOut, stdErr) = proc.readCombinedOutput()
+                    if (exit != 0 || stdOut.contains("Failure", ignoreCase = true)) {
+                        val detail = listOf(stdOut, stdErr).filter { it.isNotBlank() }.joinToString(" ")
+                        error(detail.ifBlank { "Shizuku pm install failed ($exit)" })
+                    }
+                    return@runCatching
+                }
+
+                val totalBytes = parts.sumOf { it.length() }
+                val createProc = openShell("pm install-create -r$userScope -S $totalBytes")
+                val (createExit, createOut, createErr) = createProc.readCombinedOutput()
+                val sessionId = Regex("""\[(\d+)]""").find(createOut)?.groupValues?.get(1)
+                    ?: error((createOut.ifBlank { createErr }).ifBlank { "pm install-create failed ($createExit)" })
+
+                try {
+                    parts.forEachIndexed { index, splitFile ->
+                        val splitLabel = if (index == 0) "base.apk" else "split_$index.apk"
+                        val writeProc = openShell("pm install-write -S ${splitFile.length()} $sessionId $splitLabel -")
+                        writeProc.outputStream.use { out -> splitFile.inputStream().use { it.copyTo(out) } }
+                        val (writeExit, writeOut, writeErr) = writeProc.readCombinedOutput()
+                        if (writeExit != 0 || writeOut.contains("Failure", ignoreCase = true)) {
+                            error((writeOut.ifBlank { writeErr }).ifBlank { "pm install-write failed ($writeExit)" })
+                        }
+                    }
+
+                    val commitProc = openShell("pm install-commit $sessionId")
+                    val (commitExit, commitOut, commitErr) = commitProc.readCombinedOutput()
+                    if (commitExit != 0 || commitOut.contains("Failure", ignoreCase = true)) {
+                        error((commitOut.ifBlank { commitErr }).ifBlank { "pm install-commit failed ($commitExit)" })
+                    }
+                } catch (err: Throwable) {
+                    runCatching { openShell("pm install-abandon $sessionId").waitFor() }
+                    throw err
+                }
+            }
+        }
 }

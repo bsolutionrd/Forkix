@@ -57,7 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.handset.store.data.local.OrbitRepoEntity
+import app.handset.store.data.local.RadarRepoEntity
 import app.handset.store.data.model.HandsetAppItem
 import app.handset.store.data.radar.RadarDiscoveryPreset
 import app.handset.store.engine.AppInstallProgress
@@ -86,10 +86,10 @@ import dev.chrisbanes.haze.rememberHazeState
 fun RadarScreen(
     state: HandsetUiState,
     discoveryPresets: List<RadarDiscoveryPreset>,
-    toAppItem: (OrbitRepoEntity) -> HandsetAppItem,
+    toAppItem: (RadarRepoEntity) -> HandsetAppItem,
     onAddRepo: (url: String, customName: String, customPkg: String, includePre: Boolean) -> Unit,
     onRefreshRadar: () -> Unit,
-    onTogglePreRelease: (OrbitRepoEntity) -> Unit,
+    onTogglePreRelease: (RadarRepoEntity) -> Unit,
     onRemoveRepo: (String) -> Unit,
     onOpenDetail: (HandsetAppItem, String) -> Unit,
     onInstall: (HandsetAppItem) -> Unit,

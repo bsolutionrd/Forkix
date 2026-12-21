@@ -8,8 +8,8 @@ Builds the static JSON and binary catalog files that the Android app reads from 
 2. `build_catalog.py` checks each upstream repo's latest release, picks a matching APK asset, and writes:
    - `apps.json`
    - `index.json`
-   - `catalog/<pp>.bin`
-   - `versions/<pp>.bin`
+   - `catalog/<pp>.hs1`
+   - `versions/<pp>.json`
    - `detail/<aa>/<bb>.json`
    - `releases/<aa>/<bb>.json`
    - `catalog-manifest.json`

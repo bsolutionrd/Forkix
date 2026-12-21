@@ -1210,7 +1210,7 @@ fun humanPayoffSubtitle(app: HandsetAppItem): String {
 }
 
 /**
- * Row action button matching Appndroid's capsule GET/OPEN pill and circular download ring.
+ * Row action button rendering the capsule GET/OPEN pill and circular download ring.
  */
 @Composable
 fun StoreActionPill(
