@@ -187,12 +187,17 @@ def _keyword_matches(asset_name: str, keyword: str) -> bool:
     kw = keyword.lower().strip()
     if kw in ("", "apk", ".apk"):
         return True
+    if "lite" not in kw and re.search(r"(?:^|[-_.])lite(?:[-_.]|$)", low):
+        return False
     if low.startswith(kw):
         return True
     stem = kw.rstrip("-_")
     norm_kw = re.sub(r"[^a-z0-9]", "", stem)
     if len(norm_kw) >= 4:
-        return kw in low or norm_kw in re.sub(r"[^a-z0-9]", "", low)
+        norm_low = re.sub(r"[^a-z0-9]", "", low)
+        if "lite" not in norm_kw and f"{norm_kw}lite" in norm_low:
+            return False
+        return kw in low or norm_kw in norm_low
     if stem:
         return bool(re.search(rf"(?:^|[-_.]){re.escape(stem)}(?:[-_.]|$)", low))
     return kw in low
@@ -704,6 +709,11 @@ def self_test() -> int:
         "music-morphe",
     )
     assert picked_music and picked_music["name"].startswith("music-morphe"), picked_music
+    tiktok_lite_assets = [
+        {"name": "tiktok_lite-morphe-v47.8.2-arm64-v8a-2026.12.15.apk", "size": 1, "url": "u1"},
+    ]
+    assert pick_asset(tiktok_lite_assets, "tiktok-") is None
+    assert pick_asset(tiktok_lite_assets, "tiktok_lite-") is not None
     print("self-test ok")
     return 0
 
