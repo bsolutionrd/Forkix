@@ -1251,7 +1251,7 @@ class CatalogRepository(
             "rustdesk", "gadgetbridge", "feeder", "readyou", "vlc",
             // Código abierto
             "obtainium", "aurora-store", "microG-re", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
-            "plavia", "neblixvpn", "baterion", "todovisor",
+            "plavia", "neblixvpn", "baterion", "todovisor", "blackblockads",
             // AI & Trending Gems
             "rikkahub", "imagetoolbox", "book-story", "capyreader", "mpvex", "streamyfin", "vivi-music", "kreate", "pixelplay",
             // Privacy extras

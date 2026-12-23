@@ -488,6 +488,25 @@
     "officialSite": "https://github.com/bitwarden/android"
   },
   {
+    "id": "blackblockads",
+    "name": "BlackBlockADS",
+    "description": "Bloqueador de anuncios y rastreadores para Android a nivel de DNS. Filtra publicidad en apps, juegos y navegador con un solo toque, sin cuentas ni registro.",
+    "icon": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/blackblockads.png",
+    "version": "1.0.0",
+    "latestVersion": "1.0.0",
+    "downloadUrl": "https://perezsystems.com/BlackBlockADS.apk",
+    "repoUrl": "https://perezsystems.com/blackblockads/",
+    "githubRepo": null,
+    "releaseKeyword": null,
+    "packageName": "com.blackblockads.app",
+    "category": "privacy",
+    "platform": "Android",
+    "size": "49.7 MB",
+    "author": "Perez Systems / Black Solution",
+    "screenshots": [],
+    "officialSite": "https://perezsystems.com/blackblockads/"
+  },
+  {
     "id": "bloomee",
     "name": "BloomeeTunes",
     "description": "Cross-source open-source music streaming player",

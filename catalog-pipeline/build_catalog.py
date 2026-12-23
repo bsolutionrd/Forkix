@@ -181,6 +181,39 @@ class Fetcher:
                         return cached
                 raise
 
+    def content_length(self, url: str) -> int:
+        """Return Content-Length in bytes, preferring HEAD and falling back to GET."""
+        headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+
+        def _length_from(method: str) -> int:
+            request = urllib.request.Request(url, headers=headers, method=method)
+            with urllib.request.urlopen(request, timeout=30) as response:
+                raw = response.headers.get("Content-Length") or ""
+                try:
+                    size = int(raw)
+                except ValueError:
+                    size = 0
+                if method == "GET":
+                    # Drain a tiny prefix so the connection can close cleanly without saving the APK.
+                    response.read(64)
+                return size if size > 0 else 0
+
+        try:
+            size = _length_from("HEAD")
+            if size > 0:
+                return size
+        except Exception as exc:  # noqa: BLE001
+            with self._lock:
+                self.warnings.append(f"HEAD {url}: {exc}")
+        try:
+            size = _length_from("GET")
+            if size > 0:
+                return size
+        except Exception as exc:  # noqa: BLE001
+            with self._lock:
+                self.warnings.append(f"GET {url}: {exc}")
+        return 0
+
 
 def _keyword_matches(asset_name: str, keyword: str) -> bool:
     low = asset_name.lower()
@@ -279,13 +312,19 @@ def human_size(size: int) -> str:
     return f"{max(1, size // 1024)} KB"
 
 
-def repo_url(kind: str, repo: str, package: str) -> str:
+def repo_url(kind: str, repo: str, package: str, official_site: str = "") -> str:
+    site = (official_site or "").strip()
+    if site:
+        return site
     if kind == "github":
-        return f"https://github.com/{repo}"
+        return f"https://github.com/{repo}" if repo else ""
     if kind == "gitlab":
-        return f"https://gitlab.com/{repo}"
+        return f"https://gitlab.com/{repo}" if repo else ""
     if kind == "codeberg":
-        return f"https://codeberg.org/{repo}"
+        return f"https://codeberg.org/{repo}" if repo else ""
+    # Direct APK hosts are not F-Droid packages; leave the site empty unless official_site is set.
+    if kind == "direct":
+        return ""
     if package:
         return f"https://f-droid.org/packages/{package}"
     return ""
@@ -404,6 +443,37 @@ class Resolver:
         url = f"https://f-droid.org/repo/{package}_{version_code}.apk"
         return version_name, url
 
+    def direct(self, spec: dict, app_id: str) -> tuple[str, str, str, str]:
+        """Resolve a direct APK source, optionally refreshing from version_json_url.
+
+        Returns (version, download_url, size_label, sha256).
+        """
+        download_url = (spec.get("direct_url") or "").strip()
+        version_json_url = (spec.get("version_json_url") or "").strip()
+        version = "Latest"
+        sha256 = ""
+        if version_json_url:
+            try:
+                payload = self.fetcher.json(version_json_url, f"version-json-{app_id}")
+            except Exception:
+                if not download_url:
+                    raise
+                payload = None
+            if isinstance(payload, dict):
+                version_name = str(payload.get("versionName") or "").strip()
+                if version_name:
+                    version = version_name
+                apk_url = str(payload.get("apkUrl") or "").strip()
+                if apk_url:
+                    download_url = apk_url
+                sha256 = str(payload.get("sha256") or "").strip()
+        if not download_url:
+            raise ValueError("direct source is missing direct_url and apkUrl")
+        if version == "Latest":
+            version = normalize_version("", download_url)
+        size = human_size(self.fetcher.content_length(download_url))
+        return version, download_url, size, sha256
+
 
 # ---------------------------------------------------------------------------
 # Build
@@ -416,15 +486,17 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
     repo = (spec.get("repo") or "").strip()
     package = (spec.get("package") or source.get("package") or "").strip()
     allow_pending = bool(spec.get("allow_pending", False))
+    official_site = (spec.get("official_site") or source.get("official_site") or "").strip()
     download_url = ""
     version = "Latest"
     size = "Varies"
+    sha256 = ""
     rel_info: tuple[str, str, list[dict]] | None = None
 
     try:
-        if spec.get("direct_url"):
-            download_url = spec["direct_url"]
-            version = normalize_version("", download_url)
+        if kind == "direct" or spec.get("direct_url") or spec.get("version_json_url"):
+            kind = "direct"
+            version, download_url, size, sha256 = resolver.direct(spec, source["id"])
         elif kind == "fdroid":
             version, download_url = resolver.fdroid(package or spec.get("package", ""))
         else:
@@ -504,11 +576,13 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
         "_kind": kind,
         "_summary": summary,
         "_screenshots": screenshots,
+        "_official_site": official_site,
+        "_sha256": sha256,
     }
     detail_entry = {
         "description": summary,
         "screenshots": screenshots,
-        "officialSite": repo_url(kind, repo, package),
+        "officialSite": repo_url(kind, repo, package, official_site),
     }
     return app_entry, detail_entry, rel_info, None
 
@@ -548,7 +622,7 @@ def to_legacy(app: dict) -> dict:
         "version": app["version"],
         "latestVersion": app["version"],
         "downloadUrl": app["downloadUrl"],
-        "repoUrl": repo_url(kind, repo, app["package"]),
+        "repoUrl": repo_url(kind, repo, app["package"], app.get("_official_site") or ""),
         "githubRepo": repo if kind == "github" and repo else None,
         "gitlabRepo": repo if kind == "gitlab" and repo else None,
         "gitlabDomain": None,
@@ -560,7 +634,7 @@ def to_legacy(app: dict) -> dict:
         "size": app["size"],
         "author": app["author"],
         "screenshots": app.get("_screenshots") or [],
-        "officialSite": repo_url(kind, repo, app["package"]),
+        "officialSite": repo_url(kind, repo, app["package"], app.get("_official_site") or ""),
     }
 
 
@@ -716,6 +790,10 @@ def self_test() -> int:
     ]
     assert pick_asset(tiktok_lite_assets, "tiktok-") is None
     assert pick_asset(tiktok_lite_assets, "tiktok_lite-") is not None
+    official = "https://perezsystems.com/blackblockads/"
+    assert repo_url("direct", "", "com.blackblockads.app", official) == official
+    assert repo_url("direct", "", "com.blackblockads.app") == ""
+    assert "f-droid.org" not in repo_url("direct", "", "com.blackblockads.app", official)
     print("self-test ok")
     return 0
 

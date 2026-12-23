@@ -334,6 +334,7 @@ class ForkixUnitTest {
         assertTrue(parsed.any { it.id == "neblixvpn" && it.packageName == "com.neblixvpn.app" })
         assertTrue(parsed.any { it.id == "baterion" && it.packageName == "com.baterion.app" })
         assertTrue(parsed.any { it.id == "todovisor" && it.packageName == "com.todovisor" })
+        assertTrue(parsed.any { it.id == "blackblockads" && it.packageName == "com.blackblockads.app" })
         assertEquals(
             "https://raw.githubusercontent.com/bsolutionrd/Plavia/main/docs/plavia-icon.png",
             parsed.first { it.id == "plavia" }.icon,
@@ -350,6 +351,16 @@ class ForkixUnitTest {
             "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/todovisor.png",
             parsed.first { it.id == "todovisor" }.icon,
         )
+        val blackBlock = parsed.first { it.id == "blackblockads" }
+        assertEquals(
+            "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/blackblockads.png",
+            blackBlock.icon,
+        )
+        assertEquals("https://perezsystems.com/BlackBlockADS.apk", blackBlock.downloadUrl)
+        assertEquals("https://perezsystems.com/blackblockads/", blackBlock.officialSite)
+        assertEquals("https://perezsystems.com/blackblockads/", blackBlock.repoUrl)
+        assertFalse(blackBlock.officialSite.contains("f-droid.org"))
+        assertFalse(blackBlock.repoUrl.contains("f-droid.org"))
     }
 
     @Test
