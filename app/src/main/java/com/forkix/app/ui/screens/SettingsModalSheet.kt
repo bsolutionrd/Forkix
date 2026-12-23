@@ -116,6 +116,7 @@ fun SettingsModalSheet(
     onSetVtKey: (String) -> Unit,
     onOpenFeedback: (() -> Unit)? = null,
     onOpenGuide: (() -> Unit)? = null,
+    onCheckSelfUpdate: (() -> Unit)? = null,
 ) {
     val str = LocalStrings.current
     var subRoute by remember(visible) { mutableStateOf(SettingsSubRoute.MAIN) }
@@ -375,10 +376,23 @@ fun SettingsModalSheet(
                                 }
                                 IosGroupedNavigationRow(
                                     title = str.storeVersionLabel,
-                                    valueText = BuildConfig.VERSION_NAME,
+                                    valueText = "v${BuildConfig.VERSION_NAME}",
                                     showChevron = false,
-                                    showDivider = false,
                                 )
+                                if (onCheckSelfUpdate != null) {
+                                    IosGroupedNavigationRow(
+                                        title = "Buscar actualización de FORKIX",
+                                        valueText = if (state.selfUpdateChecking) {
+                                            "Buscando…"
+                                        } else {
+                                            "v${BuildConfig.VERSION_NAME}"
+                                        },
+                                        icon = Icons.Rounded.SystemUpdate,
+                                        iconBg = Color(0xFF059669),
+                                        showDivider = false,
+                                        onClick = onCheckSelfUpdate,
+                                    )
+                                }
                             }
                         }
                     }

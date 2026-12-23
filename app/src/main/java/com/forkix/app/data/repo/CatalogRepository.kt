@@ -21,6 +21,7 @@ import com.forkix.app.data.model.PriceEntry
 import com.forkix.app.data.model.ReleaseBucketEntry
 import com.forkix.app.data.model.ResolvedReleaseAsset
 import com.forkix.app.data.model.SelfUpdateReleaseInfo
+import com.forkix.app.engine.SelfUpdateSupport
 import com.forkix.app.data.model.StarterCollection
 import com.forkix.app.data.model.StoreCategory
 import com.forkix.app.data.model.TrustTier
@@ -377,68 +378,19 @@ class CatalogRepository(
 
     /**
      * Queries GitHub Releases first for new FORKIX versions, falling back to
-     * `release.json` across [HttpClientProvider.MAIN_MIRRORS] (including off-GitHub backup).
+     * `release.json` across [HttpClientProvider.MAIN_MIRRORS].
      */
     suspend fun fetchSelfUpdateReleaseInfo(): SelfUpdateReleaseInfo? = withContext(Dispatchers.IO) {
-        val mirrorRelease = runCatching {
-            val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.MAIN_MIRRORS, "release.json")
-            val obj = json.decodeFromString<JsonObject>(bytes.decodeToString())
-            val tag = obj["tag_name"]?.jsonPrimitive?.content ?: return@runCatching null
-            val body = obj["body"]?.jsonPrimitive?.content.orEmpty().trim()
-            val url = obj["download_url"]?.jsonPrimitive?.content ?: return@runCatching null
-            val fallback = obj["fallback_download_url"]?.jsonPrimitive?.content.orEmpty()
-                .ifBlank { DEFAULT_SELF_UPDATE_FALLBACK_URL }
-            val name = obj["asset_name"]?.jsonPrimitive?.content ?: url.substringAfterLast('/')
-            val size = obj["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
-            SelfUpdateReleaseInfo(
-                versionTag = tag,
-                releaseNotes = body,
-                asset = ResolvedReleaseAsset(
-                    versionTag = tag,
-                    assetName = name,
-                    downloadUrl = url,
-                    sizeBytes = size,
-                    abiMatch = "universal",
-                    hostLabel = hostLabelFor(url),
-                    fallbackDownloadUrl = fallback,
-                ),
-            )
-        }.getOrNull()
-
         val ghRelease = runCatching {
             val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$FORKIX_REPO/releases/latest")
-            val ghObj = json.decodeFromString<JsonObject>(ghText)
-            val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: return@runCatching null
-            val body = ghObj["body"]?.jsonPrimitive?.content.orEmpty().trim()
-            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
-                val o = el.jsonObject
-                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
-                CandidateAsset(n, s, u)
-            }.orEmpty()
-            val best = pickBestApkAsset(ghAssets, "apk") ?: return@runCatching null
-            val fallbackApk = if (mirrorRelease?.versionTag == tag) {
-                mirrorRelease.asset.fallbackDownloadUrl
-            } else {
-                DEFAULT_SELF_UPDATE_FALLBACK_URL
-            }
-            SelfUpdateReleaseInfo(
-                versionTag = tag,
-                releaseNotes = body,
-                asset = ResolvedReleaseAsset(
-                    versionTag = tag,
-                    assetName = best.name,
-                    downloadUrl = best.url,
-                    sizeBytes = best.size,
-                    abiMatch = best.abiLabel,
-                    hostLabel = "GitHub Releases",
-                    fallbackDownloadUrl = fallbackApk,
-                ),
-            )
+            parseGithubSelfUpdateRelease(ghText)
         }.getOrNull()
+        if (ghRelease != null) return@withContext ghRelease
 
-        ghRelease ?: mirrorRelease
+        runCatching {
+            val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.MAIN_MIRRORS, "release.json")
+            parseMirrorSelfUpdateRelease(bytes.decodeToString())
+        }.getOrNull()
     }
 
     suspend fun fetchSelfUpdateRelease(): ResolvedReleaseAsset? = fetchSelfUpdateReleaseInfo()?.asset
@@ -478,7 +430,7 @@ class CatalogRepository(
         iconUrl = "https://raw.githubusercontent.com/$FORKIX_REPO/main/fastlane/metadata/android/es-ES/images/icon.png",
         category = StoreCategory.UTILITY,
         upgradeCategory = UpgradeCategory.OPEN_SOURCE,
-        version = "1.0.9",
+        version = "1.0.10",
         sizeLabel = "2.7 MB",
         repoSlug = FORKIX_REPO,
         downloadUrl = "https://github.com/$FORKIX_REPO/releases/latest",
@@ -1123,7 +1075,108 @@ class CatalogRepository(
         const val FORKIX_APP_ID = "handset-store"
         const val FORKIX_PACKAGE = "com.forkix.app"
         const val FORKIX_REPO = "bsolutionrd/Forkix"
-        const val DEFAULT_SELF_UPDATE_FALLBACK_URL = "https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk"
+        const val DEFAULT_SELF_UPDATE_FALLBACK_URL = SelfUpdateSupport.FALLBACK_DOWNLOAD_URL
+
+        internal fun parseGithubSelfUpdateRelease(jsonText: String): SelfUpdateReleaseInfo? {
+            val json = HttpClientProvider.json
+            val ghObj = json.decodeFromString<JsonObject>(jsonText)
+            val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: return null
+            val body = ghObj["body"]?.jsonPrimitive?.content.orEmpty().trim()
+            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                val o = el.jsonObject
+                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                CandidateAsset(n, s, u)
+            }.orEmpty()
+            val selected = selectSelfUpdateApk(ghAssets)
+            val downloadUrl = selected?.url
+                ?.takeUnless { SelfUpdateSupport.isDebugApk(it) }
+                ?: DEFAULT_SELF_UPDATE_FALLBACK_URL
+            val assetName = selected?.name
+                ?.takeUnless { SelfUpdateSupport.isDebugApk(it) }
+                ?: SelfUpdateSupport.RELEASE_APK_NAME
+            return buildSelfUpdateInfo(
+                versionTag = tag,
+                rawNotes = body,
+                assetName = assetName,
+                downloadUrl = downloadUrl,
+                sizeBytes = selected?.size ?: 0L,
+                hostLabel = "GitHub Releases",
+            )
+        }
+
+        internal fun parseMirrorSelfUpdateRelease(jsonText: String): SelfUpdateReleaseInfo? {
+            val json = HttpClientProvider.json
+            val obj = json.decodeFromString<JsonObject>(jsonText)
+            val tag = obj["tag_name"]?.jsonPrimitive?.content ?: return null
+            val body = obj["notes"]?.jsonPrimitive?.content
+                ?: obj["body"]?.jsonPrimitive?.content.orEmpty()
+            val url = obj["download_url"]?.jsonPrimitive?.content ?: DEFAULT_SELF_UPDATE_FALLBACK_URL
+            val fallback = obj["fallback_download_url"]?.jsonPrimitive?.content.orEmpty()
+                .ifBlank { DEFAULT_SELF_UPDATE_FALLBACK_URL }
+            val name = obj["asset_name"]?.jsonPrimitive?.content ?: url.substringAfterLast('/')
+            val size = obj["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+            val safeUrl = if (SelfUpdateSupport.isDebugApk(name) || SelfUpdateSupport.isDebugApk(url)) {
+                fallback.takeUnless { SelfUpdateSupport.isDebugApk(it) } ?: DEFAULT_SELF_UPDATE_FALLBACK_URL
+            } else {
+                url
+            }
+            val safeName = if (SelfUpdateSupport.isDebugApk(name)) {
+                SelfUpdateSupport.RELEASE_APK_NAME
+            } else {
+                name.ifBlank { SelfUpdateSupport.RELEASE_APK_NAME }
+            }
+            return buildSelfUpdateInfo(
+                versionTag = tag,
+                rawNotes = body.trim(),
+                assetName = safeName,
+                downloadUrl = safeUrl,
+                sizeBytes = size,
+                hostLabel = hostLabelForUrl(safeUrl),
+                fallbackDownloadUrl = fallback,
+            )
+        }
+
+        internal fun selectSelfUpdateApk(assets: List<CandidateAsset>): CandidateAsset? {
+            val index = SelfUpdateSupport.selectReleaseApkIndex(assets.map { it.name }) ?: return null
+            return assets.getOrNull(index)
+        }
+
+        private fun buildSelfUpdateInfo(
+            versionTag: String,
+            rawNotes: String,
+            assetName: String,
+            downloadUrl: String,
+            sizeBytes: Long,
+            hostLabel: String,
+            fallbackDownloadUrl: String = DEFAULT_SELF_UPDATE_FALLBACK_URL,
+        ): SelfUpdateReleaseInfo {
+            val items = SelfUpdateSupport.changelogItems(rawNotes)
+            return SelfUpdateReleaseInfo(
+                versionTag = versionTag,
+                version = SelfUpdateSupport.normalizeVersion(versionTag),
+                releaseNotes = SelfUpdateSupport.cleanedNotes(rawNotes).ifBlank { rawNotes },
+                changelogItems = items,
+                asset = ResolvedReleaseAsset(
+                    versionTag = versionTag,
+                    assetName = assetName,
+                    downloadUrl = downloadUrl,
+                    sizeBytes = sizeBytes,
+                    abiMatch = "universal",
+                    hostLabel = hostLabel,
+                    fallbackDownloadUrl = fallbackDownloadUrl.ifBlank { DEFAULT_SELF_UPDATE_FALLBACK_URL },
+                ),
+            )
+        }
+
+        private fun hostLabelForUrl(url: String): String = when {
+            url.contains("github.com", ignoreCase = true) -> "GitHub Releases"
+            url.contains("gitlab.com", ignoreCase = true) -> "GitLab Releases"
+            url.contains("codeberg.org", ignoreCase = true) -> "Codeberg Releases"
+            url.contains("f-droid.org", ignoreCase = true) -> "F-Droid Official"
+            else -> "Official Host"
+        }
         const val DEFAULT_MORPHE_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
         const val LEGACY_DEAD_MORPHE_REPO = "sunrakudev7/handset-builds"
         val SECONDARY_MORPHE_REPOS = listOf(

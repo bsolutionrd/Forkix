@@ -83,24 +83,64 @@ jobs:
           path: dist-apk/*.apk
           if-no-files-found: error
 
+      - name: Extraer novedades del CHANGELOG
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+
+          tag = os.environ.get("GITHUB_REF_NAME", "").strip()
+          version = tag[1:] if tag.lower().startswith("v") else tag
+          changelog = pathlib.Path("CHANGELOG.md")
+          text = changelog.read_text(encoding="utf-8") if changelog.exists() else ""
+          heading = re.compile(
+              rf"^##\s*\[?{re.escape(version)}\]?[^\n]*$",
+              re.MULTILINE,
+          )
+          match = heading.search(text)
+          notes = ""
+          if match:
+              start = match.end()
+              nxt = re.search(r"^##\s+", text[start:], re.MULTILINE)
+              notes = text[start: start + nxt.start() if nxt else None].strip()
+
+          out = pathlib.Path("dist-apk")
+          out.mkdir(parents=True, exist_ok=True)
+          body_path = out / "release-notes.md"
+          if notes:
+              body = (
+                  f"## FORKIX {tag}\n\n"
+                  f"{notes}\n\n"
+                  "### Cómo instalar\n"
+                  "1. Abre FORKIX y acepta la actualización in-app, o descarga `FORKIX-release.apk`.\n"
+                  "2. Si instalas el APK a mano, permite instalar apps desde el origen que uses para abrir el archivo.\n"
+                  "3. Abre el APK e instálalo.\n\n"
+                  "`FORKIX-debug.apk` se incluye solo para pruebas.\n"
+              )
+          else:
+              body = (
+                  f"## FORKIX {tag}\n\n"
+                  "Esta es una versión oficial de FORKIX. "
+                  "No se encontró la sección de esta versión en CHANGELOG.md; "
+                  "revisa el historial de cambios del repositorio para ver las novedades.\n\n"
+                  "### Cómo instalar\n"
+                  "1. Abre FORKIX y acepta la actualización in-app, o descarga `FORKIX-release.apk`.\n"
+                  "2. Si instalas el APK a mano, permite instalar apps desde el origen que uses para abrir el archivo.\n"
+                  "3. Abre el APK e instálalo.\n\n"
+                  "`FORKIX-debug.apk` se incluye solo para pruebas.\n"
+              )
+          body_path.write_text(body, encoding="utf-8")
+          print(body)
+          PY
+
       - name: Adjuntar APK al Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: FORKIX ${{ github.ref_name }}
-          body: |
-            ## FORKIX ${{ github.ref_name }}
-
-            Esta es una versión oficial de FORKIX.
-
-            ### Cómo instalar
-            1. Descarga `FORKIX-release.apk`.
-            2. En Android, permite instalar apps desde el origen que uses para abrir el archivo.
-            3. Abre el APK e instálalo.
-
-            `FORKIX-debug.apk` se incluye solo para pruebas.
-
-            El contador de descargas del README suma cada descarga de estos archivos.
+          body_path: dist-apk/release-notes.md
           files: |
             dist-apk/FORKIX-debug.apk
             dist-apk/FORKIX-release.apk
