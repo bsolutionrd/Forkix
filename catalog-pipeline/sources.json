@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "catalog": {
-    "name": "Handset Catalog",
-    "homepage": "https://github.com/sunraku-dev7/handset-store",
+    "name": "Catálogo FORKIX",
+    "homepage": "https://github.com/bsolutionrd/Forkix",
     "data_branch": "data"
   },
   "patch_tracking": [
@@ -2855,15 +2855,15 @@
       "name": "FORKIX",
       "package": "com.forkix.app",
       "category": "utility",
-      "author": "sunraku-dev7",
-      "icon": "https://raw.githubusercontent.com/sunraku-dev7/handset-store/main/fastlane/metadata/android/en-US/images/icon.png",
-      "summary": "Open-source Android app store, local upgrade scanner, and direct GitHub release tracker.",
+      "author": "bsolutionrd",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/fastlane/metadata/android/es-ES/images/icon.png",
+      "summary": "Tienda de apps Android, escáner de privacidad y planificador de reemplazos.",
       "license": "GPL-3.0",
       "trust": "VERIFIED_SOURCE",
       "screenshots": [],
       "source": {
         "kind": "github",
-        "repo": "sunraku-dev7/handset-store",
+        "repo": "bsolutionrd/Forkix",
         "asset_keyword": "apk"
       }
     },

@@ -1,22 +1,78 @@
-# FORKIX
+<p align="center">
+  <img src="assets/forkix-logo.png" alt="Logo oficial de FORKIX" width="168" />
+</p>
 
-Tienda de aplicaciones Android, escáner de rastreadores y planificador de reemplazos, escrita en Kotlin y Jetpack Compose.
+<h1 align="center">FORKIX</h1>
 
-FORKIX es una versión modificada y renombrada de Handset Store (`sunraku-dev7/handset-store`). Consulta [NOTICE](NOTICE) para la atribución GPL-3.0.
+<p align="center">
+  Tienda de apps Android centrada en la privacidad: escáner de rastreadores, planificador de reemplazos, recibo de ahorro y soporte de apps parcheadas.
+</p>
+
+<p align="center">
+  <strong>Paquete:</strong> <code>com.forkix.app</code>
+  ·
+  <strong>Licencia:</strong> GPL-3.0
+</p>
+
+## Qué es FORKIX
+
+FORKIX es una tienda de aplicaciones Android escrita en Kotlin y Jetpack Compose. Está pensada para quien quiere un teléfono más privado y con menos suscripciones de pago.
+
+Con FORKIX puedes:
+
+- Explorar un catálogo de apps de código abierto y apps parcheadas (Morphe, Piko y compilaciones comunitarias).
+- Escanear el teléfono en busca de rastreadores y apps de pago con alternativas libres.
+- Armar un plan de reemplazo e instalar las apps en orden.
+- Generar un recibo de ahorro con el estimado anual y los rastreadores evitados.
+- Seguir repositorios de GitHub, GitLab, Codeberg o F-Droid desde Radar.
+- Revisar actualizaciones, apps guardadas y la instalación con Shizuku.
+
+Las descargas van directo a la URL oficial de cada desarrollador o a espejos comunitarios. FORKIX no aloja ni modifica APK de terceros.
+
+## Diseño
+
+La interfaz usa **Material 3** nativo, con:
+
+- Modo claro, modo oscuro y seguir el sistema
+- Paleta Cyber Privacidad (esmeralda y cian)
+- Color dinámico (Material You) opcional
+- Navegación de cinco pestañas: **Tienda**, **Mejorar**, **Plan**, **Radar** y **Ajustes**
+- Español como idioma predeterminado, con cambio de idioma en Ajustes
 
 ## Estructura del repositorio
 
-- `app/` — Aplicación Android (explorar, escanear apps instaladas, planificar reemplazos, descargar APK)
-- `catalog-pipeline/` — Script de Python (`build_catalog.py`) para construir los datos del catálogo en la rama `data`
-
-Las descargas van directo a la URL oficial de GitHub/F-Droid de cada desarrollador o a espejos comunitarios.
+- `app/` — Aplicación Android
+- `assets/forkix-logo.png` — Logo oficial
+- `catalog-pipeline/` — Script de Python para construir el catálogo en la rama `data`
+- `fastlane/metadata/android/es-ES/` — Textos de ficha en español
+- `.github/workflows/build-apk.yml` — Compilación automática de APK
 
 ## Compilar
 
+Requisitos: JDK 17 o superior y Android SDK con la plataforma 37.
+
 ```bash
+./gradlew :app:assembleDebug
 ./gradlew :app:assembleRelease
 ```
 
-## Licencia
+Los APK quedan en:
 
-GPL-3.0. Conserva el archivo [LICENSE](LICENSE) original y la atribución en [NOTICE](NOTICE).
+- `app/build/outputs/apk/debug/app-debug.apk`
+- `app/build/outputs/apk/release/app-release.apk`
+
+También puedes ejecutar las pruebas unitarias:
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+En GitHub Actions, el workflow `Compilar APK de FORKIX` genera `FORKIX-debug.apk` y `FORKIX-release.apk` en cada push a `main`, en pull requests, en etiquetas `v*` y de forma manual. Si se publica una etiqueta `v*`, esos APK se adjuntan al Release.
+
+## Licencia y créditos
+
+FORKIX se distribuye bajo la **GNU General Public License v3.0**. Consulta [LICENSE](LICENSE).
+
+Este proyecto es una versión modificada y renombrada del trabajo original de **Handset Contributors**, publicado en [`sunraku-dev7/handset-store`](https://github.com/sunraku-dev7/handset-store). La atribución y las notas de terceros están en [NOTICE](NOTICE).
+
+Las modificaciones y el rebranding a FORKIX fueron realizados por Luis Ernesto Perez Acosta / bsolutionrd.

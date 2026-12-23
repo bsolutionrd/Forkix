@@ -496,10 +496,10 @@ class CatalogRepository(
         packageName = FORKIX_PACKAGE,
         author = "bsolutionrd",
         summary = "Tienda de apps Android, escáner de privacidad y planificador de reemplazos.",
-        iconUrl = "https://raw.githubusercontent.com/$FORKIX_REPO/main/fastlane/metadata/android/en-US/images/icon.png",
+        iconUrl = "https://raw.githubusercontent.com/$FORKIX_REPO/main/fastlane/metadata/android/es-ES/images/icon.png",
         category = StoreCategory.UTILITY,
         upgradeCategory = UpgradeCategory.OPEN_SOURCE,
-        version = "1.0.2",
+        version = "1.0.7",
         sizeLabel = "2.7 MB",
         repoSlug = FORKIX_REPO,
         downloadUrl = "https://github.com/$FORKIX_REPO/releases/latest",
@@ -508,14 +508,14 @@ class CatalogRepository(
         replaces = emptyList(),
         replacesLabel = "Play Store",
         effort = EffortLevel.NEEDS_SIDELOAD,
-        tradeoffGain = "Direct open-source APK catalog and local device upgrade scanner.",
-        tradeoffLoss = "Sideload updates arrive from GitHub Releases instead of Play Store.",
+        tradeoffGain = "Catálogo abierto de APK y escáner local de privacidad.",
+        tradeoffLoss = "Las actualizaciones llegan desde GitHub Releases, no desde Play Store.",
         trustTier = TrustTier.VERIFIED_SOURCE,
         signingFingerprint = "",
         savingsKey = null,
         shortCode = "HS",
         license = "GPL-3.0",
-        permissionsNote = "Uses QUERY_ALL_PACKAGES locally to detect installed apps and available updates.",
+        permissionsNote = "Usa QUERY_ALL_PACKAGES en el teléfono para detectar apps instaladas y actualizaciones.",
         isCurated = true,
         isRecommended = false,
     )
@@ -1143,7 +1143,7 @@ class CatalogRepository(
     companion object {
         const val FORKIX_APP_ID = "handset-store"
         const val FORKIX_PACKAGE = "com.forkix.app"
-        const val FORKIX_REPO = "sunraku-dev7/handset-store"
+        const val FORKIX_REPO = "bsolutionrd/Forkix"
         const val DEFAULT_SELF_UPDATE_FALLBACK_URL = "https://handset-catalog.handset-store.workers.dev/handset-store-latest.apk"
         const val DEFAULT_MORPHE_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
         const val LEGACY_DEAD_MORPHE_REPO = "sunrakudev7/handset-builds"
