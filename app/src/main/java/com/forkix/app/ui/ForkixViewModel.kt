@@ -172,6 +172,7 @@ data class ForkixUiState(
     val autoUpdatesEnabled: Boolean = false,
     val autoUpdateMorphe: Boolean = false,
     val autoUpdatesWifiOnly: Boolean = true,
+    val catalogAlertsEnabled: Boolean = true,
     val themeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
     val colorMode: AppColorMode = AppColorMode.SYSTEM,
     val dynamicColor: Boolean = false,
@@ -301,6 +302,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val autoUpdatesEnabled: Boolean = false,
         val autoUpdateMorphe: Boolean = false,
         val autoUpdatesWifiOnly: Boolean = true,
+        val catalogAlertsEnabled: Boolean = true,
         val vtApiKey: String = "",
         val morpheRepoSlug: String = CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO,
         val themeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
@@ -330,6 +332,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         prefs.autoUpdatesEnabledFlow,
         prefs.autoUpdateMorpheFlow,
         prefs.autoUpdatesWifiOnlyFlow,
+        prefs.catalogAlertsEnabledFlow,
     ) { arr ->
         PrefSnapshot(
             currency = arr[0] as String,
@@ -352,6 +355,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             autoUpdatesEnabled = arr[17] as Boolean,
             autoUpdateMorphe = arr[18] as Boolean,
             autoUpdatesWifiOnly = arr[19] as Boolean,
+            catalogAlertsEnabled = arr[20] as Boolean,
         )
     }
 
@@ -480,6 +484,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             autoUpdatesEnabled = pref.autoUpdatesEnabled,
             autoUpdateMorphe = pref.autoUpdateMorphe,
             autoUpdatesWifiOnly = pref.autoUpdatesWifiOnly,
+            catalogAlertsEnabled = pref.catalogAlertsEnabled,
             themeStyle = pref.themeStyle,
             colorMode = pref.colorMode,
             dynamicColor = pref.dynamicColor,
@@ -688,10 +693,12 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             val res = repo.syncCatalogData(fullCatalog = true)
             res.onSuccess { count ->
                 navState.update { it.copy(isSyncing = false, syncStatusText = "$count apps sincronizadas · ${CatalogSource.label}") }
+                rememberCatalogSeenForAlerts()
                 refreshLocalDeviceState()
                 checkUpdates()
             }.onFailure {
                 navState.update { it.copy(isSyncing = false, syncStatusText = "Modo sin conexión · catálogo incluido") }
+                rememberCatalogSeenForAlerts()
                 checkUpdates()
             }
         }
@@ -1465,6 +1472,28 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             intent.removeExtra(MainActivity.EXTRA_OPEN_SELF_UPDATE)
             openSelfUpdateFromNotification()
         }
+        if (intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_UPDATES, false) == true) {
+            intent.removeExtra(MainActivity.EXTRA_OPEN_UPDATES)
+            selectTab(MainTab.UPDATES)
+        }
+        val openAppId = intent?.getStringExtra(MainActivity.EXTRA_OPEN_APP_ID).orEmpty()
+        if (openAppId.isNotBlank()) {
+            intent?.removeExtra(MainActivity.EXTRA_OPEN_APP_ID)
+            intent?.removeExtra(MainActivity.EXTRA_OPEN_HOME)
+            viewModelScope.launch {
+                val app = uiState.value.allApps.firstOrNull { it.id == openAppId }
+                    ?: repo.observeAllApps().first().firstOrNull { it.id == openAppId }
+                if (app != null) {
+                    selectTab(MainTab.HOME)
+                    openDetail(app, "notification")
+                } else {
+                    selectTab(MainTab.HOME)
+                }
+            }
+        } else if (intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_HOME, false) == true) {
+            intent.removeExtra(MainActivity.EXTRA_OPEN_HOME)
+            selectTab(MainTab.HOME)
+        }
         val installAppId = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APP_ID).orEmpty()
         val installApkPath = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APK_PATH).orEmpty()
         if (installAppId.isNotBlank() || installApkPath.isNotBlank()) {
@@ -1667,6 +1696,37 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             UpdateCheckWorker.scheduleFromPreferences(getApplication(), replace = true)
             showToast(if (next) "Las descargas automáticas usarán solo Wi-Fi" else "Las descargas automáticas podrán usar datos móviles")
         }
+    }
+
+    fun toggleCatalogAlerts() {
+        val next = !uiState.value.catalogAlertsEnabled
+        sounds.tap()
+        viewModelScope.launch {
+            prefs.setCatalogAlertsEnabled(next)
+            if (next) {
+                UpdateCheckWorker.scheduleAndKickoff(getApplication(), replacePeriodic = true)
+            }
+            showToast(
+                if (next) "FORKIX te avisará cuando haya apps o actualizaciones nuevas"
+                else "Avisos de FORKIX pausados",
+            )
+        }
+    }
+
+    fun setCatalogAlertsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setCatalogAlertsEnabled(enabled)
+            if (enabled) {
+                UpdateCheckWorker.scheduleAndKickoff(getApplication(), replacePeriodic = true)
+            }
+        }
+    }
+
+    private suspend fun rememberCatalogSeenForAlerts() {
+        val apps = repo.observeAllApps().first().filter { it.cartridgeName == null }
+        val catalogIds = apps.map { it.id }.filter { it.isNotBlank() }.toSet()
+        val featuredIds = apps.map { it.id }.filter { com.forkix.app.data.model.PerezSystemsApps.isFeatured(it) }.toSet()
+        prefs.rememberCatalogSeen(catalogIds, featuredIds)
     }
 
     fun toggleUseShizuku() {

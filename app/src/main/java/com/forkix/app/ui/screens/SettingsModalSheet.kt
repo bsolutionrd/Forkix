@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -48,11 +50,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.forkix.app.engine.ForkixNotificationAccess
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -111,6 +120,9 @@ fun SettingsModalSheet(
     onToggleAutoUpdates: () -> Unit = {},
     onToggleAutoUpdateMorphe: () -> Unit = {},
     onToggleAutoUpdatesWifiOnly: () -> Unit = {},
+    onToggleCatalogAlerts: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
     onToggleIncludeUnofficial: () -> Unit,
     onCleanApks: () -> Unit,
     onSetVtKey: (String) -> Unit,
@@ -296,6 +308,72 @@ fun SettingsModalSheet(
                                 )
                                 Text(
                                     text = str.autoUpdatesHelp,
+                                    color = ForkixColors.InkSecondary,
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                                val context = LocalContext.current
+                                val lifecycleOwner = LocalLifecycleOwner.current
+                                var resumeTick by remember { mutableIntStateOf(0) }
+                                DisposableEffect(lifecycleOwner) {
+                                    val observer = LifecycleEventObserver { _, event ->
+                                        if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+                                    }
+                                    lifecycleOwner.lifecycle.addObserver(observer)
+                                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                                }
+                                val permissionGranted = remember(resumeTick) {
+                                    ForkixNotificationAccess.hasPostPermission(context)
+                                }
+                                val systemNotificationsEnabled = remember(resumeTick) {
+                                    ForkixNotificationAccess.areSystemNotificationsEnabled(context)
+                                }
+                                val ignoringBattery = remember(resumeTick) {
+                                    ForkixNotificationAccess.isIgnoringBatteryOptimizations(context)
+                                }
+                                val notificationsStatus = ForkixNotificationAccess.notificationStatusLabel(
+                                    alertsEnabledInApp = state.catalogAlertsEnabled,
+                                    systemEnabled = systemNotificationsEnabled,
+                                    permissionGranted = permissionGranted,
+                                )
+                                IosGroupedNavigationRow(
+                                    title = str.notificationsToggle,
+                                    valueText = notificationsStatus,
+                                    icon = Icons.Rounded.Notifications,
+                                    iconBg = Color(0xFFFF9F0A),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.catalogAlertsEnabled && systemNotificationsEnabled,
+                                            onCheckedChange = {
+                                                if (!systemNotificationsEnabled) {
+                                                    onOpenNotificationSettings()
+                                                } else {
+                                                    onToggleCatalogAlerts()
+                                                }
+                                            },
+                                        )
+                                    },
+                                )
+                                Text(
+                                    text = str.notificationsHelp,
+                                    color = ForkixColors.InkSecondary,
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                                IosGroupedNavigationRow(
+                                    title = str.batteryOptimizationTitle,
+                                    valueText = if (ignoringBattery) {
+                                        str.batteryOptimizationActive
+                                    } else {
+                                        str.batteryOptimizationNeeded
+                                    },
+                                    icon = Icons.Rounded.BatterySaver,
+                                    iconBg = Color(0xFF30D158),
+                                    onClick = onOpenBatterySettings,
+                                )
+                                Text(
+                                    text = str.batteryOptimizationHelp,
                                     color = ForkixColors.InkSecondary,
                                     fontSize = 12.5.sp,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

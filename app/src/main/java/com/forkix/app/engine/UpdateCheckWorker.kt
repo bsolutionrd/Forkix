@@ -1,27 +1,27 @@
 package com.forkix.app.engine
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.forkix.app.BuildConfig
-import com.forkix.app.MainActivity
 import com.forkix.app.R
 import com.forkix.app.data.local.ForkixDatabase
 import com.forkix.app.data.local.UserPreferences
 import com.forkix.app.data.model.AbiChoice
+import com.forkix.app.data.model.MorpheCatalog
+import com.forkix.app.data.model.PerezSystemsApps
 import com.forkix.app.data.repo.CatalogRepository
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -43,16 +43,15 @@ class UpdateCheckWorker(
         repo.morpheRepoSlug = prefs.morpheRepoSlugFlow.first()
         repo.abiPreference = AbiChoice.fromId(prefs.abiPreferenceFlow.first())
 
-        checkAndNotifySelfUpdate(repo, prefs)
+        CatalogAlertNotifier.ensureChannels(applicationContext)
 
-        val autoUpdates = prefs.autoUpdatesEnabledFlow.first()
-        val includeMorphe = prefs.autoUpdateMorpheFlow.first()
-        val unofficialAck = prefs.unofficialAckFlow.first()
-        val useShizuku = prefs.useShizukuFlow.first()
-        val shizukuAuthorized = useShizuku && ShizukuInstaller.hasPermission()
+        val alertsEnabled = prefs.catalogAlertsEnabledFlow.first()
+        val canAlert = ForkixNotificationAccess.canPostAlerts(applicationContext, alertsEnabled)
+        val inForeground = AppVisibility.inForeground
 
-        val installedPkgs = DeviceScannerEngine.getInstalledPackagesMap(applicationContext)
-        if (installedPkgs.isEmpty()) return Result.success()
+        checkAndNotifySelfUpdate(repo, prefs, canAlert && !inForeground)
+
+        runCatching { repo.syncCatalogData(fullCatalog = true) }
 
         var cached = repo.observeAllApps().first()
         if (cached.isEmpty()) {
@@ -65,22 +64,85 @@ class UpdateCheckWorker(
         } else {
             cached + repo.selfStoreFallbackItem()
         }
+
+        val catalogSnapshot = apps
+            .filter { it.cartridgeName == null && it.id.isNotBlank() }
+            .map { item ->
+                CatalogAlertApp(
+                    id = item.id,
+                    name = item.name,
+                    featuredPerez = PerezSystemsApps.isFeatured(item.id),
+                )
+            }
+        val memory = prefs.getCatalogAlertMemory()
+        val newApps = CatalogAlertDetector.detectNewApps(memory, catalogSnapshot)
+        if (canAlert && !inForeground) {
+            CatalogAlertNotifier.postFeaturedApps(applicationContext, newApps.featured)
+            CatalogAlertNotifier.postCatalogApps(applicationContext, newApps.catalog)
+        }
+
+        val installedPkgs = DeviceScannerEngine.getInstalledPackagesMap(applicationContext)
         val matchingIds = apps.filter { it.packageName in installedPkgs }.map { it.id }
-        if (matchingIds.isEmpty()) return Result.success()
-
-        val versions = repo.checkLatestVersions(matchingIds)
+        val versions = if (matchingIds.isEmpty()) {
+            emptyMap()
+        } else {
+            repo.checkLatestVersions(matchingIds)
+        }
         val satisfied = prefs.getSatisfiedUpdates()
-        val matches = DeviceScannerEngine.matchInstalledCatalogApps(
-            context = applicationContext,
-            catalogApps = apps,
-            latestVersions = versions,
-            satisfiedUpdates = satisfied,
-        )
-        val pendingUpdates = matches.filter { it.hasUpdate && !it.isPendingBuild }
-        if (pendingUpdates.isEmpty()) return Result.success()
+        val matches = if (installedPkgs.isEmpty()) {
+            emptyList()
+        } else {
+            DeviceScannerEngine.matchInstalledCatalogApps(
+                context = applicationContext,
+                catalogApps = apps,
+                latestVersions = versions,
+                satisfiedUpdates = satisfied,
+            )
+        }
+        val pendingMatches = matches.filter { it.hasUpdate && !it.isPendingBuild }
+        val pendingAlerts = pendingMatches.map { match ->
+            CatalogUpdateAlert(
+                packageName = match.app.packageName,
+                appId = match.app.id,
+                appName = match.app.name,
+                latestVersion = match.latestVersion,
+                isMorphe = AutoUpdatePolicy.isMorpheOrPatched(match.app) ||
+                    MorpheCatalog.isStoreMorpheFilterMatch(match.app),
+            )
+        }
+        val freshUpdates = CatalogAlertDetector.detectFreshUpdates(memory.notifiedUpdateKeys, pendingAlerts)
 
-        if (!autoUpdates) {
-            postAvailableUpdatesNotification(pendingUpdates.size)
+        val autoUpdates = prefs.autoUpdatesEnabledFlow.first()
+        val includeMorphe = prefs.autoUpdateMorpheFlow.first()
+        val unofficialAck = prefs.unofficialAckFlow.first()
+        val useShizuku = prefs.useShizukuFlow.first()
+        val shizukuAuthorized = useShizuku && ShizukuInstaller.hasPermission()
+        val wifiOnly = prefs.autoUpdatesWifiOnlyFlow.first()
+        val downloadsAllowed = autoUpdates && (!wifiOnly || !isActiveNetworkMetered())
+
+        var notifiedUpdates = emptyList<CatalogUpdateAlert>()
+        if (freshUpdates.isNotEmpty() && canAlert && !inForeground) {
+            CatalogAlertNotifier.postUpdates(applicationContext, freshUpdates)
+            notifiedUpdates = freshUpdates
+        } else if (freshUpdates.isNotEmpty() && inForeground) {
+            notifiedUpdates = freshUpdates
+        }
+
+        val rememberCatalog = !memory.seeded || canAlert || inForeground
+        prefs.saveCatalogAlertMemory(
+            CatalogAlertMemory(
+                seeded = true,
+                knownCatalogIds = if (rememberCatalog) newApps.nextKnownCatalogIds else memory.knownCatalogIds,
+                knownFeaturedIds = if (rememberCatalog) newApps.nextKnownFeaturedIds else memory.knownFeaturedIds,
+                notifiedUpdateKeys = CatalogAlertDetector.nextNotifiedUpdateKeys(
+                    previous = memory.notifiedUpdateKeys,
+                    currentUpdates = pendingAlerts,
+                    newlyNotified = notifiedUpdates,
+                ),
+            ),
+        )
+
+        if (pendingMatches.isEmpty() || !downloadsAllowed) {
             return Result.success()
         }
 
@@ -95,7 +157,7 @@ class UpdateCheckWorker(
         var skippedCount = 0
         var processed = 0
 
-        for (match in pendingUpdates) {
+        for (match in pendingMatches) {
             if (isStopped) break
             if (processed >= MAX_AUTO_UPDATES_PER_RUN) break
             val app = match.app
@@ -164,13 +226,19 @@ class UpdateCheckWorker(
         if (silentCount > 0) {
             postSilentSummaryNotification(silentCount)
         }
-        if (skippedCount > 0 && notifiedCount == 0 && silentCount == 0) {
-            postAvailableUpdatesNotification(pendingUpdates.size)
-        } else if (skippedCount > 0) {
-            postAvailableUpdatesNotification(skippedCount)
+        if (skippedCount > 0 && notifiedCount == 0 && silentCount == 0 && freshUpdates.isEmpty()) {
+            if (canAlert && !inForeground) {
+                CatalogAlertNotifier.postUpdates(applicationContext, pendingAlerts)
+            }
         }
 
         return Result.success()
+    }
+
+    private fun isActiveNetworkMetered(): Boolean {
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        return cm.isActiveNetworkMetered
     }
 
     private suspend fun installSilentlyAndAwait(
@@ -213,93 +281,66 @@ class UpdateCheckWorker(
     private suspend fun checkAndNotifySelfUpdate(
         repo: CatalogRepository,
         prefs: UserPreferences,
+        canAlert: Boolean,
     ) {
         val info = runCatching { repo.fetchSelfUpdateReleaseInfo() }.getOrNull() ?: return
         val lastNotified = prefs.getLastNotifiedSelfUpdateVersion()
         if (!SelfUpdateSupport.shouldNotify(info.versionTag, BuildConfig.VERSION_NAME, lastNotified)) {
             return
         }
-        postSelfUpdateNotification(info.version, info.releaseNotes)
-        prefs.markSelfUpdateNotified(info.version)
-    }
-
-    private fun postSelfUpdateNotification(version: String, releaseNotes: String) {
-        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        ensureSelfUpdateChannel(nm)
-        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(MainActivity.EXTRA_OPEN_SELF_UPDATE, true)
+        if (canAlert) {
+            CatalogAlertNotifier.postSelfUpdate(applicationContext, info.version, info.releaseNotes)
+            prefs.markSelfUpdateNotified(info.version)
+        } else if (AppVisibility.inForeground) {
+            prefs.markSelfUpdateNotified(info.version)
         }
-        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
-        val contentIntent = PendingIntent.getActivity(applicationContext, NOTIFY_SELF_UPDATE, launchIntent, piFlags)
-        val summary = SelfUpdateSupport.notificationSummary(releaseNotes)
-        val bigText = SelfUpdateSupport.notificationBigText(releaseNotes)
-        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_SELF_UPDATE)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(SelfUpdateSupport.notificationTitle(version))
-            .setContentText(summary)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
-        nm.notify(NOTIFY_SELF_UPDATE, notif)
-    }
-
-    private fun postAvailableUpdatesNotification(count: Int) {
-        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        ensureUpdatesChannel(nm)
-        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
-        val contentIntent = PendingIntent.getActivity(applicationContext, 1042, launchIntent, piFlags)
-        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_UPDATES)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("FORKIX: actualizaciones listas")
-            .setContentText(AutoUpdatePolicy.availableUpdatesMessage(count))
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .build()
-        nm.notify(NOTIFY_AVAILABLE, notif)
     }
 
     private fun postSilentSummaryNotification(count: Int) {
-        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        ensureUpdatesChannel(nm)
-        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (!ForkixNotificationAccess.areSystemNotificationsEnabled(applicationContext)) return
+        DownloadForegroundService.ensureChannels(applicationContext)
+        CatalogAlertNotifier.ensureChannels(applicationContext)
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            ?: return
+        val launchIntent = android.content.Intent(applicationContext, com.forkix.app.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(com.forkix.app.MainActivity.EXTRA_OPEN_UPDATES, true)
         }
-        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val contentIntent = PendingIntent.getActivity(applicationContext, NOTIFY_SILENT, launchIntent, piFlags)
+        val piFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        val contentIntent = android.app.PendingIntent.getActivity(
+            applicationContext,
+            NOTIFY_SILENT,
+            launchIntent,
+            piFlags,
+        )
         val message = AutoUpdatePolicy.silentUpdatedMessage(count)
-        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_UPDATES)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+        val notif = NotificationCompat.Builder(applicationContext, CatalogAlertNotifier.CHANNEL_UPDATES)
+            .setSmallIcon(R.mipmap.ic_launcher_monochrome)
             .setContentTitle(message)
             .setContentText("Las apps se instalaron sin abrir FORKIX.")
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         nm.notify(NOTIFY_SILENT, notif)
     }
 
     private fun postTapToInstallNotification(appId: String, appName: String, apk: File) {
+        if (!ForkixNotificationAccess.areSystemNotificationsEnabled(applicationContext)) return
         DownloadForegroundService.ensureChannels(applicationContext)
-        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            ?: return
         val notifId = 4100 + (appId.hashCode() and 0x0FFF)
-        val installIntent = Intent(applicationContext, AutoUpdateInstallReceiver::class.java).apply {
+        val installIntent = android.content.Intent(applicationContext, AutoUpdateInstallReceiver::class.java).apply {
             action = AutoUpdateInstallReceiver.ACTION_INSTALL_CACHED
             putExtra(AutoUpdateInstallReceiver.EXTRA_APK_PATH, apk.absolutePath)
             putExtra(AutoUpdateInstallReceiver.EXTRA_APP_ID, appId)
             putExtra(AutoUpdateInstallReceiver.EXTRA_APP_NAME, appName)
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val pending = PendingIntent.getBroadcast(applicationContext, notifId, installIntent, flags)
+        val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        val pending = android.app.PendingIntent.getBroadcast(applicationContext, notifId, installIntent, flags)
         val notification = NotificationCompat.Builder(applicationContext, DownloadForegroundService.CHANNEL_INSTALLS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.mipmap.ic_launcher_monochrome)
             .setContentTitle("Actualización lista · Toca para instalar")
             .setContentText(appName)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -313,7 +354,7 @@ class UpdateCheckWorker(
     private fun createForegroundInfo(text: String): ForegroundInfo {
         DownloadForegroundService.ensureChannels(applicationContext)
         val notification = NotificationCompat.Builder(applicationContext, DownloadForegroundService.CHANNEL_DOWNLOADS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.mipmap.ic_launcher_monochrome)
             .setContentTitle("FORKIX actualiza en segundo plano")
             .setContentText(text)
             .setOngoing(true)
@@ -330,59 +371,29 @@ class UpdateCheckWorker(
         }
     }
 
-    private fun ensureUpdatesChannel(nm: NotificationManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
-                CHANNEL_UPDATES,
-                "Actualizaciones de FORKIX",
-                NotificationManager.IMPORTANCE_LOW,
-            )
-            nm.createNotificationChannel(ch)
-        }
-    }
-
-    private fun ensureSelfUpdateChannel(nm: NotificationManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
-                CHANNEL_SELF_UPDATE,
-                "Nueva versión de FORKIX",
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = "Avisa cuando hay una versión nueva de FORKIX para actualizar desde la app."
-            }
-            nm.createNotificationChannel(ch)
-        }
-    }
-
     companion object {
         const val UNIQUE_WORK_NAME = "forkix_daily_update_check"
+        const val IMMEDIATE_WORK_NAME = "forkix_update_check_now"
         private val LEGACY_WORK_NAME = "hand" + "set_daily_update_check"
-        private const val CHANNEL_UPDATES = "forkix_updates"
-        private const val CHANNEL_SELF_UPDATE = "forkix_self_update"
-        private const val NOTIFY_AVAILABLE = 1042
         private const val NOTIFY_SILENT = 1043
         private const val FOREGROUND_ID = 1044
-        private const val NOTIFY_SELF_UPDATE = 1045
         private const val INSTALL_WAIT_MS = 90_000L
         private const val MAX_AUTO_UPDATES_PER_RUN = 12
+        const val CHECK_INTERVAL_HOURS = 6L
 
         suspend fun scheduleFromPreferences(context: Context, replace: Boolean) {
-            val prefs = UserPreferences(context)
-            val wifiOnly = prefs.autoUpdatesWifiOnlyFlow.first()
-            scheduleDaily(context, wifiOnly = wifiOnly, replace = replace)
+            schedulePeriodic(context, replace = replace)
         }
 
-        fun scheduleDaily(
+        fun schedulePeriodic(
             context: Context,
-            wifiOnly: Boolean = true,
             replace: Boolean = false,
         ) {
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-                .setRequiresBatteryNotLow(true)
+                .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(1, TimeUnit.DAYS)
+            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(CHECK_INTERVAL_HOURS, TimeUnit.HOURS)
                 .setConstraints(constraints)
                 .build()
 
@@ -393,6 +404,26 @@ class UpdateCheckWorker(
                 if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
                 request,
             )
+        }
+
+        fun enqueueImmediateCheck(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val request = OneTimeWorkRequestBuilder<UpdateCheckWorker>()
+                .setConstraints(constraints)
+                .setInitialDelay(20, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.KEEP,
+                request,
+            )
+        }
+
+        fun scheduleAndKickoff(context: Context, replacePeriodic: Boolean) {
+            schedulePeriodic(context, replace = replacePeriodic)
+            enqueueImmediateCheck(context)
         }
     }
 }

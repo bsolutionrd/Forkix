@@ -180,6 +180,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_SELF_UPDATE = "EXTRA_OPEN_SELF_UPDATE"
+        const val EXTRA_OPEN_UPDATES = "EXTRA_OPEN_UPDATES"
+        const val EXTRA_OPEN_HOME = "EXTRA_OPEN_HOME"
+        const val EXTRA_OPEN_APP_ID = "EXTRA_OPEN_APP_ID"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -232,7 +235,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.forkix.app.engine.AppVisibility.inForeground = true
         vm.refreshLocalDeviceState()
+    }
+
+    override fun onPause() {
+        com.forkix.app.engine.AppVisibility.inForeground = false
+        super.onPause()
     }
 }
 
@@ -266,15 +275,30 @@ private fun ForkixRoot(
     val context = androidx.compose.ui.platform.LocalContext.current
     val notificationPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-    ) { }
+    ) { granted ->
+        if (granted) vm.setCatalogAlertsEnabled(true)
+    }
     var askedNotifications by rememberSaveable { mutableStateOf(false) }
+    var showNotificationRationale by rememberSaveable { mutableStateOf(false) }
+    fun requestNotificationAccess() {
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!permissionGranted) {
+            showNotificationRationale = true
+            return
+        }
+        if (!com.forkix.app.engine.ForkixNotificationAccess.areSystemNotificationsEnabled(context)) {
+            com.forkix.app.engine.ForkixNotificationAccess.openAppNotificationSettings(context)
+        }
+    }
     LaunchedEffect(state.showOnboardingSetup, askedNotifications) {
         if (!state.showOnboardingSetup && !askedNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             askedNotifications = true
             val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED
             if (!granted) {
-                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                showNotificationRationale = true
             }
         }
     }
@@ -459,6 +483,11 @@ private fun ForkixRoot(
                                         onToggleAutoUpdates = vm::toggleAutoUpdates,
                                         onToggleAutoUpdateMorphe = vm::toggleAutoUpdateMorphe,
                                         onToggleAutoUpdatesWifiOnly = vm::toggleAutoUpdatesWifiOnly,
+                                        onToggleCatalogAlerts = vm::toggleCatalogAlerts,
+                                        onOpenNotificationSettings = { requestNotificationAccess() },
+                                        onOpenBatterySettings = {
+                                            com.forkix.app.engine.ForkixNotificationAccess.openBatteryOptimizationSettings(context)
+                                        },
                                         onToggleIncludeUnofficial = vm::toggleIncludeUnofficial,
                                         onCleanApks = vm::cleanDownloadedApks,
                                         onSetVtKey = vm::saveVirusTotalApiKey,
@@ -808,6 +837,11 @@ private fun ForkixRoot(
         onToggleAutoUpdates = vm::toggleAutoUpdates,
         onToggleAutoUpdateMorphe = vm::toggleAutoUpdateMorphe,
         onToggleAutoUpdatesWifiOnly = vm::toggleAutoUpdatesWifiOnly,
+        onToggleCatalogAlerts = vm::toggleCatalogAlerts,
+        onOpenNotificationSettings = { requestNotificationAccess() },
+        onOpenBatterySettings = {
+            com.forkix.app.engine.ForkixNotificationAccess.openBatteryOptimizationSettings(context)
+        },
         onToggleIncludeUnofficial = vm::toggleIncludeUnofficial,
         onCleanApks = {
             vm.cleanDownloadedApks()
@@ -1210,6 +1244,41 @@ private fun ForkixRoot(
                 Spacer(Modifier.height(10.dp))
             }
         }
+    }
+
+    if (showNotificationRationale && !state.showOnboardingSetup) {
+        val str = LocalStrings.current
+        AlertDialog(
+            onDismissRequest = { showNotificationRationale = false },
+            containerColor = ForkixColors.BgSurface,
+            title = {
+                Text(str.notificationsPermissionTitle, style = ForkixType.CardTitle, color = ForkixColors.InkPrimary)
+            },
+            text = {
+                Text(
+                    str.notificationsPermissionBody,
+                    style = ForkixType.BodySmall,
+                    color = ForkixColors.InkSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showNotificationRationale = false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                ) {
+                    Text(str.notificationsPermissionAllow, style = ForkixType.Telemetry, color = ForkixColors.SignalOrange)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotificationRationale = false }) {
+                    Text(str.notificationsPermissionLater, style = ForkixType.Telemetry, color = ForkixColors.InkSecondary)
+                }
+            },
+        )
     }
 
     if (state.showOnboardingScanPrompt && !state.showOnboardingSetup && !state.showBeginnerTutorial) {
