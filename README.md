@@ -39,10 +39,24 @@ La interfaz usa **Material 3** nativo, con:
 - Navegación de cinco pestañas: **Tienda**, **Mejorar**, **Plan**, **Radar** y **Ajustes**
 - Español como idioma predeterminado, con cambio de idioma en Ajustes
 
+## Capturas de la app
+
+Estas son las vistas aprobadas de FORKIX: Tienda en modo claro, detalle de app, escáner de privacidad en modo oscuro, plan de reemplazo y recibo de ahorro.
+
+<p align="center">
+  <img src="assets/captura-tienda-escaner.jpg" alt="FORKIX: Tienda en modo claro, detalle de app y escáner de privacidad" width="920" />
+</p>
+
+<p align="center">
+  <img src="assets/captura-plan-recibo.jpg" alt="FORKIX: Plan de reemplazo en modo oscuro y claro, y recibo de ahorro" width="920" />
+</p>
+
 ## Estructura del repositorio
 
 - `app/` — Aplicación Android
 - `assets/forkix-logo.png` — Logo oficial
+- `assets/captura-tienda-escaner.jpg` — Tienda, detalle y escáner
+- `assets/captura-plan-recibo.jpg` — Plan y recibo de ahorro
 - `catalog-pipeline/` — Script de Python para construir el catálogo en la rama `data`
 - `fastlane/metadata/android/es-ES/` — Textos de ficha en español
 - `.github/workflows/build-apk.yml` — Compilación automática de APK
