@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 1.0.13 — FORKIX
+
+- Se incorpora **BlackBlockADS** al catálogo y a la sección destacada **Apps de Perez Systems / Black Solution**, con su logo oficial.
+- FORKIX detecta actualizaciones de BlackBlockADS consultando su `version.json` y descarga el APK directo desde el sitio oficial.
+- Versión `1.0.13` (`versionCode` 14).
+
 ## 1.0.12 — FORKIX
 
 - Primera compilación firmada con el certificado oficial fijo de Perez Systems / Black Solution.

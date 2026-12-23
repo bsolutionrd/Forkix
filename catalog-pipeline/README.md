@@ -4,7 +4,7 @@ Construye los archivos JSON y binarios del catálogo que la app Android lee desd
 
 ## Cómo funciona
 
-1. `sources.json` lista cada app del catálogo junto con su repositorio de origen (`github`, `gitlab`, `codeberg` o `fdroid`).
+1. `sources.json` lista cada app del catálogo junto con su repositorio de origen (`github`, `gitlab`, `codeberg`, `fdroid` o `direct`). Las fuentes `direct` pueden declarar `direct_url`, `version_json_url` y `official_site`.
 2. `build_catalog.py` consulta la última versión de cada repositorio, elige un APK compatible y escribe:
    - `apps.json`
    - `index.json`

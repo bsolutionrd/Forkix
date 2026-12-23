@@ -1005,5 +1005,28 @@
     "upgradeCategory": "utilities",
     "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/todovisor.png",
     "fallbackUrl": "https://github.com/bsolutionrd/todovisor"
+  },
+  {
+    "appId": "blackblockads",
+    "packageName": "com.blackblockads.app",
+    "shortCode": "bb1",
+    "storeCategory": "privacy",
+    "replaces": [],
+    "replacesLabel": "",
+    "effort": "NEEDS_SIDELOAD",
+    "tradeoffGain": "Bloquea anuncios y rastreadores en todo el teléfono a nivel de DNS, con un solo toque.",
+    "tradeoffLoss": "Android solo permite un filtro o VPN activo a la vez.",
+    "trustTier": "VERIFIED_SOURCE",
+    "signingFingerprint": "",
+    "fallbackName": "BlackBlockADS",
+    "fallbackAuthor": "Perez Systems / Black Solution",
+    "fallbackSummary": "Bloqueador de anuncios y rastreadores para Android a nivel de DNS. Filtra publicidad en apps, juegos y navegador con un solo toque, sin cuentas ni registro.",
+    "fallbackRepo": "",
+    "license": "FOSS",
+    "permissionsNote": "Usa el servicio de conexión protegida de Android para filtrar DNS en todo el teléfono.",
+    "upgradeCategory": "privacy",
+    "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/blackblockads.png",
+    "fallbackUrl": "https://perezsystems.com/blackblockads/",
+    "officialSite": "https://perezsystems.com/blackblockads/"
   }
 ]

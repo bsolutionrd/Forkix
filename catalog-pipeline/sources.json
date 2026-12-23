@@ -987,6 +987,24 @@
       ]
     },
     {
+      "id": "blackblockads",
+      "name": "BlackBlockADS",
+      "package": "com.blackblockads.app",
+      "category": "privacy",
+      "author": "Perez Systems / Black Solution",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/blackblockads.png",
+      "summary": "Bloqueador de anuncios y rastreadores para Android a nivel de DNS. Filtra publicidad en apps, juegos y navegador con un solo toque, sin cuentas ni registro.",
+      "license": "FOSS",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "direct",
+        "direct_url": "https://perezsystems.com/BlackBlockADS.apk",
+        "version_json_url": "https://perezsystems.com/blackblockads/version.json",
+        "official_site": "https://perezsystems.com/blackblockads/"
+      }
+    },
+    {
       "id": "blockads",
       "name": "blockads",
       "package": "app.pwhs.blockads",
