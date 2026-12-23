@@ -504,7 +504,7 @@ fun HomeScreen(
                             item("bsolutionrd_apps") {
                                 StoreGroupedSpotlightList(
                                     eyebrow = "FORKIX",
-                                    title = "Apps de Perez Systems / Black Solution",
+                                    title = "Apps de Perez Systems",
                                     apps = ownApps,
                                     installedPackages = state.installedPackageNames,
                                     downloadStates = state.downloadStates,
@@ -1004,6 +1004,8 @@ private fun StoreGroupedSpotlightList(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.4).sp,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(12.dp))
             apps.forEachIndexed { idx, app ->

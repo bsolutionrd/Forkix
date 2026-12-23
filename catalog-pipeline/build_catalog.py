@@ -49,12 +49,20 @@ COLUMNS = [
 PLATFORMS = ["Android", "Windows", "Linux", "iOS", "Web"]
 REPO = os.environ.get("FORKIX_REPO") or "bsolutionrd/Forkix"
 MORPHE_PRIMARY_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
+MORPHE_MANAGER_REPO = "MorpheApp/morphe-manager"
 SECONDARY_MORPHE_MIRRORS = [
     "krvstek/uni-apks",
     "nullcpy/rvb",
     "byehi98/revanced-builder",
     "monsivamon/morpheapp-apk",
 ]
+MORPHE_PRERELEASE_REPOS = {
+    MORPHE_MANAGER_REPO.lower(),
+    "morpheapp/morphe-patches",
+    "morpheapp/microg-re",
+    MORPHE_PRIMARY_REPO.lower(),
+    *(repo.lower() for repo in SECONDARY_MORPHE_MIRRORS),
+}
 USER_AGENT = f"forkix-catalog/1.0 (+https://github.com/{REPO})"
 ABI_SCORE = [
     ("universal", 50),
@@ -215,6 +223,60 @@ class Fetcher:
         return 0
 
 
+def _strip_morphe_noise(name: str) -> str:
+    cleaned = name.lower()
+    previous = None
+    while previous != cleaned:
+        previous = cleaned
+        cleaned = re.sub(r"(?:^|[-_.])(?:experimental|dev)(?=[-_.]|$)", "", cleaned)
+        cleaned = re.sub(r"[-_.]{2,}", "-", cleaned).strip("-_.")
+    return cleaned
+
+
+def _morphe_keyword_aliases(keyword: str) -> list[str]:
+    kw = keyword.lower().strip()
+    aliases = [kw]
+    stem = kw.rstrip("-_")
+    if "morphe" not in stem:
+        return aliases
+    app = stem
+    if app.endswith("-morphe"):
+        app = app[: -len("-morphe")]
+    elif app.endswith("morphe"):
+        app = app[: -len("morphe")].rstrip("-_")
+    if not app:
+        return aliases
+    aliases.extend(
+        [
+            f"{app}-morphe",
+            f"{app}-experimental-morphe",
+            f"{app}-morphe-experimental",
+            f"{app}-morphe-dev",
+            f"{app}_morphe",
+        ]
+    )
+    if app == "youtube":
+        aliases.extend(["youtube-morphe-dev-morphe", "youtube-experimental-morphe"])
+    if app in {"music", "ytmusic", "youtube-music", "yt-music"}:
+        aliases.extend(
+            [
+                "music-morphe",
+                "ytmusic-morphe",
+                "youtube-music-morphe",
+                "music-experimental-morphe",
+                "youtube-music-morphe-experimental",
+            ]
+        )
+    # Preserve order while dropping duplicates.
+    seen: set[str] = set()
+    unique: list[str] = []
+    for alias in aliases:
+        if alias and alias not in seen:
+            seen.add(alias)
+            unique.append(alias)
+    return unique
+
+
 def _keyword_matches(asset_name: str, keyword: str) -> bool:
     low = asset_name.lower()
     kw = keyword.lower().strip()
@@ -222,6 +284,18 @@ def _keyword_matches(asset_name: str, keyword: str) -> bool:
         return True
     if "lite" not in kw and re.search(r"(?:^|[-_.])lite(?:[-_.]|$)", low):
         return False
+    youtube_keyword = kw.rstrip("-_").startswith("youtube") and "music" not in kw
+    if youtube_keyword and ("music" in low or "ytmusic" in low):
+        return False
+    candidates = [low, _strip_morphe_noise(low)]
+    aliases = _morphe_keyword_aliases(kw)
+    for candidate in candidates:
+        if any(candidate.startswith(alias) or alias in candidate for alias in aliases if alias):
+            if (kw.rstrip("-_") in {"music-morphe", "music"} or kw.startswith("music-")) and "amazon" in candidate:
+                continue
+            if kw.rstrip("-_").startswith("youtube") and "music" not in kw and ("music" in candidate or "ytmusic" in candidate):
+                continue
+            return True
     if low.startswith(kw):
         return True
     stem = kw.rstrip("-_")
@@ -234,6 +308,40 @@ def _keyword_matches(asset_name: str, keyword: str) -> bool:
     if stem:
         return bool(re.search(rf"(?:^|[-_.]){re.escape(stem)}(?:[-_.]|$)", low))
     return kw in low
+
+
+def extract_asset_version(asset_name: str) -> str:
+    stem = re.sub(r"\.apk$", "", asset_name or "", flags=re.IGNORECASE)
+    match = re.search(
+        r"[vV](\d+(?:\.\d+)+(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)",
+        stem,
+    )
+    if match:
+        return match.group(1).rstrip(".-")
+    match = re.search(
+        r"(\d+\.\d+(?:\.\d+)*(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)",
+        stem,
+    )
+    return match.group(1).rstrip(".-") if match else ""
+
+
+def parse_version_key(version: str) -> tuple:
+    raw = (version or "").strip()
+    raw = raw[1:] if raw[:1] in "vV" else raw
+    if not raw:
+        return ((0,), 0, (0,), raw)
+    main, _, pre = raw.partition("-")
+    nums = tuple(int(part) for part in re.findall(r"\d+", main)) or (0,)
+    if pre:
+        pre_nums = tuple(int(part) for part in re.findall(r"\d+", pre)) or (0,)
+        return (nums, 0, pre_nums, raw)
+    return (nums, 1, (0,), raw)
+
+
+def version_sort_key(version: str) -> tuple:
+    nums, stability, pre_nums, _ = parse_version_key(version)
+    padded = nums + (0,) * (4 - len(nums))
+    return (padded, stability, pre_nums)
 
 
 def pick_asset(assets: list[dict], keyword: str) -> dict | None:
@@ -252,7 +360,11 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
         hits = [a for a in candidates if _keyword_matches(a.get("name") or "", keyword)]
         if not hits:
             return None
-        prefix_hits = [a for a in hits if (a.get("name") or "").lower().startswith(kw)]
+        prefix_hits = [
+            a for a in hits
+            if (a.get("name") or "").lower().startswith(kw)
+            or _strip_morphe_noise(a.get("name") or "").startswith(kw.rstrip("-_"))
+        ]
         candidates = prefix_hits or hits
 
     # F-Droid flavors can ship under a different package name, so use the regular build when both exist.
@@ -276,12 +388,24 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
             base -= 15
         return base
 
-    return max(candidates, key=score)
+    def rank(asset: dict) -> tuple:
+        version = extract_asset_version(asset.get("name") or "")
+        return (version_sort_key(version) if version else ((0, 0, 0, 0), 0, (0,)), score(asset))
+
+    return max(candidates, key=rank)
 
 
 def normalize_version(tag: str, asset_name: str) -> str:
     tag = (tag or "").strip()
     stem = re.sub(r"\.apk$", "", asset_name or "", flags=re.IGNORECASE)
+    # Community Morphe builders publish daily tags; the patched app version lives in the APK name.
+    if "morphe" in stem.lower() or tag.lower().startswith("morphe-apps") or "morphe" in tag.lower():
+        asset_version = extract_asset_version(asset_name)
+        if asset_version:
+            return asset_version
+        m_date = re.search(r"(\d{4}\.\d{2}\.\d{2})$", stem)
+        if m_date:
+            return m_date.group(1)
     # Multi-app bundle releases (e.g., morphe-apps-v2026.12.19) carry per-app version in asset_name.
     if tag.lower().startswith("morphe-apps"):
         m_asset = re.search(r"-[vV](\d[\d.]*(?:\.prod\.\d+|-prod\.\d+)?)", stem)
@@ -392,8 +516,19 @@ class Resolver:
             self._memo[key] = (tag, assets)
         return tag, assets
 
-    def releases_matching(self, kind: str, repo: str, keyword: str, tag_prefix: str = "") -> tuple[str, list[dict]]:
-        if not tag_prefix:
+    def _include_prerelease(self, repo: str, spec_flag: bool = False) -> bool:
+        return bool(spec_flag) or repo.lower() in MORPHE_PRERELEASE_REPOS
+
+    def releases_matching(
+        self,
+        kind: str,
+        repo: str,
+        keyword: str,
+        tag_prefix: str = "",
+        include_prerelease: bool = False,
+    ) -> tuple[str, list[dict]]:
+        include_prerelease = self._include_prerelease(repo, include_prerelease)
+        if not tag_prefix and not include_prerelease:
             tag, assets = self.releases(kind, repo)
             if pick_asset(assets, keyword) is not None or kind != "github":
                 return tag, assets
@@ -411,8 +546,11 @@ class Resolver:
             )
             with self._lock:
                 self._memo[key] = ("list", releases_list if isinstance(releases_list, list) else [])
+        best: tuple[tuple, str, list[dict]] | None = None
         for rel in releases_list if isinstance(releases_list, list) else []:
-            if rel.get("draft") or rel.get("prerelease"):
+            if rel.get("draft"):
+                continue
+            if rel.get("prerelease") and not include_prerelease:
                 continue
             rtag = rel.get("tag_name") or ""
             if tag_prefix and not rtag.startswith(tag_prefix):
@@ -425,8 +563,15 @@ class Resolver:
                 }
                 for a in rel.get("assets") or []
             ]
-            if pick_asset(rassets, keyword) is not None:
-                return rtag or "latest", rassets
+            picked = pick_asset(rassets, keyword)
+            if picked is None:
+                continue
+            version = normalize_version(rtag, picked.get("name") or "")
+            rank = version_sort_key(version)
+            if best is None or rank > best[0]:
+                best = (rank, rtag or "latest", rassets)
+        if best is not None:
+            return best[1], best[2]
         return self.releases(kind, repo)
 
     def fdroid(self, package: str) -> tuple[str, str]:
@@ -486,6 +631,7 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
     repo = (spec.get("repo") or "").strip()
     package = (spec.get("package") or source.get("package") or "").strip()
     allow_pending = bool(spec.get("allow_pending", False))
+    include_prerelease = bool(spec.get("include_prerelease", False))
     official_site = (spec.get("official_site") or source.get("official_site") or "").strip()
     download_url = ""
     version = "Latest"
@@ -506,25 +652,34 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
             resolved_tag = "latest"
             resolved_assets: list[dict] = []
             try:
-                tag, assets = resolver.releases_matching(kind, repo, keyword, tag_prefix)
+                tag, assets = resolver.releases_matching(
+                    kind, repo, keyword, tag_prefix, include_prerelease=include_prerelease
+                )
                 resolved_tag, resolved_assets = tag, assets
                 best = pick_asset(assets, keyword)
             except Exception:
                 if kind != "github" or repo.lower() != MORPHE_PRIMARY_REPO.lower():
                     raise
 
-            # Fallback to verified secondary Morphe mirrors if primary missed or failed
-            if best is None and kind == "github" and repo.lower() == MORPHE_PRIMARY_REPO.lower() and keyword:
+            # Morphe community builds lag independently, so keep the newest patched APK
+            # across the primary builder and the verified secondary mirrors.
+            if kind == "github" and repo.lower() == MORPHE_PRIMARY_REPO.lower() and keyword:
+                best_version = normalize_version(resolved_tag, (best or {}).get("name") or "") if best else ""
                 for mirror_repo in SECONDARY_MORPHE_MIRRORS:
                     try:
-                        m_tag, m_assets = resolver.releases_matching("github", mirror_repo, keyword, "")
+                        m_tag, m_assets = resolver.releases_matching(
+                            "github", mirror_repo, keyword, "", include_prerelease=True
+                        )
                         m_best = pick_asset(m_assets, keyword)
-                        if m_best is not None:
+                        if m_best is None:
+                            continue
+                        m_version = normalize_version(m_tag, m_best.get("name") or "")
+                        if best is None or version_sort_key(m_version) > version_sort_key(best_version):
                             resolved_repo = mirror_repo
                             resolved_tag = m_tag
                             resolved_assets = m_assets
                             best = m_best
-                            break
+                            best_version = m_version
                     except Exception:
                         continue
 
@@ -721,11 +876,27 @@ def write_plane(out: Path, apps: list[dict], extras: dict, sources: dict, failur
             data_fetcher = extras.get("_fetcher")
             tag = ""
             if kind == "github" and data_fetcher:
-                release = data_fetcher.json(
-                    f"https://api.github.com/repos/{repo}/releases/latest",
-                    f"github-{repo}",
-                )
-                tag = release.get("tag_name") or ""
+                if repo.lower() in MORPHE_PRERELEASE_REPOS:
+                    releases = data_fetcher.json(
+                        f"https://api.github.com/repos/{repo}/releases?per_page=10",
+                        f"github-list-{repo}",
+                    )
+                    tag = ""
+                    best_rank = None
+                    for rel in releases if isinstance(releases, list) else []:
+                        if rel.get("draft"):
+                            continue
+                        candidate = rel.get("tag_name") or ""
+                        rank = version_sort_key(candidate)
+                        if best_rank is None or rank > best_rank:
+                            best_rank = rank
+                            tag = candidate
+                else:
+                    release = data_fetcher.json(
+                        f"https://api.github.com/repos/{repo}/releases/latest",
+                        f"github-{repo}",
+                    )
+                    tag = release.get("tag_name") or ""
             patches[track.get("name") or repo] = {"repo": repo, "tag": tag}
         except Exception as exc:  # noqa: BLE001
             patches[track.get("name") or repo] = {"repo": repo, "tag": "", "error": str(exc)}
@@ -775,8 +946,15 @@ def self_test() -> int:
     assert part_of("youtube-revanced", 1) == part_of("youtube-revanced", 1)
     assert len(part_of("x", 1)) == 2 and len(shard_of("x")) == 2
     assert normalize_version("morphe-apps-v2026.12.19", "youtube-morphe-v21.23.492-arm64-v8a-2026.12.15.apk") == "21.23.492"
+    assert normalize_version("26.12.22-morphe", "youtube-experimental-morphe-v21.50.524-arm64-v8a.apk") == "21.50.524"
+    assert normalize_version("260826", "youtube-morphe-experimental-v21.50.524-all.apk") == "21.50.524"
+    assert normalize_version("v2.13.0-dev.1", "morphe-manager-2.13.0-dev.1.apk") == "2.13.0-dev.1"
     assert normalize_version("photos-v1.3.72", "ente-photos-v1.3.72.apk") == "1.3.72"
     assert normalize_version("com.akylas.documentscanner/android/github/2.00.3/169", "app-arm64-v8a-release.apk") == "2.00.3"
+    assert version_sort_key("2.13.0-dev.1") > version_sort_key("2.12.0")
+    assert version_sort_key("2.13.0") > version_sort_key("2.13.0-dev.1")
+    assert version_sort_key("2.13.0-dev.2") > version_sort_key("2.13.0-dev.1")
+    assert version_sort_key("21.50.524") > version_sort_key("21.23.492")
     picked_music = pick_asset(
         [
             {"name": "amazon_music-morphe-v26.36.1-universal-2026.12.15.apk", "size": 1, "url": "u1"},
@@ -785,6 +963,23 @@ def self_test() -> int:
         "music-morphe",
     )
     assert picked_music and picked_music["name"].startswith("music-morphe"), picked_music
+    picked_youtube = pick_asset(
+        [
+            {"name": "youtube-morphe-v21.35.448-arm64-v8a.apk", "size": 1, "url": "u1"},
+            {"name": "youtube-experimental-morphe-v21.50.524-arm64-v8a.apk", "size": 1, "url": "u2"},
+            {"name": "youtube-music-morphe-v9.51.51-arm64-v8a.apk", "size": 1, "url": "u3"},
+        ],
+        "youtube-morphe",
+    )
+    assert picked_youtube and "21.50.524" in picked_youtube["name"], picked_youtube
+    picked_manager = pick_asset(
+        [
+            {"name": "morphe-manager-2.12.0.apk", "size": 1, "url": "u1"},
+            {"name": "morphe-manager-2.13.0-dev.1.apk", "size": 1, "url": "u2"},
+        ],
+        "morphe-manager-",
+    )
+    assert picked_manager and picked_manager["name"] == "morphe-manager-2.13.0-dev.1.apk", picked_manager
     tiktok_lite_assets = [
         {"name": "tiktok_lite-morphe-v47.8.2-arm64-v8a-2026.12.15.apk", "size": 1, "url": "u1"},
     ]

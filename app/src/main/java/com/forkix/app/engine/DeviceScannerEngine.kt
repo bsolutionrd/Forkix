@@ -296,6 +296,15 @@ object DeviceScannerEngine {
         return listOfNotNull(clean.toLongOrNull()).takeIf { it.isNotEmpty() }
     }
 
+    private fun prereleaseParts(version: String): List<Long>? {
+        val dash = version.indexOf('-')
+        if (dash < 0 || dash == version.lastIndex) return null
+        val parts = Regex("""\d+""").findAll(version.substring(dash + 1))
+            .mapNotNull { it.value.toLongOrNull() }
+            .toList()
+        return parts.ifEmpty { listOf(0L) }
+    }
+
     /** Returns Pair(hasUpdate, isPendingBuild). Never marks unresolved builds or older cached tags as updatable. */
     fun computeUpdateState(latestVersion: String, installedVersion: String): Pair<Boolean, Boolean> {
         if (isPendingBuildVersion(latestVersion)) return false to true
@@ -312,10 +321,21 @@ object DeviceScannerEngine {
                 val b = instNums.getOrElse(i) { 0L }
                 if (a != b) return (a > b) to false
             }
-            // Equal numeric prefix (e.g. "2.7.0" vs "2.7.0-dev.7" where release drops suffix)
-            val instHasPre = normInst.contains('-')
-            val latestHasPre = normLatest.contains('-')
-            return (instHasPre && !latestHasPre) to false
+            // Same numeric core: a stable build is newer than its own prerelease,
+            // and a higher -dev.N is newer than a lower one.
+            val latestPre = prereleaseParts(normLatest)
+            val instPre = prereleaseParts(normInst)
+            if (latestPre == null && instPre != null) return true to false
+            if (latestPre != null && instPre == null) return false to false
+            if (latestPre != null && instPre != null) {
+                val preLen = maxOf(latestPre.size, instPre.size)
+                for (i in 0 until preLen) {
+                    val a = latestPre.getOrElse(i) { 0L }
+                    val b = instPre.getOrElse(i) { 0L }
+                    if (a != b) return (a > b) to false
+                }
+            }
+            return false to false
         }
 
         val alnumLatest = normLatest.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")

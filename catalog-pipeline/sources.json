@@ -4613,7 +4613,8 @@
       "source": {
         "kind": "github",
         "repo": "MorpheApp/morphe-manager",
-        "asset_keyword": "morphe-manager-"
+        "asset_keyword": "morphe-manager-",
+        "include_prerelease": true
       }
     },
     {
