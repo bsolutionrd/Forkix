@@ -52,6 +52,7 @@ object PrefKeys {
     val AUTO_UPDATES_ENABLED = booleanPreferencesKey("auto_updates_enabled")
     val AUTO_UPDATE_MORPHE = booleanPreferencesKey("auto_update_morphe")
     val AUTO_UPDATES_WIFI_ONLY = booleanPreferencesKey("auto_updates_wifi_only")
+    val LAST_NOTIFIED_SELF_UPDATE_VERSION = stringPreferencesKey("last_notified_self_update_version")
 }
 
 class UserPreferences(private val context: Context) {
@@ -255,6 +256,15 @@ class UserPreferences(private val context: Context) {
 
     suspend fun markFeedbackHandled(promptId: String) {
         context.dataStore.edit { it[PrefKeys.FEEDBACK_HANDLED_ID] = promptId }
+    }
+
+    suspend fun getLastNotifiedSelfUpdateVersion(): String =
+        context.dataStore.data.map { it[PrefKeys.LAST_NOTIFIED_SELF_UPDATE_VERSION].orEmpty() }.first()
+
+    suspend fun markSelfUpdateNotified(version: String) {
+        val clean = version.trim()
+        if (clean.isBlank()) return
+        context.dataStore.edit { it[PrefKeys.LAST_NOTIFIED_SELF_UPDATE_VERSION] = clean }
     }
 
     val tutorialSeenFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->

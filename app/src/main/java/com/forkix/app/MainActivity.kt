@@ -149,7 +149,6 @@ import com.forkix.app.ui.components.HorizontalHairline
 import com.forkix.app.ui.components.LocalDockVisible
 import com.forkix.app.ui.components.LocalNavAnimatedScope
 import com.forkix.app.ui.components.LocalOpenDetailKey
-import com.forkix.app.ui.components.WavyDownloadBar
 import com.forkix.app.ui.components.LocalReducedMotion
 import com.forkix.app.ui.components.LocalSharedTransition
 import com.forkix.app.ui.screens.AppDetailScreen
@@ -157,6 +156,7 @@ import com.forkix.app.ui.screens.HomeScreen
 import com.forkix.app.ui.screens.MorpheScreen
 import com.forkix.app.ui.screens.PlanScreen
 import com.forkix.app.ui.screens.RadarScreen
+import com.forkix.app.ui.screens.SelfUpdateSheet
 import com.forkix.app.ui.screens.UpdatesScreen
 import com.forkix.app.ui.screens.UpgradeScreen
 import com.forkix.app.ui.theme.ForkixColors
@@ -177,6 +177,10 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val vm: ForkixViewModel by viewModels()
+
+    companion object {
+        const val EXTRA_OPEN_SELF_UPDATE = "EXTRA_OPEN_SELF_UPDATE"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -298,10 +302,12 @@ private fun ForkixRoot(
         state.draftScanConfig != null ||
         state.activeScanSweep != null ||
         state.showScanSheet ||
-        state.detailApp != null
+        state.detailApp != null ||
+        state.selfUpdatePrompt != null
 
     BackHandler(enabled = hasAnyModal) {
         when {
+            state.selfUpdatePrompt != null -> vm.dismissSelfUpdatePrompt()
             state.showSettings -> vm.closeSettings()
             state.showBeginnerTutorial -> vm.dismissBeginnerTutorial()
             state.inspectApp != null -> vm.closeInspect()
@@ -462,6 +468,7 @@ private fun ForkixRoot(
                                         onToggleDynamicColor = { vm.setDynamicColor(!state.dynamicColor) },
                                         onOpenUpdates = { vm.selectTab(MainTab.UPDATES) },
                                         onOpenMorphe = { vm.selectTab(MainTab.MORPHE) },
+                                        onCheckSelfUpdate = vm::checkSelfUpdateFromSettings,
                                     )
                                     MainTab.UPDATES -> UpdatesScreen(
                                         state = state,
@@ -809,6 +816,7 @@ private fun ForkixRoot(
         onSetVtKey = vm::saveVirusTotalApiKey,
         onOpenGuide = vm::openBeginnerTutorial,
         onOpenFeedback = vm::openManualFeedback,
+        onCheckSelfUpdate = vm::checkSelfUpdateFromSettings,
     )
 
     // One-time Unofficial Warning Bottom Sheet
@@ -1232,69 +1240,16 @@ private fun ForkixRoot(
         )
     }
 
-    // Immediate Self-Update Prompt on launch
+    // Immediate Self-Update Prompt on launch or from the system notification
     state.selfUpdatePrompt?.let { upd ->
         val dl = state.downloadStates[upd.app.id] ?: AppInstallProgress.Idle
-        ModalBottomSheet(
-            onDismissRequest = vm::dismissSelfUpdatePrompt,
-            containerColor = ForkixColors.BgSurface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("ACTUALIZACIÓN DISPONIBLE", style = ForkixType.Telemetry, color = ForkixColors.SignalOrange)
-                Text(
-                    "FORKIX ${upd.latestVersion}",
-                    style = ForkixType.ScreenTitle.copy(fontSize = 24.sp),
-                    color = ForkixColors.InkPrimary,
-                )
-                Text(
-                    "Instalada: v${upd.installedVersion} → Nueva: ${upd.latestVersion}",
-                    style = ForkixType.MonoData,
-                    color = ForkixColors.InkSecondary,
-                )
-                if (upd.releaseNotes.isNotBlank()) {
-                    Text(
-                        text = upd.releaseNotes.lines().take(6).joinToString("\n"),
-                        style = ForkixType.BodySmall,
-                        color = ForkixColors.InkSecondary,
-                        maxLines = 6,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (dl.isActiveDownload) {
-                    val frac = if (dl is AppInstallProgress.Downloading && dl.totalBytes > 0L) dl.fraction else null
-                    WavyDownloadBar(
-                        label = "Descargando ${upd.latestVersion}…",
-                        fraction = frac,
-                        onCancel = { vm.cancelDownload(upd.app.id) },
-                    )
-                } else {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HardwareKeyButton(
-                            label = "Más tarde",
-                            tone = HardwareKeyTone.MUTED,
-                            modifier = Modifier.weight(1f),
-                            minHeight = 44.dp,
-                            onClick = vm::dismissSelfUpdatePrompt,
-                        )
-                        HardwareKeyButton(
-                            label = "Actualizar ahora",
-                            tone = HardwareKeyTone.PRIMARY_ORANGE,
-                            modifier = Modifier.weight(1.4f),
-                            minHeight = 44.dp,
-                            onClick = vm::installSelfUpdate,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-        }
+        SelfUpdateSheet(
+            prompt = upd,
+            progress = dl,
+            onUpdateNow = vm::installSelfUpdate,
+            onRetry = vm::retrySelfUpdate,
+            onLater = vm::dismissSelfUpdatePrompt,
+        )
     }
 
     // Optional Feedback Prompt after 3+ launches or via Settings -> Send Feedback

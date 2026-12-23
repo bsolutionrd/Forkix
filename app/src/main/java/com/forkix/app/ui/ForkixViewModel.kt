@@ -12,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.forkix.app.BuildConfig
+import com.forkix.app.MainActivity
 import com.forkix.app.data.local.BookmarkEntity
 import com.forkix.app.data.local.CartridgeEntity
 import com.forkix.app.data.local.ForkixDatabase
@@ -30,6 +31,7 @@ import com.forkix.app.data.network.CatalogSource
 import com.forkix.app.data.model.PriceEntry
 import com.forkix.app.data.model.ResolvedReleaseAsset
 import com.forkix.app.data.model.SelfUpdatePrompt
+import com.forkix.app.data.model.SelfUpdateReleaseInfo
 import com.forkix.app.data.model.StarterCollection
 import com.forkix.app.data.model.StoreCategory
 import com.forkix.app.data.model.TrustTier
@@ -48,6 +50,7 @@ import com.forkix.app.engine.DownloadForegroundService
 import com.forkix.app.engine.InstallEvent
 import com.forkix.app.engine.InstallEvents
 import com.forkix.app.engine.InstalledAppMatch
+import com.forkix.app.engine.SelfUpdateSupport
 import com.forkix.app.engine.ShizukuInstaller
 import com.forkix.app.engine.UpdateCheckWorker
 import com.forkix.app.ui.theme.ForkixHaptics
@@ -196,6 +199,7 @@ data class ForkixUiState(
     val leftoverApkCount: Int = 0,
     val sharedPlanPreview: List<ForkixAppItem>? = null,
     val selfUpdatePrompt: SelfUpdatePrompt? = null,
+    val selfUpdateChecking: Boolean = false,
     val feedbackPrompt: FeedbackPromptState? = null,
     val showOnboardingScanPrompt: Boolean = false,
     val showBeginnerTutorial: Boolean = false,
@@ -269,6 +273,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val pendingAbiPick: AbiPickPrompt? = null,
         val sharedPlanPreview: List<ForkixAppItem>? = null,
         val selfUpdatePrompt: SelfUpdatePrompt? = null,
+        val selfUpdateChecking: Boolean = false,
         val feedbackPrompt: FeedbackPromptState? = null,
         val showOnboardingScanPrompt: Boolean = false,
         val showBeginnerTutorial: Boolean = false,
@@ -502,6 +507,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             leftoverApkCount = leftoverApks,
             sharedPlanPreview = nav.sharedPlanPreview,
             selfUpdatePrompt = nav.selfUpdatePrompt,
+            selfUpdateChecking = nav.selfUpdateChecking,
             feedbackPrompt = nav.feedbackPrompt,
             showOnboardingScanPrompt = nav.showOnboardingScanPrompt,
             showBeginnerTutorial = nav.showBeginnerTutorial,
@@ -1449,6 +1455,10 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun handleDeepLink(intent: Intent?) {
+        if (intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SELF_UPDATE, false) == true) {
+            intent.removeExtra(MainActivity.EXTRA_OPEN_SELF_UPDATE)
+            openSelfUpdateFromNotification()
+        }
         val installAppId = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APP_ID).orEmpty()
         val installApkPath = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APK_PATH).orEmpty()
         if (installAppId.isNotBlank() || installApkPath.isNotBlank()) {
@@ -1852,37 +1862,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun checkLaunchPrompts() {
         viewModelScope.launch {
-            val installedMap = withContext(Dispatchers.IO) {
-                DeviceScannerEngine.getInstalledPackagesMap(getApplication())
-            }
-            val installedVer = installedMap[CatalogRepository.FORKIX_PACKAGE] ?: BuildConfig.VERSION_NAME
-            val releaseInfo = repo.fetchSelfUpdateReleaseInfo()
-            var hasSelfUpdate = false
-            if (releaseInfo != null) {
-                val (hasUpdate, _) = DeviceScannerEngine.computeUpdateState(releaseInfo.versionTag, installedVer)
-                if (hasUpdate) {
-                    hasSelfUpdate = true
-                    val baseSelf = uiState.value.allApps.firstOrNull {
-                        it.packageName == CatalogRepository.FORKIX_PACKAGE
-                    } ?: repo.selfStoreFallbackItem()
-                    val selfApp = baseSelf.copy(
-                        version = releaseInfo.versionTag,
-                        downloadUrl = releaseInfo.asset.downloadUrl,
-                    )
-                    navState.update {
-                        it.copy(
-                            selfUpdatePrompt = SelfUpdatePrompt(
-                                installedVersion = installedVer,
-                                latestVersion = releaseInfo.versionTag,
-                                releaseNotes = releaseInfo.releaseNotes,
-                                app = selfApp,
-                            ),
-                        )
-                    }
-                    checkUpdates()
-                }
-            }
-
+            val hasSelfUpdate = presentSelfUpdateIfAvailable(forceShow = false)
             val launches = prefs.incrementLaunchCount()
             val handledId = prefs.getFeedbackHandledId()
             val feedbackConfig = repo.fetchFeedbackConfig()
@@ -1898,14 +1878,101 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun checkSelfUpdateFromSettings() {
+        if (navState.value.selfUpdateChecking) return
+        sounds.tap()
+        navState.update { it.copy(selfUpdateChecking = true) }
+        viewModelScope.launch {
+            try {
+                val releaseInfo = repo.fetchSelfUpdateReleaseInfo()
+                if (releaseInfo == null) {
+                    showToast("No se pudo comprobar la actualización de FORKIX")
+                    return@launch
+                }
+                val installedVer = currentInstalledSelfVersion()
+                if (SelfUpdateSupport.isNewer(releaseInfo.versionTag, installedVer) ||
+                    SelfUpdateSupport.isNewer(releaseInfo.versionTag, BuildConfig.VERSION_NAME)
+                ) {
+                    presentSelfUpdatePrompt(releaseInfo, installedVer)
+                    checkUpdates()
+                } else {
+                    showToast(SelfUpdateSupport.upToDateMessage(BuildConfig.VERSION_NAME))
+                }
+            } finally {
+                navState.update { it.copy(selfUpdateChecking = false) }
+            }
+        }
+    }
+
+    fun openSelfUpdateFromNotification() {
+        viewModelScope.launch {
+            val shown = presentSelfUpdateIfAvailable(forceShow = true)
+            if (!shown) {
+                showToast("No se pudo cargar la actualización de FORKIX")
+            }
+        }
+    }
+
+    private suspend fun presentSelfUpdateIfAvailable(forceShow: Boolean): Boolean {
+        val installedVer = currentInstalledSelfVersion()
+        val releaseInfo = repo.fetchSelfUpdateReleaseInfo() ?: return false
+        val hasUpdate = SelfUpdateSupport.isNewer(releaseInfo.versionTag, installedVer) ||
+            SelfUpdateSupport.isNewer(releaseInfo.versionTag, BuildConfig.VERSION_NAME)
+        if (!hasUpdate) return false
+        if (!forceShow && navState.value.selfUpdatePrompt != null) return true
+        presentSelfUpdatePrompt(releaseInfo, installedVer)
+        checkUpdates()
+        return true
+    }
+
+    private suspend fun currentInstalledSelfVersion(): String {
+        val installedMap = withContext(Dispatchers.IO) {
+            DeviceScannerEngine.getInstalledPackagesMap(getApplication())
+        }
+        return installedMap[CatalogRepository.FORKIX_PACKAGE] ?: BuildConfig.VERSION_NAME
+    }
+
+    private fun presentSelfUpdatePrompt(releaseInfo: SelfUpdateReleaseInfo, installedVer: String) {
+        val baseSelf = uiState.value.allApps.firstOrNull {
+            it.packageName == CatalogRepository.FORKIX_PACKAGE
+        } ?: repo.selfStoreFallbackItem()
+        val selfApp = baseSelf.copy(
+            version = releaseInfo.versionTag,
+            downloadUrl = releaseInfo.asset.downloadUrl,
+        )
+        navState.update {
+            it.copy(
+                selfUpdatePrompt = SelfUpdatePrompt(
+                    installedVersion = installedVer,
+                    latestVersion = releaseInfo.version,
+                    releaseNotes = releaseInfo.releaseNotes,
+                    changelogItems = releaseInfo.changelogItems,
+                    app = selfApp,
+                ),
+            )
+        }
+    }
+
     fun dismissSelfUpdatePrompt() {
         sounds.tap()
+        val prompt = navState.value.selfUpdatePrompt
+        if (prompt != null) {
+            val progress = downloader.states.value[prompt.app.id]
+            if (progress?.isActiveDownload == true) {
+                downloader.cancelDownload(prompt.app.id)
+            }
+        }
         navState.update { it.copy(selfUpdatePrompt = null) }
     }
 
     fun installSelfUpdate() {
         val prompt = navState.value.selfUpdatePrompt ?: return
+        navState.update { it.copy(selfUpdatePrompt = prompt.copy(errorMessage = null)) }
         requestInstall(prompt.app)
+    }
+
+    fun retrySelfUpdate() {
+        installSelfUpdate()
     }
 
     fun openManualFeedback() {

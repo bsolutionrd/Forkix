@@ -32,6 +32,7 @@ import com.forkix.app.engine.Bundles
 import com.forkix.app.engine.DeviceScannerEngine
 import com.forkix.app.engine.InstallEvent
 import com.forkix.app.engine.InstalledAppMatch
+import com.forkix.app.engine.SelfUpdateSupport
 import com.forkix.app.ui.FeedbackGateHelper
 import com.forkix.app.ui.PlanProgressHelper
 import com.forkix.app.ui.UpdatesLayoutHelper
@@ -715,5 +716,123 @@ class ForkixUnitTest {
         assertTrue(AutoUpdatePolicy.shouldAutoProcess(newpipe, includeMorphe = false, unofficialAck = false))
         assertEquals("FORKIX actualizó 2 apps en segundo plano", AutoUpdatePolicy.silentUpdatedMessage(2))
         assertEquals("FORKIX actualizó 1 app en segundo plano", AutoUpdatePolicy.silentUpdatedMessage(1))
+    }
+
+    @Test
+    fun selfUpdate_selectsReleaseApkOverDebugAndCleansChangelog() {
+        val githubJson = """
+            {
+              "tag_name": "v1.0.10",
+              "body": "## FORKIX v1.0.10\n\n### Novedades\n- Notificación de nuevas versiones de FORKIX.\n- Vista de **novedades** in-app.\n- Descarga e instalación de [`FORKIX-release.apk`](https://example.com/FORKIX-release.apk) dentro de la app.\n- Botón manual en Ajustes.\n\nConsulta [el historial](https://github.com/bsolutionrd/Forkix/blob/main/CHANGELOG.md).",
+              "assets": [
+                {
+                  "name": "FORKIX-debug.apk",
+                  "browser_download_url": "https://github.com/bsolutionrd/Forkix/releases/download/v1.0.10/FORKIX-debug.apk",
+                  "size": 25000000
+                },
+                {
+                  "name": "FORKIX-release.apk",
+                  "browser_download_url": "https://github.com/bsolutionrd/Forkix/releases/download/v1.0.10/FORKIX-release.apk",
+                  "size": 3100000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = CatalogRepository.parseGithubSelfUpdateRelease(githubJson)
+        assertNotNull(parsed)
+        assertEquals("1.0.10", parsed!!.version)
+        assertEquals("FORKIX-release.apk", parsed.asset.assetName)
+        assertEquals(
+            "https://github.com/bsolutionrd/Forkix/releases/download/v1.0.10/FORKIX-release.apk",
+            parsed.asset.downloadUrl,
+        )
+        assertFalse(parsed.asset.downloadUrl.contains("debug", ignoreCase = true))
+        assertTrue(parsed.changelogItems.any { it.contains("Notificación de nuevas versiones") })
+        assertTrue(parsed.changelogItems.any { it.contains("novedades in-app") })
+        assertFalse(parsed.releaseNotes.contains("##"))
+        assertFalse(parsed.releaseNotes.contains("]("))
+        assertFalse(parsed.changelogItems.any { it.startsWith("#") })
+
+        val debugOnly = CatalogRepository.parseGithubSelfUpdateRelease(
+            """
+            {
+              "tag_name": "v1.0.10",
+              "body": "- Solo debug",
+              "assets": [
+                {
+                  "name": "FORKIX-debug.apk",
+                  "browser_download_url": "https://github.com/bsolutionrd/Forkix/releases/download/v1.0.10/FORKIX-debug.apk",
+                  "size": 1
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        assertNotNull(debugOnly)
+        assertEquals("FORKIX-release.apk", debugOnly!!.asset.assetName)
+        assertEquals(CatalogRepository.DEFAULT_SELF_UPDATE_FALLBACK_URL, debugOnly.asset.downloadUrl)
+
+        val mirror = CatalogRepository.parseMirrorSelfUpdateRelease(
+            """
+            {
+              "tag_name": "v1.0.10",
+              "notes": "- Botón manual en Ajustes\n- Descarga dentro de la app",
+              "asset_name": "FORKIX-debug.apk",
+              "download_url": "https://github.com/bsolutionrd/Forkix/releases/download/v1.0.10/FORKIX-debug.apk",
+              "fallback_download_url": "https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk",
+              "size": 12
+            }
+            """.trimIndent(),
+        )
+        assertNotNull(mirror)
+        assertEquals("FORKIX-release.apk", mirror!!.asset.assetName)
+        assertEquals(CatalogRepository.DEFAULT_SELF_UPDATE_FALLBACK_URL, mirror.asset.downloadUrl)
+        assertEquals(listOf("Botón manual en Ajustes", "Descarga dentro de la app"), mirror.changelogItems)
+
+        val assets = listOf(
+            CatalogRepository.CandidateAsset(
+                "FORKIX-debug.apk",
+                20L,
+                "https://example.com/FORKIX-debug.apk",
+            ),
+            CatalogRepository.CandidateAsset(
+                "FORKIX-release.apk",
+                3L,
+                "https://example.com/FORKIX-release.apk",
+            ),
+        )
+        assertEquals("FORKIX-release.apk", CatalogRepository.selectSelfUpdateApk(assets)?.name)
+
+        assertTrue(SelfUpdateSupport.isNewer("v1.0.10", "1.0.9"))
+        assertFalse(SelfUpdateSupport.isNewer("v1.0.9", "1.0.9"))
+        assertFalse(SelfUpdateSupport.isNewer("1.0.8", "1.0.9"))
+        assertTrue(SelfUpdateSupport.shouldNotify("1.0.10", "1.0.9", lastNotified = ""))
+        assertFalse(SelfUpdateSupport.shouldNotify("1.0.10", "1.0.9", lastNotified = "v1.0.10"))
+        assertEquals(
+            "Nueva versión de FORKIX disponible (v1.0.10)",
+            SelfUpdateSupport.notificationTitle("v1.0.10"),
+        )
+        assertEquals(
+            "Ya tienes la última versión de FORKIX (v1.0.10)",
+            SelfUpdateSupport.upToDateMessage("1.0.10"),
+        )
+        val cleaned = SelfUpdateSupport.changelogItems(
+            """
+            ## 1.0.10 — FORKIX
+            - Notificación de nuevas versiones de FORKIX
+            - [Vista de novedades](https://example.com/broken)
+            """.trimIndent(),
+        )
+        assertEquals(
+            listOf("Notificación de nuevas versiones de FORKIX", "Vista de novedades"),
+            cleaned,
+        )
+        assertEquals(
+            "Notificación de nuevas versiones de FORKIX",
+            SelfUpdateSupport.notificationSummary("## 1.0.10\n- Notificación de nuevas versiones de FORKIX"),
+        )
+        assertTrue(SelfUpdateSupport.notificationBigText("- Uno\n- Dos\n- Tres\n- Cuatro\n- Cinco\n- Seis").contains("• Cinco"))
+        assertFalse(SelfUpdateSupport.notificationBigText("- Uno\n- Dos\n- Tres\n- Cuatro\n- Cinco\n- Seis").contains("Seis"))
     }
 }

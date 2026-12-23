@@ -350,6 +350,8 @@ data class SelfUpdateReleaseInfo(
     val versionTag: String,
     val releaseNotes: String,
     val asset: ResolvedReleaseAsset,
+    val version: String = versionTag.trim().removePrefix("v").removePrefix("V"),
+    val changelogItems: List<String> = emptyList(),
 )
 
 @Immutable
@@ -358,6 +360,8 @@ data class SelfUpdatePrompt(
     val latestVersion: String,
     val releaseNotes: String,
     val app: ForkixAppItem,
+    val changelogItems: List<String> = emptyList(),
+    val errorMessage: String? = null,
 )
 
 @Serializable

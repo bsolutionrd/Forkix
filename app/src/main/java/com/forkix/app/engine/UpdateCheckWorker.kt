@@ -16,6 +16,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.forkix.app.BuildConfig
 import com.forkix.app.MainActivity
 import com.forkix.app.R
 import com.forkix.app.data.local.ForkixDatabase
@@ -41,6 +42,8 @@ class UpdateCheckWorker(
         val prefs = UserPreferences(applicationContext)
         repo.morpheRepoSlug = prefs.morpheRepoSlugFlow.first()
         repo.abiPreference = AbiChoice.fromId(prefs.abiPreferenceFlow.first())
+
+        checkAndNotifySelfUpdate(repo, prefs)
 
         val autoUpdates = prefs.autoUpdatesEnabledFlow.first()
         val includeMorphe = prefs.autoUpdateMorpheFlow.first()
@@ -207,6 +210,43 @@ class UpdateCheckWorker(
             }
     }
 
+    private suspend fun checkAndNotifySelfUpdate(
+        repo: CatalogRepository,
+        prefs: UserPreferences,
+    ) {
+        val info = runCatching { repo.fetchSelfUpdateReleaseInfo() }.getOrNull() ?: return
+        val lastNotified = prefs.getLastNotifiedSelfUpdateVersion()
+        if (!SelfUpdateSupport.shouldNotify(info.versionTag, BuildConfig.VERSION_NAME, lastNotified)) {
+            return
+        }
+        postSelfUpdateNotification(info.version, info.releaseNotes)
+        prefs.markSelfUpdateNotified(info.version)
+    }
+
+    private fun postSelfUpdateNotification(version: String, releaseNotes: String) {
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        ensureSelfUpdateChannel(nm)
+        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_SELF_UPDATE, true)
+        }
+        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        val contentIntent = PendingIntent.getActivity(applicationContext, NOTIFY_SELF_UPDATE, launchIntent, piFlags)
+        val summary = SelfUpdateSupport.notificationSummary(releaseNotes)
+        val bigText = SelfUpdateSupport.notificationBigText(releaseNotes)
+        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_SELF_UPDATE)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(SelfUpdateSupport.notificationTitle(version))
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        nm.notify(NOTIFY_SELF_UPDATE, notif)
+    }
+
     private fun postAvailableUpdatesNotification(count: Int) {
         val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         ensureUpdatesChannel(nm)
@@ -301,13 +341,28 @@ class UpdateCheckWorker(
         }
     }
 
+    private fun ensureSelfUpdateChannel(nm: NotificationManager) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                CHANNEL_SELF_UPDATE,
+                "Nueva versión de FORKIX",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Avisa cuando hay una versión nueva de FORKIX para actualizar desde la app."
+            }
+            nm.createNotificationChannel(ch)
+        }
+    }
+
     companion object {
         const val UNIQUE_WORK_NAME = "forkix_daily_update_check"
         private const val LEGACY_WORK_NAME = "handset_daily_update_check"
         private const val CHANNEL_UPDATES = "forkix_updates"
+        private const val CHANNEL_SELF_UPDATE = "forkix_self_update"
         private const val NOTIFY_AVAILABLE = 1042
         private const val NOTIFY_SILENT = 1043
         private const val FOREGROUND_ID = 1044
+        private const val NOTIFY_SELF_UPDATE = 1045
         private const val INSTALL_WAIT_MS = 90_000L
         private const val MAX_AUTO_UPDATES_PER_RUN = 12
 

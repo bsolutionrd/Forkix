@@ -1,5 +1,14 @@
 # Historial de cambios
 
+## 1.0.10 — FORKIX
+
+- Notificación del sistema cuando sale una versión nueva de FORKIX, con las novedades visibles en la propia notificación.
+- Hoja de actualización in-app con la sección Novedades, las versiones instalada y nueva, y los botones Actualizar ahora y Más tarde.
+- Descarga de `FORKIX-release.apk` dentro de la app, con progreso en tiempo real, e instalación automática al terminar.
+- Botón «Buscar actualización de FORKIX» en Ajustes para comprobar la versión en vivo.
+- Las notas de cada Release se toman automáticamente de `CHANGELOG.md`.
+- Versión `1.0.10` (`versionCode` 11).
+
 ## 1.0.9 — FORKIX
 
 - El catálogo apunta por completo a `bsolutionrd/Forkix@data`, con espejo de respaldo en GitHub y sin fallback a servidores de terceros.
