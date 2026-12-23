@@ -41,6 +41,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -554,7 +555,7 @@ class CatalogRepository(
             if (repo.isNotEmpty()) {
                 // For rolling daily repos (Morphe / rvb / uni-apks) or updates, live host prevents stale 404 tags.
                 if (preferFreshRelease || rolling) {
-                    val hostFirst = resolveFromHostApi(repo, app.releaseKeyword, effectiveAbi)
+                    val hostFirst = resolveNewestMorpheAware(repo, app.releaseKeyword, effectiveAbi, app)
                     if (hostFirst != null) {
                         return@runCatching hostFirst.copy(
                             fallbackDownloadUrl = hostFirst.fallbackDownloadUrl.ifBlank { directApk?.downloadUrl.orEmpty() },
@@ -762,6 +763,17 @@ class CatalogRepository(
         keyword: String,
         deviceAbis: List<String>,
     ): List<ResolvedReleaseAsset> {
+        if (scansMorphePrereleases(repo)) {
+            val newest = resolveNewestGithubReleaseAssets(repo, keyword)
+            if (newest != null) {
+                val ranked = rankApkAssets(newest.second, keyword, AbiChoice.AUTO, deviceAbis)
+                if (ranked.isNotEmpty()) {
+                    return ranked.map { best ->
+                        ResolvedReleaseAsset(newest.first, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+                    }
+                }
+            }
+        }
         runCatching {
             val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
             val ghObj = json.decodeFromString<JsonObject>(ghText)
@@ -821,39 +833,57 @@ class CatalogRepository(
         return null
     }
 
+    private fun scansMorphePrereleases(repo: String): Boolean {
+        val low = repo.lowercase(Locale.ROOT)
+        return low.startsWith("morpheapp/") ||
+            low == DEFAULT_MORPHE_BUILDS_REPO.lowercase(Locale.ROOT) ||
+            SECONDARY_MORPHE_REPOS.any { it.equals(repo, ignoreCase = true) }
+    }
+
+    private suspend fun resolveNewestMorpheAware(
+        repo: String,
+        keyword: String,
+        abiOverride: AbiChoice?,
+        app: ForkixAppItem,
+    ): ResolvedReleaseAsset? {
+        val primary = resolveFromHostApi(repo, keyword, abiOverride)
+        val isMorpheCatalogApp = app.trustTier == TrustTier.UNOFFICIAL ||
+            repo.equals(DEFAULT_MORPHE_BUILDS_REPO, ignoreCase = true) ||
+            repo.equals(LEGACY_DEAD_MORPHE_REPO, ignoreCase = true) ||
+            SECONDARY_MORPHE_REPOS.any { it.equals(repo, ignoreCase = true) } ||
+            scansMorphePrereleases(repo)
+        if (!isMorpheCatalogApp || keyword.isBlank()) return primary
+
+        var best = primary
+        var bestVersion = best?.let { extractAssetVersion(it.assetName, it.versionTag) }.orEmpty()
+        val mirrors = (listOf(DEFAULT_MORPHE_BUILDS_REPO) + SECONDARY_MORPHE_REPOS)
+            .distinct()
+            .filterNot { it.equals(repo, ignoreCase = true) }
+        if (app.trustTier == TrustTier.UNOFFICIAL ||
+            repo.equals(DEFAULT_MORPHE_BUILDS_REPO, ignoreCase = true) ||
+            SECONDARY_MORPHE_REPOS.any { it.equals(repo, ignoreCase = true) }
+        ) {
+            for (mirror in mirrors) {
+                val candidate = resolveFromGithubRepo(mirror, keyword, abiOverride) ?: continue
+                val candidateVersion = extractAssetVersion(candidate.assetName, candidate.versionTag)
+                if (best == null || assetVersionSortKey(candidateVersion) > assetVersionSortKey(bestVersion)) {
+                    best = candidate
+                    bestVersion = candidateVersion
+                }
+            }
+        }
+        return best
+    }
+
     private suspend fun resolveFromGithubRepo(
         repo: String,
         keyword: String,
         abiOverride: AbiChoice? = null,
     ): ResolvedReleaseAsset? {
-        runCatching {
-            val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
-            val ghObj = json.decodeFromString<JsonObject>(ghText)
-            val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
-            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
-                val o = el.jsonObject
-                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
-                CandidateAsset(n, s, u)
-            }.orEmpty()
-            pickBestApkAsset(ghAssets, keyword, abiOverride)?.let { best ->
-                return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
-            }
-        }
-
-        // Un-ratelimited GitHub HTML fallback when API hits 403 rate limit
-        fetchGithubLatestByHtml(repo)?.let { (tag, htmlAssets) ->
-            pickBestApkAsset(htmlAssets, keyword, abiOverride)?.let { best ->
-                return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
-            }
-        }
-
-        runCatching {
-            val relText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases?per_page=8")
-            val releases = json.decodeFromString<JsonArray>(relText)
-            for (relEl in releases) {
-                val ghObj = relEl.jsonObject
+        if (!scansMorphePrereleases(repo)) {
+            runCatching {
+                val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
+                val ghObj = json.decodeFromString<JsonObject>(ghText)
                 val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
                 val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
                     val o = el.jsonObject
@@ -867,8 +897,64 @@ class CatalogRepository(
                 }
             }
         }
+
+        // Morphe publishes current manager builds as GitHub prereleases, so scan the
+        // release list and keep the newest matching APK instead of /releases/latest.
+        if (scansMorphePrereleases(repo)) {
+            resolveNewestGithubRelease(repo, keyword, abiOverride)?.let { return it }
+        }
+
+        // Un-ratelimited GitHub HTML fallback when API hits 403 rate limit
+        fetchGithubLatestByHtml(repo)?.let { (tag, htmlAssets) ->
+            pickBestApkAsset(htmlAssets, keyword, abiOverride)?.let { best ->
+                return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+            }
+        }
+
+        resolveNewestGithubRelease(repo, keyword, abiOverride)?.let { return it }
         return null
     }
+
+    private suspend fun resolveNewestGithubRelease(
+        repo: String,
+        keyword: String,
+        abiOverride: AbiChoice? = null,
+    ): ResolvedReleaseAsset? {
+        val newest = resolveNewestGithubReleaseAssets(repo, keyword) ?: return null
+        val best = pickBestApkAsset(newest.second, keyword, abiOverride) ?: return null
+        return ResolvedReleaseAsset(newest.first, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+    }
+
+    private suspend fun resolveNewestGithubReleaseAssets(
+        repo: String,
+        keyword: String,
+    ): Pair<String, List<CandidateAsset>>? = runCatching {
+        val relText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases?per_page=12")
+        val releases = json.decodeFromString<JsonArray>(relText)
+        var bestTag = ""
+        var bestAssets: List<CandidateAsset> = emptyList()
+        var bestVersion = ""
+        for (relEl in releases) {
+            val ghObj = relEl.jsonObject
+            if (ghObj["draft"]?.jsonPrimitive?.booleanOrNull == true) continue
+            val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                val o = el.jsonObject
+                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                CandidateAsset(n, s, u)
+            }.orEmpty()
+            val best = pickBestApkAsset(ghAssets, keyword) ?: continue
+            val version = extractAssetVersion(best.name, tag)
+            if (bestAssets.isEmpty() || assetVersionSortKey(version) > assetVersionSortKey(bestVersion)) {
+                bestTag = tag
+                bestAssets = ghAssets
+                bestVersion = version
+            }
+        }
+        if (bestAssets.isEmpty()) null else bestTag to bestAssets
+    }.getOrNull()
 
     private suspend fun resolveFromGitlabRepo(
         repo: String,
@@ -1554,16 +1640,7 @@ class CatalogRepository(
             if (apks.isEmpty()) return emptyList()
 
             val kwFiltered = if (keyword.isNotBlank() && !keyword.equals("apk", ignoreCase = true) && !keyword.equals(".apk", ignoreCase = true)) {
-                val stem = keyword.trim().trimEnd('-', '_').lowercase(Locale.ROOT)
-                val normKw = stem.replace(Regex("[^a-z0-9]"), "")
-                val hits = apks.filter { asset ->
-                    val low = asset.name.lowercase(Locale.ROOT)
-                    val normAsset = low.replace(Regex("[^a-z0-9]"), "")
-                    low.startsWith(keyword.lowercase(Locale.ROOT)) ||
-                        (stem.length >= 4 && low.contains(keyword, ignoreCase = true)) ||
-                        (normKw.length >= 4 && normAsset.contains(normKw)) ||
-                        (normKw.length in 2..3 && Regex("""(?:^|[-_.])${Regex.escape(stem)}(?:[-_.]|$)""").containsMatchIn(low))
-                }
+                val hits = apks.filter { asset -> keywordMatchesAsset(asset.name, keyword) }
                 if (hits.isEmpty()) return emptyList()
                 hits
             } else {
@@ -1630,8 +1707,97 @@ class CatalogRepository(
             }
 
             return scored
-                .sortedByDescending { it.second }
+                .sortedWith(
+                    compareByDescending<Pair<CandidateAsset, Int>> { assetVersionSortKey(extractAssetVersion(it.first.name)) }
+                        .thenByDescending { it.second },
+                )
                 .map { it.first }
+        }
+
+        internal fun keywordMatchesAsset(assetName: String, keyword: String): Boolean {
+            val low = assetName.lowercase(Locale.ROOT)
+            val kw = keyword.trim().lowercase(Locale.ROOT)
+            if (kw.isEmpty() || kw == "apk" || kw == ".apk") return true
+            val stem = kw.trimEnd('-', '_')
+            val youtubeKeyword = stem.startsWith("youtube") && "music" !in stem
+            if (youtubeKeyword && ("music" in low || "ytmusic" in low)) return false
+            val aliases = morpheKeywordAliases(kw)
+            val candidates = listOf(low, stripMorpheNoise(low))
+            if (aliases.any { alias ->
+                    candidates.any { candidate -> candidate.startsWith(alias) || alias in candidate }
+                }
+            ) {
+                if ((stem == "music-morphe" || stem.startsWith("music-")) && "amazon" in low) return false
+                return true
+            }
+            val normKw = stem.replace(Regex("[^a-z0-9]"), "")
+            val normAsset = low.replace(Regex("[^a-z0-9]"), "")
+            return low.startsWith(kw) ||
+                (stem.length >= 4 && low.contains(kw)) ||
+                (normKw.length >= 4 && normAsset.contains(normKw)) ||
+                (normKw.length in 2..3 && Regex("""(?:^|[-_.])${Regex.escape(stem)}(?:[-_.]|$)""").containsMatchIn(low))
+        }
+
+        internal fun extractAssetVersion(assetName: String, fallbackTag: String = ""): String {
+            val stem = assetName.substringBefore('?').substringAfterLast('/').replace(Regex("""\.apk$""", RegexOption.IGNORE_CASE), "")
+            Regex("""[vV](\d+(?:\.\d+)+(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)""").find(stem)?.groupValues?.get(1)?.let { return it.trimEnd('.', '-') }
+            Regex("""(\d+\.\d+(?:\.\d+)*(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)""").find(stem)?.groupValues?.get(1)?.let { return it.trimEnd('.', '-') }
+            return fallbackTag.trim().removePrefix("v").removePrefix("V")
+        }
+
+        internal fun assetVersionSortKey(version: String): String {
+            val raw = version.trim().removePrefix("v").removePrefix("V")
+            if (raw.isEmpty()) return "0"
+            val main = raw.substringBefore('-')
+            val pre = raw.substringAfter('-', missingDelimiterValue = "")
+            val nums = main.split('.').map { it.toIntOrNull() ?: 0 }
+            val padded = (nums + List(4) { 0 }).take(4).joinToString(".") { it.toString().padStart(6, '0') }
+            val stability = if (pre.isBlank()) "1" else "0"
+            val preNums = Regex("""\d+""").findAll(pre).map { it.value.padStart(6, '0') }.joinToString(".").ifBlank { "000000" }
+            return "$padded.$stability.$preNums"
+        }
+
+        private fun stripMorpheNoise(name: String): String {
+            var cleaned = name.lowercase(Locale.ROOT)
+            var previous: String
+            do {
+                previous = cleaned
+                cleaned = cleaned.replace(Regex("""(?:^|[-_.])(?:experimental|dev)(?=[-_.]|$)"""), "")
+                    .replace(Regex("""[-_.]{2,}"""), "-")
+                    .trim('-', '_', '.')
+            } while (cleaned != previous)
+            return cleaned
+        }
+
+        private fun morpheKeywordAliases(keyword: String): List<String> {
+            val kw = keyword.trim().lowercase(Locale.ROOT)
+            val aliases = linkedSetOf(kw)
+            val stem = kw.trimEnd('-', '_')
+            if ("morphe" !in stem) return aliases.toList()
+            var app = stem
+            if (app.endsWith("-morphe")) app = app.removeSuffix("-morphe")
+            else if (app.endsWith("morphe")) app = app.removeSuffix("morphe").trimEnd('-', '_')
+            if (app.isBlank()) return aliases.toList()
+            aliases += listOf(
+                "$app-morphe",
+                "$app-experimental-morphe",
+                "$app-morphe-experimental",
+                "$app-morphe-dev",
+                "${app}_morphe",
+            )
+            if (app == "youtube") {
+                aliases += listOf("youtube-morphe-dev-morphe", "youtube-experimental-morphe")
+            }
+            if (app in setOf("music", "ytmusic", "youtube-music", "yt-music")) {
+                aliases += listOf(
+                    "music-morphe",
+                    "ytmusic-morphe",
+                    "youtube-music-morphe",
+                    "music-experimental-morphe",
+                    "youtube-music-morphe-experimental",
+                )
+            }
+            return aliases.toList()
         }
     }
 }

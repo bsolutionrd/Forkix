@@ -228,6 +228,22 @@ class ForkixUnitTest {
         assertTrue(hasUpdSelf)
         assertFalse(pendingSelf)
 
+        val (hasMorpheDev, pendingMorpheDev) = DeviceScannerEngine.computeUpdateState("2.13.0-dev.1", "2.12.0")
+        assertTrue(hasMorpheDev)
+        assertFalse(pendingMorpheDev)
+
+        val (hasNextDev, pendingNextDev) = DeviceScannerEngine.computeUpdateState("2.13.0-dev.2", "2.13.0-dev.1")
+        assertTrue(hasNextDev)
+        assertFalse(pendingNextDev)
+
+        val (hasStableOverDev, pendingStableOverDev) = DeviceScannerEngine.computeUpdateState("2.13.0", "2.13.0-dev.1")
+        assertTrue(hasStableOverDev)
+        assertFalse(pendingStableOverDev)
+
+        val (hasYoutubePatch, pendingYoutubePatch) = DeviceScannerEngine.computeUpdateState("21.50.524", "21.23.492")
+        assertTrue(hasYoutubePatch)
+        assertFalse(pendingYoutubePatch)
+
         val matches = listOf(
             InstalledAppMatch(
                 app = fakeApp("yt", "YouTube Morphe", "app.morphe.android.youtube", UpgradeCategory.SUBSCRIPTIONS_MEDIA),
@@ -624,6 +640,18 @@ class ForkixUnitTest {
         assertEquals(3, ranked.size)
         assertEquals("arm64-v8a", ranked.first().abiLabel)
         assertEquals(setOf("arm64-v8a", "armeabi-v7a", "universal"), ranked.map { it.abiLabel }.toSet())
+
+        val youtubeAssets = listOf(
+            CatalogRepository.CandidateAsset("youtube-morphe-v21.35.448-arm64-v8a.apk", 10L, "https://example.com/stable.apk"),
+            CatalogRepository.CandidateAsset("youtube-experimental-morphe-v21.50.524-arm64-v8a.apk", 11L, "https://example.com/exp.apk"),
+            CatalogRepository.CandidateAsset("youtube-music-morphe-v9.51.51-arm64-v8a.apk", 9L, "https://example.com/music.apk"),
+        )
+        assertEquals(
+            "youtube-experimental-morphe-v21.50.524-arm64-v8a.apk",
+            CatalogRepository.selectBestApkAsset(youtubeAssets, "youtube-morphe", AbiChoice.AUTO, listOf("arm64-v8a"))?.name,
+        )
+        assertEquals("21.50.524", CatalogRepository.extractAssetVersion("youtube-experimental-morphe-v21.50.524-arm64-v8a.apk"))
+        assertEquals("2.13.0-dev.1", CatalogRepository.extractAssetVersion("morphe-manager-2.13.0-dev.1.apk", "v2.13.0-dev.1"))
     }
 
     @Test

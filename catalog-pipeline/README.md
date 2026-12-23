@@ -25,7 +25,7 @@ Ejecuta `python3 catalog-pipeline/build_catalog.py --self-test` para verificar e
 
 ## Apps parcheadas
 
-Las compilaciones parcheadas de Morphe, Piko y RVB se enlazan en el nivel `UNOFFICIAL` desde espejos comunitarios, para que la app avise antes de instalarlas.
+Las compilaciones parcheadas de Morphe, Piko y RVB se enlazan en el nivel `UNOFFICIAL` desde espejos comunitarios, para que la app avise antes de instalarlas. El resolutor compara el constructor principal con los espejos y publica el APK de Morphe con la versión más alta, incluidas compilaciones experimentales o pre-release cuando son las más recientes. El gestor Morphe también toma pre-releases oficiales de `MorpheApp/morphe-manager`.
 
 ## Licencia
 
