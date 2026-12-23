@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/bsolutionrd/Forkix/releases">
-    <img src="https://img.shields.io/github/downloads/bsolutionrd/Forkix/total?label=Descargas&color=00E599&style=for-the-badge" alt="Descargas totales de FORKIX" />
+    <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbsolutionrd%2FForkix%2Fmain%2Fweb%2Fdownloads.json&style=for-the-badge" alt="Descargas de FORKIX desde v1.0.14" />
   </a>
   <a href="https://github.com/bsolutionrd/Forkix/releases/latest">
     <img src="https://img.shields.io/github/v/release/bsolutionrd/Forkix?label=Versi%C3%B3n&color=059669&style=for-the-badge" alt="Última versión de FORKIX" />
@@ -32,7 +32,7 @@ Descarga la última versión oficial desde GitHub Releases:
 1. Abre el Release más reciente.
 2. Descarga el archivo `FORKIX-release.apk`.
 3. En el teléfono, permite instalar apps de orígenes desconocidos para el navegador o el gestor de archivos que uses.
-4. Abre el APK e instálalo. El contador de descargas de esta página se actualiza con cada descarga del Release.
+4. Abre el APK e instálalo. El contador de esta página suma solo las descargas de releases desde **v1.0.14** en adelante. Las descargas anteriores fueron pruebas internas y no entran en ese total.
 
 El APK de depuración `FORKIX-debug.apk` también se publica en el mismo Release, pensado para pruebas.
 
