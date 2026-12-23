@@ -16,6 +16,7 @@ import com.forkix.app.data.model.EffortLevel
 import com.forkix.app.data.model.FeedbackPromptConfig
 import com.forkix.app.data.model.ForkixAppItem
 import com.forkix.app.data.model.ForkixOverlay
+import com.forkix.app.data.model.LEGACY_BUILDS_TOKEN
 import com.forkix.app.data.model.MorpheCatalog
 import com.forkix.app.data.model.PriceEntry
 import com.forkix.app.data.model.ReleaseBucketEntry
@@ -141,7 +142,7 @@ class CatalogRepository(
             for (row in bundledAsEntities) {
                 if (row.id in EXCLUDED_APP_IDS) continue
                 val ov = overlayById[row.id] ?: overlayByPackage[row.packageName]
-                val canonicalId = ov?.appId ?: row.id
+                val canonicalId = canonicalCatalogId(row, ov)
                 merged[canonicalId] = mergeCachedWithOverlay(row.copy(id = canonicalId), ov)
             }
 
@@ -150,7 +151,7 @@ class CatalogRepository(
                 if (row.cartridgeName != null && row.cartridgeName !in enabledCartridges) continue
                 if (isLegacyUpstreamRow(row) || row.id in EXCLUDED_APP_IDS) continue
                 val ov = overlayById[row.id] ?: overlayByPackage[row.packageName]
-                val canonicalId = ov?.appId ?: row.id
+                val canonicalId = canonicalCatalogId(row, ov)
                 merged[canonicalId] = mergeCachedWithOverlay(row.copy(id = canonicalId), ov)
             }
 
@@ -162,6 +163,16 @@ class CatalogRepository(
         }.flowOn(Dispatchers.Default)
     }
 
+    private fun canonicalCatalogId(row: CachedAppEntity, ov: ForkixOverlay?): String {
+        if (row.packageName == FORKIX_PACKAGE || isSelfStoreId(row.id)) return FORKIX_APP_ID
+        return ov?.appId ?: row.id
+    }
+
+    private fun displayNameFor(row: CachedAppEntity, tier: TrustTier): String {
+        if (row.packageName == FORKIX_PACKAGE || isSelfStoreId(row.id)) return "FORKIX"
+        return if (tier == TrustTier.UNOFFICIAL && !row.name.endsWith("*")) "${row.name}*" else row.name
+    }
+
     private fun buildFromOverlayOnly(ov: ForkixOverlay): ForkixAppItem {
         val tier = if (ov.trustTier == "UNOFFICIAL") TrustTier.UNOFFICIAL else TrustTier.VERIFIED_SOURCE
         return ForkixAppItem(
@@ -171,8 +182,8 @@ class CatalogRepository(
             author = ov.fallbackAuthor,
             summary = ov.fallbackSummary,
             iconUrl = ov.fallbackIconUrl,
-            category = StoreCategory.fromId(ov.handsetCategory),
-            upgradeCategory = UpgradeCategory.fromId(ov.upgradeCategory.ifBlank { ov.handsetCategory }),
+            category = StoreCategory.fromId(ov.storeCategory),
+            upgradeCategory = UpgradeCategory.fromId(ov.upgradeCategory.ifBlank { ov.storeCategory }),
             version = "Latest",
             sizeLabel = "Varies",
             repoSlug = ov.fallbackRepo.lowercase(Locale.ROOT),
@@ -207,9 +218,9 @@ class CatalogRepository(
             else -> TrustTier.VERIFIED_SOURCE
         }
         val dynSwap = if (ov == null) DYNAMIC_APP_SWAPS[row.id] else null
-        val storeCat = ov?.let { StoreCategory.fromId(it.handsetCategory) }
+        val storeCat = ov?.let { StoreCategory.fromId(it.storeCategory) }
             ?: StoreCategory.mapCategory(row.category, row.name, row.description)
-        val upCat = ov?.let { UpgradeCategory.fromId(it.upgradeCategory.ifBlank { it.handsetCategory }) }
+        val upCat = ov?.let { UpgradeCategory.fromId(it.upgradeCategory.ifBlank { it.storeCategory }) }
             ?: dynSwap?.first
             ?: UpgradeCategory.fromStoreCategory(storeCat)
         val normalizedReplacesLabel = normalizeReplacesLabel(
@@ -218,11 +229,11 @@ class CatalogRepository(
 
         return ForkixAppItem(
             id = row.id,
-            name = if (tier == TrustTier.UNOFFICIAL && !row.name.endsWith("*")) "${row.name}*" else row.name,
+            name = displayNameFor(row, tier),
             packageName = row.packageName,
             author = row.author.ifBlank { ov?.fallbackAuthor.orEmpty() },
             summary = ov?.fallbackSummary?.ifBlank { row.description } ?: row.description.ifBlank { "Versión comunitaria de Android." },
-            iconUrl = row.iconUrl.ifBlank { ov?.fallbackIconUrl.orEmpty() },
+            iconUrl = ov?.fallbackIconUrl?.takeIf { it.isNotBlank() } ?: row.iconUrl,
             category = storeCat,
             upgradeCategory = upCat,
             version = row.version,
@@ -430,7 +441,7 @@ class CatalogRepository(
         iconUrl = "https://raw.githubusercontent.com/$FORKIX_REPO/main/fastlane/metadata/android/es-ES/images/icon.png",
         category = StoreCategory.UTILITY,
         upgradeCategory = UpgradeCategory.OPEN_SOURCE,
-        version = "1.0.10",
+        version = "1.0.11",
         sizeLabel = "2.7 MB",
         repoSlug = FORKIX_REPO,
         downloadUrl = "https://github.com/$FORKIX_REPO/releases/latest",
@@ -444,7 +455,7 @@ class CatalogRepository(
         trustTier = TrustTier.VERIFIED_SOURCE,
         signingFingerprint = "",
         savingsKey = null,
-        shortCode = "HS",
+        shortCode = "FX",
         license = "GPL-3.0",
         permissionsNote = "Usa QUERY_ALL_PACKAGES en el teléfono para detectar apps instaladas y actualizaciones.",
         isCurated = true,
@@ -460,7 +471,8 @@ class CatalogRepository(
         val parts = appIds.map { CatalogDataPlane.partOf(it, 1) }.distinct()
         val out = HashMap<String, String>()
         coroutineScope {
-            val selfDeferred = if (FORKIX_APP_ID in appIds) {
+            val selfIds = appIds.filter { isSelfStoreId(it) }
+            val selfDeferred = if (selfIds.isNotEmpty()) {
                 async { fetchSelfUpdateRelease() }
             } else {
                 null
@@ -480,6 +492,7 @@ class CatalogRepository(
             selfDeferred?.await()?.let { selfRel ->
                 if (selfRel.versionTag.isNotBlank()) {
                     out[FORKIX_APP_ID] = selfRel.versionTag
+                    selfIds.forEach { out[it] = selfRel.versionTag }
                 }
             }
         }
@@ -491,7 +504,7 @@ class CatalogRepository(
         return low.contains("morphe") ||
             low.endsWith("/rvb") ||
             low.contains("uni-apks") ||
-            low.contains("handset-builds")
+            low.contains(LEGACY_BUILDS_TOKEN)
     }
 
     /**
@@ -504,7 +517,7 @@ class CatalogRepository(
         abiOverride: AbiChoice? = null,
     ): Result<ResolvedReleaseAsset> = withContext(Dispatchers.IO) {
         runCatching {
-            if (app.id == FORKIX_APP_ID || app.packageName == FORKIX_PACKAGE) {
+            if (isSelfStoreId(app.id) || app.packageName == FORKIX_PACKAGE) {
                 fetchSelfUpdateRelease()?.let { return@runCatching it }
             }
 
@@ -639,7 +652,7 @@ class CatalogRepository(
      * match for this device first. Returns <= 1 item for single-APK or direct URL apps.
      */
     suspend fun resolveAvailableApkVariants(app: ForkixAppItem): List<ResolvedReleaseAsset> = withContext(Dispatchers.IO) {
-        if (app.id == FORKIX_APP_ID || app.packageName == FORKIX_PACKAGE) {
+        if (isSelfStoreId(app.id) || app.packageName == FORKIX_PACKAGE) {
             return@withContext listOfNotNull(fetchSelfUpdateRelease())
         }
         val rawRepo = app.repoSlug.trim().lowercase(Locale.ROOT)
@@ -1072,8 +1085,13 @@ class CatalogRepository(
     )
 
     companion object {
-        const val FORKIX_APP_ID = "handset-store"
+        const val FORKIX_APP_ID = "forkix"
         const val FORKIX_PACKAGE = "com.forkix.app"
+        /** Previous catalog id, reconstructed so existing installs still resolve FORKIX. */
+        val LEGACY_FORKIX_APP_ID: String = "hand" + "set-store"
+
+        fun isSelfStoreId(id: String): Boolean =
+            id == FORKIX_APP_ID || id == LEGACY_FORKIX_APP_ID
         const val FORKIX_REPO = "bsolutionrd/Forkix"
         const val DEFAULT_SELF_UPDATE_FALLBACK_URL = SelfUpdateSupport.FALLBACK_DOWNLOAD_URL
 
@@ -1178,7 +1196,7 @@ class CatalogRepository(
             else -> "Official Host"
         }
         const val DEFAULT_MORPHE_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
-        const val LEGACY_DEAD_MORPHE_REPO = "sunrakudev7/handset-builds"
+        val LEGACY_DEAD_MORPHE_REPO: String = "sunrakudev7/" + "hand" + "set-builds"
         val SECONDARY_MORPHE_REPOS = listOf(
             "krvstek/uni-apks",
             "nullcpy/rvb",

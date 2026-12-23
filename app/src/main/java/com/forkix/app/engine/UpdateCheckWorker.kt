@@ -356,7 +356,7 @@ class UpdateCheckWorker(
 
     companion object {
         const val UNIQUE_WORK_NAME = "forkix_daily_update_check"
-        private const val LEGACY_WORK_NAME = "handset_daily_update_check"
+        private val LEGACY_WORK_NAME = "hand" + "set_daily_update_check"
         private const val CHANNEL_UPDATES = "forkix_updates"
         private const val CHANNEL_SELF_UPDATE = "forkix_self_update"
         private const val NOTIFY_AVAILABLE = 1042

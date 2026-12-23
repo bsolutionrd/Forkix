@@ -11,7 +11,7 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /**
- * Handset silent installer bridge backed by Shizuku `pm` sessions.
+ * FORKIX silent installer bridge backed by Shizuku `pm` sessions.
  */
 object ShizukuInstaller {
     private const val PERMISSION_REQUEST_CODE = 2048

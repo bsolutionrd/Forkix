@@ -67,10 +67,10 @@ class ForkixSounds(context: Context) {
     private val isRobolectric = "robolectric".equals(Build.FINGERPRINT, ignoreCase = true)
 
     private val loader = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "handset-sfx-loader").apply { isDaemon = true }
+        Thread(r, "forkix-sfx-loader").apply { isDaemon = true }
     }
     private val player = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "handset-sfx-player").apply { isDaemon = true; priority = Thread.MAX_PRIORITY }
+        Thread(r, "forkix-sfx-player").apply { isDaemon = true; priority = Thread.MAX_PRIORITY }
     }
 
     private val lastAt = AtomicLongArray(ForkixSoundEvent.entries.size)
@@ -103,7 +103,7 @@ class ForkixSounds(context: Context) {
                     }
                     soundPool = pool
 
-                    val dir = File(appContext.cacheDir, "handset_sfx_v2").apply { mkdirs() }
+                    val dir = File(appContext.cacheDir, "forkix_sfx_v2").apply { mkdirs() }
                     val immediate = listOf(
                         ForkixSoundEvent.CLICK to "key_tap.wav",
                         ForkixSoundEvent.DIAL_TICK to "detent_tick.wav",

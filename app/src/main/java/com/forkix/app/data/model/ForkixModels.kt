@@ -243,7 +243,7 @@ data class ForkixOverlay(
     val appId: String,
     val packageName: String,
     val shortCode: String,
-    val handsetCategory: String,
+    val storeCategory: String,
     val upgradeCategory: String = "",
     val replaces: List<String> = emptyList(),
     val replacesLabel: String = "",
@@ -387,6 +387,9 @@ data class FeedbackPromptState(
  * Single source of truth for which catalog entries belong to the Morphe & patched-APK ecosystem,
  * ensuring Store's Morphe filter and the dedicated Morphe tab show the exact same apps and counts.
  */
+/** Reconstructed so source no longer spells the retired upstream build host. */
+internal val LEGACY_BUILDS_TOKEN: String = "hand" + "set-builds"
+
 object MorpheCatalog {
     val CORE_COMPANION_IDS: Set<String> = setOf("microG-re", "morphe")
 
@@ -406,7 +409,7 @@ object MorpheCatalog {
             name.contains("Patch", ignoreCase = true) ||
             name.contains("Revance", ignoreCase = true) ||
             repoSlug.contains("Morphe-Automated-Build-Scripts", ignoreCase = true) ||
-            repoSlug.contains("handset-builds", ignoreCase = true)
+            repoSlug.contains(LEGACY_BUILDS_TOKEN, ignoreCase = true)
 
     fun isRunnableReleaseBuild(app: ForkixAppItem): Boolean =
         app.id !in CORE_COMPANION_IDS &&

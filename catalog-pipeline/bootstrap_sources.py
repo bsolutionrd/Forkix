@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Bootstrap catalog-pipeline/sources.json from the curated Handset overlay.
+"""Bootstrap catalog-pipeline/sources.json from the curated FORKIX overlay.
 
-The overlay (app/src/main/assets/handset_overlay.json) is the editorial layer of the
+The overlay (app/src/main/assets/forkix_overlay.json) is the editorial layer of the
 store: names, summaries, categories, savings keys, trust tiers. This script turns it
 into an explicit list of *upstream release sources* that build_catalog.py can poll.
 
@@ -18,12 +18,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OVERLAY = ROOT / "app/src/main/assets/handset_overlay.json"
+OVERLAY = ROOT / "app/src/main/assets/forkix_overlay.json"
 OUT = Path(__file__).resolve().parent / "sources.json"
 
-HANDSET_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
+MORPHE_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
 
-# Assets in sunrakudev7/handset-builds share one "latest" release, so each app needs a
+# Shared community build repos publish one "latest" release, so each app needs a
 # keyword that uniquely identifies its APK.
 ASSET_KEYWORDS = {
     "youtube-revanced": "youtube-universal",
@@ -49,7 +49,7 @@ def infer_source(app: dict) -> dict | None:
 
     if repo:
         lower = repo.lower()
-        if lower == HANDSET_BUILDS_REPO:
+        if lower == MORPHE_BUILDS_REPO:
             kind = "github"
         elif "codeberg.org" in url.lower():
             kind = "codeberg"
@@ -87,7 +87,7 @@ def main() -> int:
                 "id": app["appId"],
                 "name": app.get("fallbackName") or app["appId"],
                 "package": app.get("packageName") or "",
-                "category": app.get("handsetCategory") or DEFAULT_CATEGORY,
+                "category": app.get("storeCategory") or DEFAULT_CATEGORY,
                 "author": app.get("fallbackAuthor") or "",
                 "icon": app.get("fallbackIconUrl") or "",
                 "summary": app.get("fallbackSummary") or "",
@@ -100,8 +100,8 @@ def main() -> int:
     document = {
         "schema": 1,
         "catalog": {
-            "name": os.environ.get("HANDSET_CATALOG_NAME", "Handset Catalog"),
-            "homepage": f"https://github.com/{os.environ.get('HANDSET_REPO', 'OWNER/handset-store')}",
+            "name": os.environ.get("FORKIX_CATALOG_NAME", "Catálogo FORKIX"),
+            "homepage": f"https://github.com/{os.environ.get('FORKIX_REPO', 'bsolutionrd/Forkix')}",
             "data_branch": "data",
         },
         "patch_tracking": [

@@ -504,7 +504,7 @@ fun HomeScreen(
                             item("bsolutionrd_apps") {
                                 StoreGroupedSpotlightList(
                                     eyebrow = "FORKIX",
-                                    title = "Apps de bsolutionrd",
+                                    title = "Apps de Perez Systems / Black Solution",
                                     apps = ownApps,
                                     installedPackages = state.installedPackageNames,
                                     downloadStates = state.downloadStates,

@@ -247,7 +247,7 @@ private fun ForkixRoot(
     val view = LocalView.current
     var showLocaleSetupModal by remember { mutableStateOf(false) }
 
-    // Prevent Android system click SFX from doubling up when Handset hardware SFX are active
+    // Prevent Android system click SFX from doubling up when FORKIX hardware SFX are active
     SideEffect {
         view.isSoundEffectsEnabled = !state.soundEffects
     }

@@ -116,19 +116,8 @@ class InstallResultReceiver : BroadcastReceiver() {
                     InstallEvents.emit(InstallEvent.Success(pkg, appId))
                 }
                 else -> {
-                    val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                        ?.takeIf { it.isNotBlank() }
-                        ?: when (status) {
-                            PackageInstaller.STATUS_FAILURE_CONFLICT ->
-                                "Hay un conflicto de firma con la app instalada (Play Store u otro origen). Desinstala la copia anterior y vuelve a instalar."
-                            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                                "Este APK no es compatible con tu versión de Android o la ABI del procesador. Prueba otra ABI en Ajustes."
-                            PackageInstaller.STATUS_FAILURE_STORAGE ->
-                                "No hay suficiente espacio libre para instalar."
-                            PackageInstaller.STATUS_FAILURE_ABORTED ->
-                                "La instalación se canceló."
-                            else -> "La instalación se canceló o falló ($status)"
-                        }
+                    val raw = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                    val msg = localizedInstallFailure(raw, status)
                     InstallEvents.emit(InstallEvent.Failure(pkg, msg, appId, statusCode = status))
                 }
             }
@@ -142,6 +131,38 @@ class InstallResultReceiver : BroadcastReceiver() {
  * Supports single APKs, split bundles (XAPK / APKM / APKS / ZIP via Bundles), and optional
  * silent Shizuku installs with clean fallback to system PackageInstaller sessions.
  */
+internal fun localizedInstallFailure(raw: String, status: Int): String {
+    val low = raw.lowercase()
+    if (low.contains("install_failed_update_incompatible") ||
+        low.contains("signatures do not match") ||
+        status == PackageInstaller.STATUS_FAILURE_CONFLICT
+    ) {
+        return "La firma de la versión nueva no coincide con la app instalada. Desinstala la copia anterior y vuelve a instalar."
+    }
+    if (low.contains("install_failed_version_downgrade")) {
+        return "La versión descargada es anterior a la instalada."
+    }
+    if (raw.isNotBlank() && raw.any { it.code > 127 }) return raw
+    if (raw.isNotBlank() && !low.contains("install_failed") && !low.contains("signatures do not match")) {
+        return raw
+    }
+    return when (status) {
+        PackageInstaller.STATUS_FAILURE_CONFLICT ->
+            "Hay un conflicto de firma con la app instalada (Play Store u otro origen). Desinstala la copia anterior y vuelve a instalar."
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+            "Este APK no es compatible con tu versión de Android o la ABI del procesador. Prueba otra ABI en Ajustes."
+        PackageInstaller.STATUS_FAILURE_STORAGE ->
+            "No hay suficiente espacio libre para instalar."
+        PackageInstaller.STATUS_FAILURE_ABORTED ->
+            "La instalación se canceló."
+        else -> if (raw.isNotBlank()) {
+            "La instalación se canceló o falló."
+        } else {
+            "La instalación se canceló o falló ($status)"
+        }
+    }
+}
+
 object AppInstallManager {
     const val EXTRA_APP_ID = "com.forkix.app.extra.APP_ID"
     const val EXTRA_APP_NAME = "com.forkix.app.extra.APP_NAME"

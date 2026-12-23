@@ -5,8 +5,8 @@ import com.forkix.app.BuildConfig
 /**
  * Catalog origin configuration.
  *
- * `handset.data.baseUrl` sets the repo URL (for example
- * `https://cdn.jsdelivr.net/gh/you/handset-data@data/`) serving `apps.json`,
+ * `forkix.data.baseUrl` sets the repo URL (for example
+ * `https://cdn.jsdelivr.net/gh/bsolutionrd/Forkix@data/`) serving `apps.json`,
  * `index.json`, `catalog/<pp>.hs1`, `versions/<pp>.json`, `detail/<aa>/<bb>.json`,
  * and `releases/<aa>/<bb>.json` for [com.forkix.app.data.catalog.CatalogDataPlane].
  */

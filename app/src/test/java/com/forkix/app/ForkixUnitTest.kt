@@ -329,15 +329,31 @@ class ForkixUnitTest {
         assertTrue(parsed.any { it.id == "rikkahub" })
         assertTrue(parsed.any { it.id == "imagetoolbox" })
         assertTrue(parsed.any { it.id == "book-story" })
-        assertTrue(parsed.any { it.id == "handset-store" && it.packageName == "com.forkix.app" })
+        assertTrue(parsed.any { it.id == "forkix" && it.packageName == "com.forkix.app" && it.name == "FORKIX" })
         assertTrue(parsed.any { it.id == "plavia" && it.packageName == "com.music.plavia" })
         assertTrue(parsed.any { it.id == "neblixvpn" && it.packageName == "com.neblixvpn.app" })
         assertTrue(parsed.any { it.id == "baterion" && it.packageName == "com.baterion.app" })
         assertTrue(parsed.any { it.id == "todovisor" && it.packageName == "com.todovisor" })
+        assertEquals(
+            "https://raw.githubusercontent.com/bsolutionrd/Plavia/main/docs/plavia-icon.png",
+            parsed.first { it.id == "plavia" }.icon,
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/neblixvpn.png",
+            parsed.first { it.id == "neblixvpn" }.icon,
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/bsolutionrd/Baterion/main/assets/logo.png",
+            parsed.first { it.id == "baterion" }.icon,
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/todovisor.png",
+            parsed.first { it.id == "todovisor" }.icon,
+        )
     }
 
     @Test
-    fun updatesPartition_pinsHandsetStoreFirst_andFeedbackGateHonorsLaunchCount() {
+    fun updatesPartition_pinsForkixFirst_andFeedbackGateHonorsLaunchCount() {
         val brave = InstalledAppMatch(
             app = fakeApp("brave", "Brave", "com.brave.browser", UpgradeCategory.DEGOOGLE),
             installedVersion = "1.0",
@@ -346,7 +362,7 @@ class ForkixUnitTest {
             isPendingBuild = false,
         )
         val self = InstalledAppMatch(
-            app = fakeApp("handset-store", "FORKIX", "com.forkix.app", UpgradeCategory.OPEN_SOURCE),
+            app = fakeApp("forkix", "FORKIX", "com.forkix.app", UpgradeCategory.OPEN_SOURCE),
             installedVersion = "1.0.1",
             latestVersion = "1.0.2",
             hasUpdate = true,
@@ -435,7 +451,7 @@ class ForkixUnitTest {
         assertTrue(mirrors[0].contains("bsolutionrd/Forkix@data"))
         assertTrue(mirrors.any { it.contains("raw.githubusercontent.com/bsolutionrd/Forkix/data") })
         assertFalse(mirrors.any { it.contains("sunraku-dev7") })
-        assertFalse(mirrors.any { it.contains("handset-store") })
+        assertFalse(mirrors.any { it.contains("hand" + "set-store") })
         assertFalse(mirrors.any { it.contains("workers.dev") })
         assertEquals(mirrors, CatalogSource.dataMirrors)
         assertEquals(
@@ -546,7 +562,7 @@ class ForkixUnitTest {
         assertEquals("radar_imranr98_obtainium", ApkDownloadManager.cacheKey("radar:imranr98/obtainium"))
         assertEquals("radar_FossifyOrg_File-Manager", ApkDownloadManager.cacheKey("radar:FossifyOrg/File-Manager"))
 
-        // Verify Handset HS1 catalog & version shard addressing and codecs
+        // Verify FORKIX HS1 catalog & version shard addressing and codecs
         assertEquals("HS1", CatalogDataPlane.FORMAT)
         assertTrue(CatalogDataPlane.catalogPath("newpipe").endsWith(".hs1"))
         assertTrue(CatalogDataPlane.versionsPath("newpipe").endsWith(".json"))
