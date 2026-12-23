@@ -49,6 +49,9 @@ object PrefKeys {
     val ABI_PREFERENCE = stringPreferencesKey("abi_preference")
     val COLOR_MODE = stringPreferencesKey("color_mode")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+    val AUTO_UPDATES_ENABLED = booleanPreferencesKey("auto_updates_enabled")
+    val AUTO_UPDATE_MORPHE = booleanPreferencesKey("auto_update_morphe")
+    val AUTO_UPDATES_WIFI_ONLY = booleanPreferencesKey("auto_updates_wifi_only")
 }
 
 class UserPreferences(private val context: Context) {
@@ -128,6 +131,18 @@ class UserPreferences(private val context: Context) {
         prefs[PrefKeys.ABI_PREFERENCE] ?: "auto"
     }
 
+    val autoUpdatesEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.AUTO_UPDATES_ENABLED] ?: false
+    }
+
+    val autoUpdateMorpheFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.AUTO_UPDATE_MORPHE] ?: false
+    }
+
+    val autoUpdatesWifiOnlyFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.AUTO_UPDATES_WIFI_ONLY] ?: true
+    }
+
     suspend fun setCurrency(currency: String) {
         val code = CurrencyCatalog.find(currency).code
         context.dataStore.edit { it[PrefKeys.CURRENCY] = code }
@@ -163,6 +178,18 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setAbiPreference(abiId: String) {
         context.dataStore.edit { it[PrefKeys.ABI_PREFERENCE] = abiId }
+    }
+
+    suspend fun setAutoUpdatesEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.AUTO_UPDATES_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoUpdateMorphe(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.AUTO_UPDATE_MORPHE] = enabled }
+    }
+
+    suspend fun setAutoUpdatesWifiOnly(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.AUTO_UPDATES_WIFI_ONLY] = enabled }
     }
 
     suspend fun setLanguage(languageTag: String) {

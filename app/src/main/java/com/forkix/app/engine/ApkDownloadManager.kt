@@ -22,8 +22,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import java.io.BufferedOutputStream
 import java.io.File
@@ -298,6 +300,8 @@ class ApkDownloadManager(
         expectedVersion: String = "",
         preferSystemUi: Boolean = false,
         preResolved: ResolvedReleaseAsset? = null,
+        downloadOnly: Boolean = false,
+        notifyWhenReady: Boolean = true,
     ) {
         activeJobs.remove(app.id)?.cancel()
         if (app.packageName.isNotBlank()) {
@@ -464,14 +468,27 @@ class ApkDownloadManager(
                     versionTag = resolvedVersionTag,
                 )
 
-                // Notify the user so even if they're in another app they can tap "Ready to install".
-                DownloadForegroundService.showReadyToInstallNotification(
-                    context = context,
-                    appId = app.id,
-                    appName = cleanName,
-                    versionTag = resolvedVersionTag,
-                    apkPath = finalApkFile.absolutePath,
-                )
+                if (notifyWhenReady) {
+                    // Notify the user so even if they're in another app they can tap "Ready to install".
+                    DownloadForegroundService.showReadyToInstallNotification(
+                        context = context,
+                        appId = app.id,
+                        appName = cleanName,
+                        versionTag = resolvedVersionTag,
+                        apkPath = finalApkFile.absolutePath,
+                    )
+                }
+
+                if (downloadOnly) {
+                    setState(
+                        app.id,
+                        AppInstallProgress.ReadyToInstall(
+                            versionTag = resolvedVersionTag,
+                            filePath = finalApkFile.absolutePath,
+                        ),
+                    )
+                    return@launch
+                }
 
                 setState(app.id, AppInstallProgress.Installing)
                 AppInstallManager.installApk(
@@ -500,6 +517,57 @@ class ApkDownloadManager(
             }
         }
         activeJobs[app.id] = job
+    }
+
+    /**
+     * Descarga y verifica un APK reutilizando reintentos, fallback y caché, sin lanzar el instalador.
+     */
+    suspend fun downloadApkAwait(
+        app: ForkixAppItem,
+        expectedVersion: String = "",
+    ): Result<File> {
+        val cached = findCachedApk(
+            appId = app.id,
+            expectedVersion = expectedVersion.ifBlank { app.version },
+            expectedAbi = repo.abiPreference.id,
+        ) ?: findCachedApk(app.id, expectedVersion = expectedVersion)
+        if (cached != null && cached.exists() && cached.length() > 0L) {
+            return Result.success(cached)
+        }
+
+        startDownloadAndInstall(
+            app = app,
+            preferFreshRelease = true,
+            expectedVersion = expectedVersion,
+            downloadOnly = true,
+            notifyWhenReady = false,
+        )
+        val terminal = withTimeoutOrNull(8 * 60 * 1000L) {
+            states.first { snapshot ->
+                when (snapshot[app.id]) {
+                    is AppInstallProgress.ReadyToInstall,
+                    is AppInstallProgress.Failed,
+                    -> true
+                    else -> false
+                }
+            }[app.id]
+        }
+        if (terminal == null) {
+            cancelDownload(app.id)
+            return Result.failure(IllegalStateException("La descarga tardó demasiado"))
+        }
+        return when (terminal) {
+            is AppInstallProgress.ReadyToInstall -> {
+                val file = File(terminal.filePath)
+                if (file.exists() && file.length() > 0L) {
+                    Result.success(file)
+                } else {
+                    Result.failure(IllegalStateException("El APK descargado no está disponible"))
+                }
+            }
+            is AppInstallProgress.Failed -> Result.failure(IllegalStateException(terminal.reason))
+            else -> Result.failure(IllegalStateException("La descarga no terminó"))
+        }
     }
 
     private class HttpDownloadStatusException(val statusCode: Int, message: String) : IllegalStateException(message)
