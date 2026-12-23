@@ -68,8 +68,6 @@ h1,h2,h3{font-family:"Space Grotesk","Plus Jakarta Sans",sans-serif;letter-spaci
 .hero::before{content:"";position:absolute;inset:-200px -10% auto auto;width:900px;height:900px;background:radial-gradient(closest-side,rgba(163,230,53,.16),transparent 70%);pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at 70% 30%,#000 20%,transparent 70%);-webkit-mask-image:radial-gradient(ellipse at 70% 30%,#000 20%,transparent 70%);pointer-events:none}
 .hero .wrap{position:relative;z-index:1;display:grid;grid-template-columns:1.08fr .92fr;gap:56px;align-items:center}
-.eyebrow{display:inline-flex;align-items:center;gap:10px;padding:8px 16px 8px 10px;border-radius:999px;background:var(--s2);border:1px solid var(--line);font-size:14px;font-weight:600;color:#D6DED9}
-.eyebrow .dot{width:10px;height:10px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px rgba(163,230,53,.18)}
 h1{font-size:clamp(44px,5.6vw,76px);font-weight:700;margin:26px 0 22px}
 h1 .hl{color:var(--lime)}
 .lead{font-size:20px;color:var(--muted);max-width:560px}
@@ -293,7 +291,6 @@ footer{margin-top:110px;border-top:1px solid var(--line);padding:64px 0 40px;bac
 <section class="hero" id="inicio">
   <div class="wrap">
     <div>
-      <span class="eyebrow"><span class="dot"></span>Por Perez Systems · República Dominicana</span>
       <h1>Tus apps, <span class="hl">libres</span><br class="dk"> y con tu privacidad primero.</h1>
       <p class="lead">FORKIX es una tienda de apps Android de código abierto y parcheadas. Descubre más de 480 apps, detecta rastreadores en tu teléfono y cambia las apps que te espían por alternativas privadas.</p>
       <div class="cta">
@@ -554,7 +551,6 @@ footer{margin-top:110px;border-top:1px solid var(--line);padding:64px 0 40px;bac
     </div>
     <div class="legal">
       <span>© 2026 Perez Systems / Black Solution. FORKIX se distribuye bajo la licencia GNU GPL-3.0.</span>
-      <span>FORKIX es una versión modificada de <a href="https://github.com/sunraku-dev7/handset-store">handset-store</a> de sunraku-dev7 (Handset Contributors), también bajo GPL-3.0.</span>
     </div>
   </div>
 </footer>
