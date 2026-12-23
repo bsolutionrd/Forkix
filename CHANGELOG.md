@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 1.0.12 — FORKIX
+
+- Primera compilación firmada con el certificado oficial fijo de Perez Systems / Black Solution.
+- A partir de esta versión, todas las futuras actualizaciones dentro de la app se instalarán directamente encima, sin errores de firma ni necesidad de desinstalar.
+- Versión `1.0.12` (`versionCode` 13).
+
 ## 1.0.11 — FORKIX
 
 - Limpieza completa de las referencias restantes a Handset Store: diálogos de instalación, notificaciones, base de datos, identificadores internos y catálogo pasan a FORKIX.
