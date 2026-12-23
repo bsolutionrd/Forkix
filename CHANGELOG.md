@@ -2,8 +2,11 @@
 
 ## 1.0.13 — FORKIX
 
-- Se incorpora **BlackBlockADS** al catálogo y a la sección destacada **Apps de Perez Systems / Black Solution**, con su logo oficial.
+- Se incorpora **BlackBlockADS** al catálogo y a la sección destacada **Apps de Perez Systems**, con su logo oficial.
 - FORKIX detecta actualizaciones de BlackBlockADS consultando su `version.json` y descarga el APK directo desde el sitio oficial.
+- La sección destacada de la Tienda se llama **Apps de Perez Systems** y el título cabe en una sola línea.
+- El catálogo toma la última versión del gestor **Morphe**, incluidas las pre-releases oficiales (`2.13.0-dev.1` o la que publique MorpheApp).
+- **YouTube Morphe** muestra la versión más reciente publicada por los compiladores comunitarios, incluida `21.50.524` cuando está disponible, y compara bien las versiones instaladas con sufijos `-dev`.
 - Versión `1.0.13` (`versionCode` 14).
 
 ## 1.0.12 — FORKIX

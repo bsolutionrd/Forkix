@@ -414,7 +414,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                         matchedAssetNames.add(matched.assetName)
                         item.copy(
                             repoSlug = matched.repoSlug.ifBlank { pref.morpheRepoSlug },
-                            version = matched.tag,
+                            version = CatalogRepository.extractAssetVersion(matched.assetName, matched.tag),
                             sizeLabel = matched.sizeLabel,
                             downloadUrl = matched.downloadUrl,
                         )
