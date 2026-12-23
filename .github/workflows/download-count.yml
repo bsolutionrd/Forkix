@@ -1,0 +1,51 @@
+name: Actualizar contador de descargas
+
+on:
+  schedule:
+    - cron: "15 * * * *"
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/count_forkix_downloads.py"
+      - ".github/workflows/download-count.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forkix-download-count
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Contar descargas desde v1.0.14
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/count_forkix_downloads.py --out web/downloads.json
+
+      - name: Publicar el contador si cambió
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- web/downloads.json; then
+            echo "El contador no cambió."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/downloads.json
+          git commit -m "Actualizar descargas desde v1.0.14"
+          git push
