@@ -17,12 +17,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
-        android:name=".HandsetApp"
+        android:name=".ForkixApp"
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher_handset"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.HandsetStore"
+        android:theme="@style/Theme.Forkix"
         android:usesCleartextTraffic="false">
 
         <activity
@@ -38,8 +39,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="handset" android:host="plan" />
-                <data android:scheme="handset" android:host="repo" />
+                <data android:scheme="forkix" android:host="plan" />
+                <data android:scheme="forkix" android:host="repo" />
             </intent-filter>
         </activity>
 

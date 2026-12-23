@@ -1,20 +1,22 @@
-# Handset Store
+# FORKIX
 
-Android app store and replacement planner built with Kotlin and Jetpack Compose.
+Tienda de aplicaciones Android, escáner de rastreadores y planificador de reemplazos, escrita en Kotlin y Jetpack Compose.
 
-## Repo layout
+FORKIX es una versión modificada y renombrada de Handset Store (`sunraku-dev7/handset-store`). Consulta [NOTICE](NOTICE) para la atribución GPL-3.0.
 
-- `app/` - Android app (browse, scan installed apps, plan replacements, download APKs)
-- `catalog-pipeline/` - Python script (`build_catalog.py`) to build catalog data for the `data` branch
+## Estructura del repositorio
 
-App downloads go straight to each developer's official GitHub/F-Droid release URL or community build mirrors.
+- `app/` — Aplicación Android (explorar, escanear apps instaladas, planificar reemplazos, descargar APK)
+- `catalog-pipeline/` — Script de Python (`build_catalog.py`) para construir los datos del catálogo en la rama `data`
 
-## Building
+Las descargas van directo a la URL oficial de GitHub/F-Droid de cada desarrollador o a espejos comunitarios.
+
+## Compilar
 
 ```bash
 ./gradlew :app:assembleRelease
 ```
 
-## License
+## Licencia
 
-GPL-3.0. See [NOTICE](NOTICE) for third-party credits.
+GPL-3.0. Conserva el archivo [LICENSE](LICENSE) original y la atribución en [NOTICE](NOTICE).

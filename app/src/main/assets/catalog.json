@@ -576,7 +576,7 @@
     "category": "Productivity",
     "platform": "Android",
     "size": "103.7 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/s1nO9dlsXAGbKP1us0DJL0LC1Kb-Q8_rCBdfdvJEcP8Uy_UpYyypjxJ-HapZtIMWgiE=w526-h296-rw",
       "https://play-lh.googleusercontent.com/j9LzJxIGuO13yHUv0hGbGQF64AFr0Z8P9SlofONJHb0o-bjR6M6nzu5Pka5ikfyhKQ=w526-h296-rw",
@@ -815,7 +815,7 @@
     "category": "Social",
     "platform": "Android",
     "size": "241.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/6tPR31gIB148fXF1ZRuLCk4BgU7zH3Rcm3Pr-wPhgc-2kuW7LKh0qmH2lzKTGfTMq5k9wRIp3VDXn2m3ZTZu4A=w526-h296-rw",
       "https://play-lh.googleusercontent.com/EfZB2HIcJJCPs4CxFxl7A_PlS3IuDHswmGEKWwR0l5vFXVPbrexrhDtMBKd17f7ZOB_pVAM9jYAa1b_6SZCbBQ=w526-h296-rw",
@@ -878,7 +878,7 @@
     "category": "Education",
     "platform": "Android",
     "size": "140.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/TBNhsI8TfMIQdAkrSZEpI52hc5vHbrXXaXUIuC9TgdZppaAplw8427ERXa2pH2qjXts=w526-h296-rw",
       "https://play-lh.googleusercontent.com/Ygq8bGPafUfPqBRvM-H673Mk4hP-Ivivznr3WlSySHTMpGS8AkQD7M4nrNOxnvyw9A=w526-h296-rw",
@@ -1359,7 +1359,7 @@
     "category": "Utility",
     "platform": "Android",
     "size": "85.2 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://static.divxland.org/wp-content/uploads/2025/04/gboard-the-google-keyboard-screenshot-1.png",
       "https://static.divxland.org/wp-content/uploads/2025/04/gboard-the-google-keyboard-screenshot-2.png",
@@ -1384,7 +1384,7 @@
     "category": "Media",
     "platform": "Android",
     "size": "125.4 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/ekxDu_i5U913rIbg5RoK6gDgV7zcqp6ekr1XUtl42qJi3NqEZEoy_HEWS_KYZAwGYg=w526-h296-rw",
       "https://play-lh.googleusercontent.com/ma7gQaW2kRc-g1OSuCslsN_y55sjyYeGIBsZzECne4n2y0nnwT6EcS499jx8EXQxHw=w526-h296-rw",
@@ -1472,8 +1472,8 @@
   },
   {
     "id": "handset-store",
-    "name": "Handset Store",
-    "description": "Open-source Android app store, local upgrade scanner, and direct GitHub release tracker.",
+    "name": "FORKIX",
+    "description": "Tienda de apps Android, escáner de privacidad y planificador de reemplazos.",
     "icon": "https://raw.githubusercontent.com/sunraku-dev7/handset-store/main/fastlane/metadata/android/en-US/images/icon.png",
     "version": "1.0.2",
     "latestVersion": "1.0.2",
@@ -1481,13 +1481,13 @@
     "repoUrl": "https://github.com/sunraku-dev7/handset-store",
     "githubRepo": "sunraku-dev7/handset-store",
     "releaseKeyword": "apk",
-    "packageName": "app.handset.store",
+    "packageName": "com.forkix.app",
     "category": "Utility",
     "platform": "Android",
     "size": "2.7 MB",
-    "author": "sunraku-dev7",
+    "author": "bsolutionrd",
     "screenshots": [],
-    "officialSite": "https://github.com/sunraku-dev7/handset-store"
+    "officialSite": "https://github.com/bsolutionrd/Forkix"
   },
   {
     "id": "hayai-tts",
@@ -1599,7 +1599,7 @@
     "category": "Social",
     "platform": "Android",
     "size": "191.8 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/n74uQe2LDP6pqPQvDsgN8pabNNc8NdShoRzbA7gr7Hd9Y9clPkZ5Xg2L1osnPqTJC9IHHYD867RC3eDORxDd=w526-h296-rw",
       "https://play-lh.googleusercontent.com/_K0t5bG4GM30T6QF6onfa4Xbp1fjgXuB1EQBTaCY_CS2_agQKvxB2SBQxEPjnP6-AY9bNrHAjxSGXCwFNO9RMQ=w526-h296-rw",
@@ -2201,7 +2201,7 @@
     "category": "Social",
     "platform": "Android",
     "size": "86.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/ORFivrYdPk-5qowWZnVwcSHdjyz4CWYV3lM-c-RTCQPGI_NL_P8UJZtVN0NcnXJeoEE3=w526-h296-rw",
       "https://play-lh.googleusercontent.com/XWXvwBDIvbs78TUkulUdoHoaZx7ORhV_QzKFUkF56jKpS44jn9Ry9l0quuuiDNElDPWF=w526-h296-rw",
@@ -2692,7 +2692,7 @@
     "category": "customization",
     "platform": "Android",
     "size": "46.3 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/PYWbLVCc9B4F4PULWl36pLtAYs5PWbfqlKWgF_cfxHetlY7llyfi08Pmzmct8fElGFQ=w526-h296-rw",
       "https://play-lh.googleusercontent.com/bfsGeCx2IWqTv3SqAleyd6uO5-igtsorsa9T6B47c_5GaEWyXCCmwQ3xwq-Xm9VzqXU=w526-h296-rw",
@@ -2705,7 +2705,7 @@
   {
     "id": "obtainium",
     "name": "Obtainium",
-    "description": "Direct developer release updater supporting Handset JSON export.",
+    "description": "Direct developer release updater con exportación JSON de FORKIX.",
     "icon": "https://f-droid.org/repo/dev.imranr.obtainium.fdroid/en-US/icon_8o6Dm3kPEr-C-8U1QdRd9B6DrkXPqLJQ7or0KN7ut_4=.png",
     "version": "v1.7.5",
     "latestVersion": "v1.7.5",
@@ -3009,7 +3009,7 @@
     "category": "Education",
     "platform": "Android",
     "size": "10.1 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/2g0sOzjYQ1HjrSwPKRNlkZ_NjhjR_kGCSXD_dduwo0PNQ8BfpskYT2WlzRmkW0jNltM=w526-h296-rw",
       "https://play-lh.googleusercontent.com/AjMTiniHmmGvtN9AQ2LyIncG1JpsHX21d1_F9rL1sq4rLgDpVIoZlBevu1GrZ6L1XRk=w526-h296-rw",
@@ -3219,7 +3219,7 @@
     "category": "Productivity",
     "platform": "Android",
     "size": "51.2 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/5UzoEI-X-FWnUIVZRiCvbMW99w_qz233mgqTY3V83dxmHjIUOow3i27MpsoEDgpeB0ZIlfs-XiHygHvRnSKMrbI=w526-h296-rw",
       "https://play-lh.googleusercontent.com/jnoYbM-HuNLoBb2e32E3Lv-K0NhEJ-V0-XGRtTE5JPGPrnPWG-sk2xnSKZJiT1mre4tKmOtXRldAvcCTFGHszY0=w526-h296-rw",
@@ -3305,7 +3305,7 @@
     "category": "Utility",
     "platform": "Android",
     "size": "4.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/R8q_gQNvjk3xy8cP2itoSTpUmlqJouPlwYxd9uiucAPqNyVsULGha0wRrf52BSNHFg=w526-h296-rw",
       "https://play-lh.googleusercontent.com/25G1UN9pfyNVHJqtG4QqawbMonds4pNC--IocxFwObEEp6kXD7i0Vj-drQE63EWPdA=w526-h296-rw",
@@ -3368,7 +3368,7 @@
     "category": "Social",
     "platform": "Android",
     "size": "73.5 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/L3ixXf1amXk-oi1ZFxPmO9q6coI13P9ubCpEvqsebDSVqeh6RLqAx2r8P1T3w-0Heoo=w526-h296-rw",
       "https://play-lh.googleusercontent.com/wuMIR55dBlldJj5uyVNkcW8yewBJ2upRkvPtNf_zs3HMaMpksblwWgUwVc0gXqw5koSz=w526-h296-rw",
@@ -3735,7 +3735,7 @@
     "category": "Utility",
     "platform": "Android",
     "size": "26.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/geTBs4T0Bp6dpXm1gDi6VDxVPHv6_pFS_jvLqc3Dbci-1Bncr_NzEUKZ7HWOsZS0UdE=w526-h296-rw",
       "https://play-lh.googleusercontent.com/n3TwUDrmZwRqSEsWyrAVn52mFiIXYimkrAUqHhvcTQU9lPNCVOf9xtaI9ksf9B-2Fs4=w526-h296-rw",
@@ -3836,7 +3836,7 @@
     "category": "Health",
     "platform": "Android",
     "size": "122.9 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/A6tzOmAEAZMirzO_o7ddyHn_100dCu9z5FeApDZkCTjqG2eX8dao08sA2I1XXx0aoqZIeoWzMwXS7naTnJDpnTU=w526-h296-rw",
       "https://play-lh.googleusercontent.com/xeaN_5fEHoy99nTiWYWij9b_5x5BvcN18CVMrroqUzKyye8eINBGLD2O80Xedxk_UPm-K3KJRNj-1PWO5AD1=w526-h296-rw",
@@ -3975,7 +3975,7 @@
     "category": "Social",
     "platform": "Android",
     "size": "61.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/wlwY1vowGxTrvQMRDHJD21iYBG7S_E09QbKPY-L6dqEc4UxCi0fDQiNuCBonFYED1yU=w526-h296-rw",
       "https://play-lh.googleusercontent.com/xdjWKko-a2DFtICA6tfP0vXSBIDTFl_iprhVQb9HnS-rGjyR1wZckqM721qHsF-2z0U=w526-h296-rw",
@@ -4096,7 +4096,7 @@
     "category": "social",
     "platform": "Android",
     "size": "13.6 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/AY2bDSJpiY_xjgJrhpPKNyPPSlboN3kd2ku-G830xv_arLA_HNGUQRjq8Am72nXcvywbFIgG44JQnE6hrHvauw=w526-h296-rw",
       "https://play-lh.googleusercontent.com/82Oi3Jcr86-1W_o7yoqCaq7q_NmxWpeZYIiGEONRsQ0qTKLi5o1sNn2w1p10TnxjzCQ=w526-h296-rw",
@@ -4176,7 +4176,7 @@
     "category": "Utility",
     "platform": "Android",
     "size": "104.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/DopaZwAYcRujn4wayt0WlpDZIsPLSuP09ud9bLWj3Lhu14Ec9j3Wl78zJgQb6YPWww=w526-h296-rw",
       "https://play-lh.googleusercontent.com/bCwgtO0VtEPEtt3FvodYdWKqElfRuL_mEGCl9GPUdjdt3NnNNvsXH0Rl1Z7Ig9pemNVS=w526-h296-rw",
@@ -4201,7 +4201,7 @@
     "category": "Social",
     "platform": "Android",
     "size": "41.0 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/1Z5g5Iw2Pum27WADTADa3BgsjnkDqSRHut0rpT2VE6tBjLrlQu6wQLXHXUwUwIqaSKA=w526-h296-rw",
       "https://play-lh.googleusercontent.com/_Hl5MH43tbgB-c12QbVyl0_FOBLpfZuIAKYd_cs--nzTxZ3r5ApdBg6SMZmzhMnZdek=w526-h296-rw",
@@ -4262,7 +4262,7 @@
     "category": "Social",
     "platform": "Android",
     "size": "135.5 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/V0Fui04S8jpx5Ib0tByOpsaUhTq3VxR8POtSvzycQxH3aj3-LJZA2XXSW5iyDF8aJMzikfuET2cbC0WE8IHe=w526-h296-rw",
       "https://play-lh.googleusercontent.com/9VlDdg-PYd7PJkxe324CwF6l3aXS9VCjIr-NcX8n4oabLCxTssCdnCELZVxqBDt6fhGWi8-wE751Iy6Pova8=w526-h296-rw",
@@ -4492,7 +4492,7 @@
     "category": "Productivity",
     "platform": "Android",
     "size": "110.9 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/RRmxJhrhFQTxcXyQiA17OoWb_fGQvaXp0BSOXftu85genfmHPUKKytOQWdQYrt0e-cCE=w526-h296-rw",
       "https://play-lh.googleusercontent.com/eOZ10YLXKgxJe4IyiRYHIbIa8oh21YZFAqrDklDFZFDwwdosYEG-g1h1UetSCMBWbVU=w526-h296-rw",
@@ -4536,7 +4536,7 @@
     "category": "Productivity",
     "platform": "Android",
     "size": "108.2 MB",
-    "author": "Handset Builds (Morphe/Piko)",
+    "author": "Compilaciones Morphe/Piko",
     "screenshots": [
       "https://play-lh.googleusercontent.com/r0Zal-NoSkgbDWnsvGkq9Mk6hTcP-OU_oPLerlYjEIAOI-H-uKWj7l7d6xiY3tUHkg=w526-h296-rw",
       "https://play-lh.googleusercontent.com/5vs-1MUoQRtApHVu01rZtTAG8zXMLZ2qB2MCPqMeu9aVjia-8XWJteLP758dnfwd_sVL=w526-h296-rw",

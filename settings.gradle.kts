@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HandsetStore"
+rootProject.name = "FORKIX"
 include(":app")
