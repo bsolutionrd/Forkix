@@ -8,6 +8,7 @@ import com.forkix.app.data.model.CurrencyPrice
 import com.forkix.app.data.model.EffortLevel
 import com.forkix.app.data.model.FeedbackPromptConfig
 import com.forkix.app.data.model.ForkixAppItem
+import com.forkix.app.data.model.ForkixLinks
 import com.forkix.app.data.model.LanguageCatalog
 import com.forkix.app.data.model.MorpheCatalog
 import com.forkix.app.data.model.PriceEntry
@@ -861,5 +862,15 @@ class ForkixUnitTest {
         )
         assertTrue(SelfUpdateSupport.notificationBigText("- Uno\n- Dos\n- Tres\n- Cuatro\n- Cinco\n- Seis").contains("• Cinco"))
         assertFalse(SelfUpdateSupport.notificationBigText("- Uno\n- Dos\n- Tres\n- Cuatro\n- Cinco\n- Seis").contains("Seis"))
+    }
+
+    @Test
+    fun donateProjectOpensGithubSponsors() {
+        assertEquals("https://github.com/sponsors/bsolutionrd", ForkixLinks.GITHUB_SPONSORS)
+        assertEquals("Donar proyecto", com.forkix.app.data.model.ForkixStrings().donateProjectTitle)
+        assertEquals(
+            "Apoya el desarrollo de FORKIX en GitHub Sponsors",
+            com.forkix.app.data.model.ForkixStrings().donateProjectSubtitle,
+        )
     }
 }

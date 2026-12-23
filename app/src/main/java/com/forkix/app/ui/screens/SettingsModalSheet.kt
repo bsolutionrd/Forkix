@@ -1,5 +1,7 @@
 package com.forkix.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -29,12 +31,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
@@ -61,7 +65,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.forkix.app.engine.ForkixNotificationAccess
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -74,8 +77,10 @@ import com.forkix.app.BuildConfig
 import com.forkix.app.data.model.AbiChoice
 import com.forkix.app.data.model.AppThemeStyle
 import com.forkix.app.data.model.CurrencyCatalog
+import com.forkix.app.data.model.ForkixLinks
 import com.forkix.app.data.model.ForkixStrings
 import com.forkix.app.data.model.LanguageCatalog
+import com.forkix.app.engine.ForkixNotificationAccess
 import com.forkix.app.ui.ForkixUiState
 import com.forkix.app.ui.components.IosExpandableSheetOverlay
 import com.forkix.app.ui.components.IosGroupedCard
@@ -85,6 +90,7 @@ import com.forkix.app.ui.components.IosLiquidSwitch
 import com.forkix.app.ui.components.IosSectionTitle
 import com.forkix.app.ui.theme.ForkixColors
 import com.forkix.app.ui.theme.ForkixType
+import com.forkix.app.ui.theme.LocalForkixSounds
 import com.forkix.app.ui.theme.LocalStrings
 
 private enum class SettingsSubRoute {
@@ -190,6 +196,24 @@ fun SettingsModalSheet(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
                     ) {
+                        item("sec_donate") {
+                            val donateContext = LocalContext.current
+                            DonateProjectCard(
+                                title = str.donateProjectTitle,
+                                subtitle = str.donateProjectSubtitle,
+                                onClick = {
+                                    runCatching {
+                                        donateContext.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(ForkixLinks.GITHUB_SPONSORS)).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                            Spacer(Modifier.height(22.dp))
+                        }
+
                         item("sec_locale") {
                             IosSectionTitle(str.appearanceLocaleSection)
                             IosGroupedCard {
@@ -753,6 +777,69 @@ fun SettingsModalSheet(
                     Text(str.cancelLabel, color = ForkixColors.InkSecondary)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun DonateProjectCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val lime = Color(0xFF00E599)
+    val shape = RoundedCornerShape(22.dp)
+    val sounds = LocalForkixSounds.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF1E2027))
+            .border(1.dp, lime.copy(alpha = 0.55f), shape)
+            .clickable {
+                sounds?.tap()
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(lime),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = null,
+                tint = Color(0xFF003824),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                color = ForkixColors.InkPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = ForkixColors.InkSecondary,
+                fontSize = 12.5.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = lime,
+            modifier = Modifier.size(22.dp),
         )
     }
 }
