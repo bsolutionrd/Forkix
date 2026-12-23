@@ -311,15 +311,15 @@ object ReceiptCanvasExporter {
             textAlign = Paint.Align.RIGHT
         }
         c.drawText(if (receipt.hasOneTimeSavings) "AHORRO ESTIMADO DEL PRIMER AÑO" else "AHORRO ESTIMADO", paperX + padX, y, totalLabelPaint)
-        val totalSuffix = if (receipt.hasOneTimeSavings) "" else "/YR"
+        val totalSuffix = if (receipt.hasOneTimeSavings) "" else "/AÑO"
         c.drawText("${ReceiptEngine.formatMoney(receipt.totalSavedYearly, receipt.currency)}$totalSuffix", paperX + paperW - padX, y, totalAmtPaint)
 
         if (receipt.hasUnofficial) {
             y += 28f
             val note = if (receipt.includeUnofficialInTotal) {
-                "* Unofficial app (not distributed by original developer)"
+                "* App no oficial (no la distribuye el desarrollador original)"
             } else {
-                "* Unofficial app (excluded from total)"
+                "* App no oficial (excluida del total)"
             }
             c.drawText(note, paperX + padX, y, basisPaint)
         }

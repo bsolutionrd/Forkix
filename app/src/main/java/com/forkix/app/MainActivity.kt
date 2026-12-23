@@ -866,7 +866,7 @@ private fun ForkixRoot(
             },
             text = {
                 Text(
-                    "The APK file for ${prompt.appName} ($mbText MB) is no longer needed after installation. Remove it from storage?",
+                    "El APK de ${prompt.appName} ($mbText MB) ya no hace falta después de instalar. ¿Quieres borrarlo del almacenamiento?",
                     style = ForkixType.BodySmall,
                     color = ForkixColors.InkSecondary,
                 )
@@ -1144,8 +1144,8 @@ private fun ForkixRoot(
                 Text(str.themeLabel, style = ForkixType.Telemetry, color = ForkixColors.SignalOrange)
                 val themeChoices = remember(str) {
                     listOf(
-                        Triple(AppThemeStyle.LIQUID_GLASS, str.themeLiquidGlass, "Glass"),
-                        Triple(AppThemeStyle.NORMAL, str.themeNormal, "Fast"),
+                        Triple(AppThemeStyle.LIQUID_GLASS, str.themeLiquidGlass, "Cristal"),
+                        Triple(AppThemeStyle.NORMAL, str.themeNormal, "Rápido"),
                         Triple(AppThemeStyle.MATERIAL, str.themeMaterial, "M3"),
                     )
                 }
@@ -1254,7 +1254,7 @@ private fun ForkixRoot(
                     color = ForkixColors.InkPrimary,
                 )
                 Text(
-                    "Installed: v${upd.installedVersion} → New: ${upd.latestVersion}",
+                    "Instalada: v${upd.installedVersion} → Nueva: ${upd.latestVersion}",
                     style = ForkixType.MonoData,
                     color = ForkixColors.InkSecondary,
                 )
@@ -1270,7 +1270,7 @@ private fun ForkixRoot(
                 if (dl.isActiveDownload) {
                     val frac = if (dl is AppInstallProgress.Downloading && dl.totalBytes > 0L) dl.fraction else null
                     WavyDownloadBar(
-                        label = "Downloading ${upd.latestVersion}…",
+                        label = "Descargando ${upd.latestVersion}…",
                         fraction = frac,
                         onCancel = { vm.cancelDownload(upd.app.id) },
                     )

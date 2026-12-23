@@ -137,11 +137,11 @@ class ForkixUnitTest {
         val novaLine = receipt.lines.first { it.appId == "nova-launcher-revanced" }
         val ytLine = receipt.lines.first { it.appId == "youtube-revanced" }
 
-        assertEquals("SAVE $29.99 (ONCE)", novaLine.payoffText)
+        assertEquals("AHORRA $29.99 (ÚNICO)", novaLine.payoffText)
         assertTrue(novaLine.isOneTime)
         assertEquals("NOVA LAUNCHER MORPHE*", novaLine.displayToLabel)
 
-        assertEquals("SAVE $191.88/YR", ytLine.payoffText)
+        assertEquals("AHORRA $191.88/AÑO", ytLine.payoffText)
         assertFalse(ytLine.isOneTime)
         assertEquals("YOUTUBE MORPHE*", ytLine.displayToLabel)
 
@@ -150,7 +150,7 @@ class ForkixUnitTest {
 
         val quoteInr = ReceiptEngine.computeSavingsDetail(prices["nova_launcher"], "INR")
         assertNotNull(quoteInr)
-        assertEquals("SAVE ₹300 (ONCE)", ReceiptEngine.formatSavingsBadge(quoteInr!!.amount, "INR", quoteInr.isOneTime))
+        assertEquals("AHORRA ₹300 (ÚNICO)", ReceiptEngine.formatSavingsBadge(quoteInr!!.amount, "INR", quoteInr.isOneTime))
     }
 
     @Test
@@ -329,6 +329,10 @@ class ForkixUnitTest {
         assertTrue(parsed.any { it.id == "imagetoolbox" })
         assertTrue(parsed.any { it.id == "book-story" })
         assertTrue(parsed.any { it.id == "handset-store" && it.packageName == "com.forkix.app" })
+        assertTrue(parsed.any { it.id == "plavia" && it.packageName == "com.music.plavia" })
+        assertTrue(parsed.any { it.id == "neblixvpn" && it.packageName == "com.neblixvpn.app" })
+        assertTrue(parsed.any { it.id == "baterion" && it.packageName == "com.baterion.app" })
+        assertTrue(parsed.any { it.id == "todovisor" && it.packageName == "com.todovisor" })
     }
 
     @Test
@@ -352,12 +356,13 @@ class ForkixUnitTest {
         assertEquals("com.forkix.app", pinnedSelf!!.app.packageName)
         assertEquals(listOf("brave"), others.map { it.app.id })
 
-        val cfg = FeedbackPromptConfig(id = "v1", enabled = true, minLaunches = 3, endpointUrl = "https://example.org/feedback")
+        val cfg = FeedbackPromptConfig(id = "v1", enabled = true, minLaunches = 3, title = "Enviar comentarios", question = "¿Qué podemos mejorar en FORKIX?")
         assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 2, handledId = "", hasSelfUpdatePrompt = false))
         assertTrue(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 3, handledId = "", hasSelfUpdatePrompt = false))
         assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 4, handledId = "v1", hasSelfUpdatePrompt = false))
         assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg, launchCount = 4, handledId = "", hasSelfUpdatePrompt = true))
-        assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg.copy(endpointUrl = ""), launchCount = 4, handledId = "", hasSelfUpdatePrompt = false))
+        assertFalse(FeedbackGateHelper.shouldShowFeedback(cfg.copy(enabled = false), launchCount = 4, handledId = "", hasSelfUpdatePrompt = false))
+        assertTrue(FeedbackGateHelper.shouldShowFeedback(cfg.copy(endpointUrl = ""), launchCount = 4, handledId = "", hasSelfUpdatePrompt = false))
     }
 
     @Test
@@ -425,11 +430,17 @@ class ForkixUnitTest {
     @Test
     fun catalogSource_prioritizesDecoupledDataRepoAndOffGithubBackupMirror() {
         val mirrors = CatalogSource.mainMirrors
-        assertTrue(mirrors.size >= 4)
-        assertTrue(mirrors[0].contains("sunraku-dev7/handset-data@data"))
-        assertTrue(mirrors[1].contains("raw.githubusercontent.com/sunraku-dev7/handset-data/data"))
-        assertTrue(mirrors.any { it == "https://handset-catalog.handset-store.workers.dev/" })
+        assertTrue(mirrors.size >= 2)
+        assertTrue(mirrors[0].contains("bsolutionrd/Forkix@data"))
+        assertTrue(mirrors.any { it.contains("raw.githubusercontent.com/bsolutionrd/Forkix/data") })
+        assertFalse(mirrors.any { it.contains("sunraku-dev7") })
+        assertFalse(mirrors.any { it.contains("handset-store") })
+        assertFalse(mirrors.any { it.contains("workers.dev") })
         assertEquals(mirrors, CatalogSource.dataMirrors)
+        assertEquals(
+            "https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk",
+            CatalogRepository.DEFAULT_SELF_UPDATE_FALLBACK_URL,
+        )
     }
 
     @Test

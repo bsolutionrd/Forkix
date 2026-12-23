@@ -101,7 +101,7 @@ object ReceiptEngine {
         val converted = CurrencyCatalog.convertFromUsd(usdYearly, currency)
         return SavingsQuote(
             amount = converted,
-            planBasis = "${usdFallback.planBasis} (~converted to $currency)",
+            planBasis = "${usdFallback.planBasis} (~convertido a $currency)",
             isOneTime = usdFallback.oneTime,
         )
     }
@@ -112,12 +112,12 @@ object ReceiptEngine {
 
     fun formatSavingsBadge(amount: Double, currency: String, isOneTime: Boolean): String {
         val money = formatMoney(amount, currency)
-        return if (isOneTime) "SAVE $money (ONCE)" else "SAVE $money/YR"
+        return if (isOneTime) "AHORRA $money (ÚNICO)" else "AHORRA $money/AÑO"
     }
 
     fun formatSavingsInline(amount: Double, currency: String, isOneTime: Boolean): String {
         val money = formatMoney(amount, currency)
-        return if (isOneTime) "Save $money (once)" else "Save $money/yr"
+        return if (isOneTime) "Ahorra $money (único)" else "Ahorra $money/año"
     }
 
     fun formatMoney(amount: Double, currency: String): String =
@@ -199,8 +199,8 @@ object ReceiptEngine {
                     line.copy(
                         yearlySavings = null,
                         isOneTime = false,
-                        basisText = "Estimated for $currency",
-                        payoffText = "AHORRO VARY",
+                        basisText = "Estimado para $currency",
+                        payoffText = "AHORRO VARIABLE",
                     )
                 }
             }
@@ -377,8 +377,8 @@ object ReceiptEngine {
                     isOneTime = computed.isOneTime
                     payoff = formatSavingsBadge(computed.amount, currency, computed.isOneTime)
                 } else {
-                    payoff = "AHORRO VARY"
-                    basis = "Unverified for $currency"
+                    payoff = "AHORRO VARIABLE"
+                    basis = "Sin verificar para $currency"
                 }
             }
 
@@ -407,261 +407,261 @@ object ReceiptEngine {
         if ("youtube" in quiz.selectedApps) {
             addMultiSwap(
                 "youtube", "YOUTUBE", ReceiptLineType.MONEY,
-                listOf("youtube-revanced" to "MORPHE", "newpipe" to "OPEN SOURCE", "pipepipe" to "OPEN SOURCE"),
-                "AD-FREE + SPONSORBLOCK", "Choose Morphe or FOSS", "youtube",
+                listOf("youtube-revanced" to "MORPHE", "newpipe" to "CÓDIGO ABIERTO", "pipepipe" to "CÓDIGO ABIERTO"),
+                "SIN ANUNCIOS + SPONSORBLOCK", "Elige Morphe o código abierto", "youtube",
             )
         }
         if ("yt_music" in quiz.selectedApps) {
             addMultiSwap(
                 "yt_music", "YOUTUBE MUSIC", ReceiptLineType.MONEY,
-                listOf("yt-music-revanced" to "MORPHE", "outertune" to "OPEN SOURCE", "metrolist" to "OPEN SOURCE", "simpmusic" to "OPEN SOURCE"),
-                "AD-FREE + BACKGROUND", "Choose Morphe or FOSS", "yt_music",
+                listOf("yt-music-revanced" to "MORPHE", "outertune" to "CÓDIGO ABIERTO", "metrolist" to "CÓDIGO ABIERTO", "simpmusic" to "CÓDIGO ABIERTO"),
+                "SIN ANUNCIOS + SEGUNDO PLANO", "Elige Morphe o código abierto", "yt_music",
             )
         }
         if ("spotify" in quiz.selectedApps || "jiosaavn" in quiz.selectedApps) {
             addMultiSwap(
                 "spotify", if ("jiosaavn" in quiz.selectedApps) "JIOSAAVN" else "SPOTIFY", ReceiptLineType.MONEY,
-                listOf("yt-music-revanced" to "MORPHE", "outertune" to "OPEN SOURCE", "metrolist" to "OPEN SOURCE", "spotube" to "OPEN SOURCE", "simpmusic" to "OPEN SOURCE"),
-                "ZERO AUDIO ADS", "Choose Morphe or FOSS", "spotify",
+                listOf("yt-music-revanced" to "MORPHE", "outertune" to "CÓDIGO ABIERTO", "metrolist" to "CÓDIGO ABIERTO", "spotube" to "CÓDIGO ABIERTO", "simpmusic" to "CÓDIGO ABIERTO"),
+                "SIN ANUNCIOS DE AUDIO", "Elige Morphe o código abierto", "spotify",
             )
         }
         if ("apple_music" in quiz.selectedApps) {
             addMultiSwap(
                 "apple_music", "APPLE MUSIC", ReceiptLineType.MONEY,
-                listOf("yt-music-revanced" to "MORPHE", "outertune" to "OPEN SOURCE", "metrolist" to "OPEN SOURCE"),
-                "NO SUB NEEDED", "Choose Morphe or FOSS", "apple_music",
+                listOf("yt-music-revanced" to "MORPHE", "outertune" to "CÓDIGO ABIERTO", "metrolist" to "CÓDIGO ABIERTO"),
+                "SIN SUSCRIPCIÓN", "Elige Morphe o código abierto", "apple_music",
             )
         }
         if ("audible" in quiz.selectedApps) {
             addMultiSwap(
                 "audible", "AUDIBLE", ReceiptLineType.MONEY,
-                listOf("voice" to "OPEN SOURCE", "antennapod" to "OPEN SOURCE"),
-                "OFFLINE AUDIOBOOKS", "Código abierto", "audible",
+                listOf("voice" to "CÓDIGO ABIERTO", "antennapod" to "CÓDIGO ABIERTO"),
+                "AUDIOLIBROS SIN CONEXIÓN", "Código abierto", "audible",
             )
         }
         if ("poweramp" in quiz.selectedApps) {
             addMultiSwap(
                 "poweramp", "POWERAMP PRO", ReceiptLineType.MONEY,
-                listOf("auxio" to "OPEN SOURCE"),
-                "MATERIAL LOCAL PLAYER", "Código abierto", "poweramp",
+                listOf("auxio" to "CÓDIGO ABIERTO"),
+                "REPRODUCTOR LOCAL MATERIAL", "Código abierto", "poweramp",
             )
         }
         if ("netflix" in quiz.selectedApps) {
             addMultiSwap(
                 "netflix", "NETFLIX", ReceiptLineType.MONEY,
-                listOf("stremio-android" to "OPEN SOURCE", "cloudstream" to "OPEN SOURCE", "watchwave" to "COMMUNITY", "findroid" to "OPEN SOURCE", "jellyfin-android" to "OPEN SOURCE", "kodi" to "OPEN SOURCE"),
-                "STREAM WITHOUT SUBS", "Open-source streaming", "netflix",
+                listOf("stremio-android" to "CÓDIGO ABIERTO", "cloudstream" to "CÓDIGO ABIERTO", "watchwave" to "COMUNIDAD", "findroid" to "CÓDIGO ABIERTO", "jellyfin-android" to "CÓDIGO ABIERTO", "kodi" to "CÓDIGO ABIERTO"),
+                "STREAMING SIN SUSCRIPCIÓN", "Streaming de código abierto", "netflix",
             )
         }
         if ("prime_video" in quiz.selectedApps) {
             addMultiSwap(
                 "prime_video", "PRIME VIDEO", ReceiptLineType.MONEY,
-                listOf("stremio-android" to "OPEN SOURCE", "cloudstream" to "OPEN SOURCE", "watchwave" to "COMMUNITY", "findroid" to "OPEN SOURCE", "jellyfin-android" to "OPEN SOURCE", "kodi" to "OPEN SOURCE"),
-                "OWN YOUR LIBRARY", "Open-source streaming", "prime_video",
+                listOf("stremio-android" to "CÓDIGO ABIERTO", "cloudstream" to "CÓDIGO ABIERTO", "watchwave" to "COMUNIDAD", "findroid" to "CÓDIGO ABIERTO", "jellyfin-android" to "CÓDIGO ABIERTO", "kodi" to "CÓDIGO ABIERTO"),
+                "TU BIBLIOTECA, TUYA", "Streaming de código abierto", "prime_video",
             )
         }
         if ("hotstar" in quiz.selectedApps) {
             addMultiSwap(
                 "hotstar", "JIOHOTSTAR", ReceiptLineType.MONEY,
-                listOf("cloudstream" to "OPEN SOURCE", "stremio-android" to "OPEN SOURCE", "watchwave" to "COMMUNITY", "kodi" to "OPEN SOURCE"),
-                "STREAMS & LIVE CHANNELS", "Open-source streaming", "hotstar",
+                listOf("cloudstream" to "CÓDIGO ABIERTO", "stremio-android" to "CÓDIGO ABIERTO", "watchwave" to "COMUNIDAD", "kodi" to "CÓDIGO ABIERTO"),
+                "STREAMING Y CANALES EN VIVO", "Streaming de código abierto", "hotstar",
             )
         }
         if ("sonyliv" in quiz.selectedApps) {
             addMultiSwap(
                 "sonyliv", "SONYLIV", ReceiptLineType.MONEY,
-                listOf("cloudstream" to "OPEN SOURCE", "kodi" to "OPEN SOURCE"),
-                "STREAMS WITHOUT SUBS", "Open-source streaming", "sonyliv",
+                listOf("cloudstream" to "CÓDIGO ABIERTO", "kodi" to "CÓDIGO ABIERTO"),
+                "STREAMING SIN SUSCRIPCIÓN", "Streaming de código abierto", "sonyliv",
             )
         }
         if ("zee5" in quiz.selectedApps) {
             addMultiSwap(
                 "zee5", "ZEE5", ReceiptLineType.MONEY,
-                listOf("cloudstream" to "OPEN SOURCE", "kodi" to "OPEN SOURCE"),
-                "STREAMS WITHOUT SUBS", "Open-source streaming", "zee5",
+                listOf("cloudstream" to "CÓDIGO ABIERTO", "kodi" to "CÓDIGO ABIERTO"),
+                "STREAMING SIN SUSCRIPCIÓN", "Streaming de código abierto", "zee5",
             )
         }
         if ("crunchyroll" in quiz.selectedApps) {
             addMultiSwap(
                 "crunchyroll", "CRUNCHYROLL", ReceiptLineType.MONEY,
-                listOf("dantotsu" to "OPEN SOURCE", "aniyomi" to "OPEN SOURCE"),
-                "AD-FREE ANIME · FREE", "Open-source anime", "crunchyroll",
+                listOf("dantotsu" to "CÓDIGO ABIERTO", "aniyomi" to "CÓDIGO ABIERTO"),
+                "ANIME SIN ANUNCIOS · GRATIS", "Anime de código abierto", "crunchyroll",
             )
         }
         if ("twitch" in quiz.selectedApps) {
             addMultiSwap(
                 "twitch", "TWITCH", ReceiptLineType.PRIVACY,
-                listOf("xtra" to "OPEN SOURCE"),
-                "AD-FREE STREAMS · BTTV", "Código abierto",
+                listOf("xtra" to "CÓDIGO ABIERTO"),
+                "STREAMING SIN ANUNCIOS · BTTV", "Código abierto",
             )
         }
         if ("chatgpt" in quiz.selectedApps) {
             addMultiSwap(
                 "chatgpt", "CHATGPT", ReceiptLineType.MONEY,
-                listOf("pocketpal-ai" to "OPEN SOURCE"),
-                "PRIVATE LOCAL AI", "Código abierto", "chatgpt",
+                listOf("pocketpal-ai" to "CÓDIGO ABIERTO"),
+                "IA LOCAL PRIVADA", "Código abierto", "chatgpt",
             )
         }
         if ("claude" in quiz.selectedApps) {
             addMultiSwap(
                 "claude", "CLAUDE", ReceiptLineType.MONEY,
-                listOf("pocketpal-ai" to "OPEN SOURCE"),
-                "PRIVATE LOCAL AI", "Código abierto", "claude",
+                listOf("pocketpal-ai" to "CÓDIGO ABIERTO"),
+                "IA LOCAL PRIVADA", "Código abierto", "claude",
             )
         }
         if ("gemini" in quiz.selectedApps) {
             addMultiSwap(
                 "gemini", "GEMINI", ReceiptLineType.MONEY,
-                listOf("pocketpal-ai" to "OPEN SOURCE"),
-                "PRIVATE LOCAL AI", "Código abierto", "gemini",
+                listOf("pocketpal-ai" to "CÓDIGO ABIERTO"),
+                "IA LOCAL PRIVADA", "Código abierto", "gemini",
             )
         }
         if ("canva" in quiz.selectedApps) {
             addMultiSwap(
                 "canva", "CANVA", ReceiptLineType.MONEY,
-                listOf("imagetoolbox" to "OPEN SOURCE"),
-                "NO SUB DESIGN TOOLS", "Código abierto", "canva",
+                listOf("imagetoolbox" to "CÓDIGO ABIERTO"),
+                "DISEÑO SIN SUSCRIPCIÓN", "Código abierto", "canva",
             )
         }
         if ("wps_office" in quiz.selectedApps) {
             addMultiSwap(
                 "wps_office", "WPS OFFICE", ReceiptLineType.MONEY,
-                listOf("wps-office" to "MORPHE", "libreon" to "OPEN SOURCE", "fadocx" to "OPEN SOURCE"),
-                "UNLOCK PRO · NO ADS", "Choose Morphe or Libreon", "wps_office",
+                listOf("wps-office" to "MORPHE", "libreon" to "CÓDIGO ABIERTO", "fadocx" to "CÓDIGO ABIERTO"),
+                "PRO DESBLOQUEADO · SIN ANUNCIOS", "Elige Morphe o Libreon", "wps_office",
             )
         }
         if ("truecaller" in quiz.selectedApps) {
             addMultiSwap(
                 "truecaller", "TRUECALLER", ReceiptLineType.MONEY,
-                listOf("trucaller-revanced" to "MORPHE", "spamblocker" to "OPEN SOURCE", "fossify-contacts" to "OPEN SOURCE"),
-                "NO CONTACT HARVESTING", "Choose Morphe or FOSS", "truecaller",
+                listOf("trucaller-revanced" to "MORPHE", "spamblocker" to "CÓDIGO ABIERTO", "fossify-contacts" to "CÓDIGO ABIERTO"),
+                "SIN RECOLECTAR CONTACTOS", "Elige Morphe o código abierto", "truecaller",
             )
         }
         if ("smart_launcher" in quiz.selectedApps) {
             addMultiSwap(
                 "smart_launcher", "SMART LAUNCHER 6", ReceiptLineType.MONEY,
-                listOf("smart-launcher-revanced" to "MORPHE", "app.lawnchair" to "OPEN SOURCE", "kvaesitso" to "OPEN SOURCE"),
-                "PRO UNLOCK · AD-FREE", "Choose Morphe or FOSS", "smart_launcher",
+                listOf("smart-launcher-revanced" to "MORPHE", "app.lawnchair" to "CÓDIGO ABIERTO", "kvaesitso" to "CÓDIGO ABIERTO"),
+                "PRO DESBLOQUEADO · SIN ANUNCIOS", "Elige Morphe o código abierto", "smart_launcher",
             )
         }
         if ("nova_launcher" in quiz.selectedApps) {
             addMultiSwap(
                 "nova_launcher", "NOVA LAUNCHER PRIME", ReceiptLineType.MONEY,
-                listOf("nova-launcher-revanced" to "MORPHE", "app.lawnchair" to "OPEN SOURCE", "kvaesitso" to "OPEN SOURCE"),
-                "PRIME UNLOCK · NO TRACKERS", "Choose Morphe or FOSS", "nova_launcher",
+                listOf("nova-launcher-revanced" to "MORPHE", "app.lawnchair" to "CÓDIGO ABIERTO", "kvaesitso" to "CÓDIGO ABIERTO"),
+                "PRIME DESBLOQUEADO · SIN RASTREADORES", "Elige Morphe o código abierto", "nova_launcher",
             )
         }
         if ("niagara" in quiz.selectedApps) {
             addMultiSwap(
                 "niagara", "NIAGARA LAUNCHER", ReceiptLineType.MONEY,
-                listOf("niagara-revanced" to "MORPHE", "kvaesitso" to "OPEN SOURCE", "app.lawnchair" to "OPEN SOURCE"),
-                "PRO UNLOCK · NO UPSELL", "Choose Morphe or FOSS", "niagara",
+                listOf("niagara-revanced" to "MORPHE", "kvaesitso" to "CÓDIGO ABIERTO", "app.lawnchair" to "CÓDIGO ABIERTO"),
+                "PRO DESBLOQUEADO · SIN VENTA EXTRA", "Elige Morphe o código abierto", "niagara",
             )
         }
         if ("duolingo" in quiz.selectedApps) {
             addMultiSwap(
                 "duolingo", "DUOLINGO", ReceiptLineType.MONEY,
-                listOf("duolingo-revanced" to "MORPHE", "com.ichi2.anki" to "OPEN SOURCE"),
-                "SUPER UNLOCKED", "Choose Morphe or FOSS", "duolingo",
+                listOf("duolingo-revanced" to "MORPHE", "com.ichi2.anki" to "CÓDIGO ABIERTO"),
+                "SUPER DESBLOQUEADO", "Elige Morphe o código abierto", "duolingo",
             )
         }
         if ("photomath" in quiz.selectedApps) {
             addMultiSwap(
                 "photomath", "PHOTOMATH", ReceiptLineType.MONEY,
                 listOf("photomath-revanced" to "MORPHE"),
-                "PLUS UNLOCKED", "Morphe Patch", "photomath",
+                "PLUS DESBLOQUEADO", "Parche Morphe", "photomath",
             )
         }
         if ("lightroom" in quiz.selectedApps) {
             addMultiSwap(
                 "lightroom", "LIGHTROOM", ReceiptLineType.MONEY,
-                listOf("lightroom-revanced" to "MORPHE", "imagetoolbox" to "OPEN SOURCE"),
-                "PRO EDITING · NO SUB", "Choose Morphe or FOSS", "lightroom",
+                listOf("lightroom-revanced" to "MORPHE", "imagetoolbox" to "CÓDIGO ABIERTO"),
+                "EDICIÓN PRO · SIN SUSCRIPCIÓN", "Elige Morphe o código abierto", "lightroom",
             )
         }
         if ("strava" in quiz.selectedApps) {
             addMultiSwap(
                 "strava", "STRAVA", ReceiptLineType.MONEY,
-                listOf("strava-revanced" to "MORPHE", "opentracks" to "OPEN SOURCE", "fitotrack" to "OPEN SOURCE", "runnerup" to "OPEN SOURCE"),
-                "PRO STATS · PRIVATE GPS", "Choose Morphe or FOSS", "strava",
+                listOf("strava-revanced" to "MORPHE", "opentracks" to "CÓDIGO ABIERTO", "fitotrack" to "CÓDIGO ABIERTO", "runnerup" to "CÓDIGO ABIERTO"),
+                "ESTADÍSTICAS PRO · GPS PRIVADO", "Elige Morphe o código abierto", "strava",
             )
         }
         if ("hevy" in quiz.selectedApps) {
             addMultiSwap(
                 "hevy", "HEVY", ReceiptLineType.MONEY,
-                listOf("hevy-revanced" to "MORPHE", "fitotrack" to "OPEN SOURCE"),
-                "PRO WORKOUTS · NO SUB", "Choose Morphe or FOSS", "hevy",
+                listOf("hevy-revanced" to "MORPHE", "fitotrack" to "CÓDIGO ABIERTO"),
+                "ENTRENOS PRO · SIN SUSCRIPCIÓN", "Elige Morphe o código abierto", "hevy",
             )
         }
         if ("camscanner" in quiz.selectedApps || "adobe_scan" in quiz.selectedApps) {
             addMultiSwap(
                 "camscanner", if ("adobe_scan" in quiz.selectedApps) "ADOBE SCAN" else "CAMSCANNER", ReceiptLineType.MONEY,
-                listOf("camscanner-revanced" to "MORPHE", "oss-documentscanner" to "OPEN SOURCE", "makeacopy" to "OPEN SOURCE"),
-                "OFFLINE OCR PDF · NO SUB", "Choose Morphe or FOSS",
+                listOf("camscanner-revanced" to "MORPHE", "oss-documentscanner" to "CÓDIGO ABIERTO", "makeacopy" to "CÓDIGO ABIERTO"),
+                "OCR PDF SIN CONEXIÓN · SIN SUSCRIPCIÓN", "Elige Morphe o código abierto",
                 if ("adobe_scan" in quiz.selectedApps) "adobe_scan" else "camscanner",
             )
         }
         if ("ticktick" in quiz.selectedApps) {
             addMultiSwap(
                 "ticktick", "TICKTICK", ReceiptLineType.MONEY,
-                listOf("ticktick-revanced" to "MORPHE", "tasks-org" to "OPEN SOURCE", "super-productivity" to "OPEN SOURCE", "loop-habit-tracker" to "OPEN SOURCE"),
-                "PRO TASKS · NO SUB", "Choose Morphe or FOSS", "ticktick",
+                listOf("ticktick-revanced" to "MORPHE", "tasks-org" to "CÓDIGO ABIERTO", "super-productivity" to "CÓDIGO ABIERTO", "loop-habit-tracker" to "CÓDIGO ABIERTO"),
+                "TAREAS PRO · SIN SUSCRIPCIÓN", "Elige Morphe o código abierto", "ticktick",
             )
         }
         if ("xodo" in quiz.selectedApps) {
             addMultiSwap(
                 "xodo", "XODO PDF", ReceiptLineType.MONEY,
-                listOf("xodo-revanced" to "MORPHE", "mj-pdf" to "OPEN SOURCE", "librera-reader" to "OPEN SOURCE", "koreader" to "OPEN SOURCE"),
-                "PRO TOOLS · NO PAYWALL", "Choose Morphe or FOSS", "xodo",
+                listOf("xodo-revanced" to "MORPHE", "mj-pdf" to "CÓDIGO ABIERTO", "librera-reader" to "CÓDIGO ABIERTO", "koreader" to "CÓDIGO ABIERTO"),
+                "HERRAMIENTAS PRO · SIN MURO DE PAGO", "Elige Morphe o código abierto", "xodo",
             )
         }
         if ("ynab" in quiz.selectedApps) {
             addMultiSwap(
-                "ynab", "YNAB / BUDGET", ReceiptLineType.MONEY,
-                listOf("cashew" to "OPEN SOURCE"),
-                "PRIVATE EXPENSE TRACKER", "Código abierto", "ynab",
+                "ynab", "YNAB / PRESUPUESTO", ReceiptLineType.MONEY,
+                listOf("cashew" to "CÓDIGO ABIERTO"),
+                "GASTOS PRIVADOS", "Código abierto", "ynab",
             )
         }
         if ("moon_reader" in quiz.selectedApps) {
             addMultiSwap(
                 "moon_reader", "MOON+ / READERA PRO", ReceiptLineType.MONEY,
-                listOf("koreader" to "OPEN SOURCE", "librera-reader" to "OPEN SOURCE"),
-                "PRO EBOOK TOOLS · FREE", "Código abierto", "moon_reader",
+                listOf("koreader" to "CÓDIGO ABIERTO", "librera-reader" to "CÓDIGO ABIERTO"),
+                "EBOOKS PRO · GRATIS", "Código abierto", "moon_reader",
             )
         }
         if ("tasker" in quiz.selectedApps) {
             addMultiSwap(
                 "tasker", "TASKER PRO", ReceiptLineType.MONEY,
                 listOf("tasker-revanced" to "MORPHE"),
-                "PRO AUTOMATION", "Morphe Patch", "tasker",
+                "AUTOMATIZACIÓN PRO", "Parche Morphe", "tasker",
             )
         }
         if ("macrodroid" in quiz.selectedApps) {
             addMultiSwap(
                 "macrodroid", "MACRODROID PRO", ReceiptLineType.MONEY,
                 listOf("macrodroid-revanced" to "MORPHE"),
-                "PRO AUTOMATION", "Morphe Patch", "macrodroid",
+                "AUTOMATIZACIÓN PRO", "Parche Morphe", "macrodroid",
             )
         }
         if ("solid_explorer" in quiz.selectedApps) {
             addMultiSwap(
                 "solid_explorer", "SOLID EXPLORER PRO", ReceiptLineType.MONEY,
-                listOf("soild-explorer-revanced" to "MORPHE", "material-files" to "OPEN SOURCE", "amaze-file-manager" to "OPEN SOURCE", "fossify-file-manager" to "OPEN SOURCE"),
-                "FULL UNLOCK · AD-FREE FILES", "Choose Morphe or FOSS", "solid_explorer",
+                listOf("soild-explorer-revanced" to "MORPHE", "material-files" to "CÓDIGO ABIERTO", "amaze-file-manager" to "CÓDIGO ABIERTO", "fossify-file-manager" to "CÓDIGO ABIERTO"),
+                "DESBLOQUEO TOTAL · ARCHIVOS SIN ANUNCIOS", "Elige Morphe o código abierto", "solid_explorer",
             )
         }
         if ("fx_explorer" in quiz.selectedApps) {
             addMultiSwap(
                 "fx_explorer", "FX FILE EXPLORER+", ReceiptLineType.MONEY,
-                listOf("fx-file-explorer-indrastorms" to "MORPHE", "material-files" to "OPEN SOURCE", "amaze-file-manager" to "OPEN SOURCE", "fossify-file-manager" to "OPEN SOURCE"),
-                "PLUS KEY · AD-FREE FILES", "Choose Morphe or FOSS", "fx_explorer",
+                listOf("fx-file-explorer-indrastorms" to "MORPHE", "material-files" to "CÓDIGO ABIERTO", "amaze-file-manager" to "CÓDIGO ABIERTO", "fossify-file-manager" to "CÓDIGO ABIERTO"),
+                "CLAVE PLUS · ARCHIVOS SIN ANUNCIOS", "Elige Morphe o código abierto", "fx_explorer",
             )
         }
         if ("file_manager" in quiz.selectedApps) {
             addMultiSwap(
-                "file_manager", "ARCHIVE / FILE TOOL", ReceiptLineType.PRIVACY,
-                listOf("rar-revanced" to "MORPHE", "material-files" to "OPEN SOURCE", "amaze-file-manager" to "OPEN SOURCE", "fossify-file-manager" to "OPEN SOURCE"),
-                "AD-FREE FILES & ARCHIVES", "Choose Morphe or FOSS",
+                "file_manager", "ARCHIVOS / COMPRIMIDOS", ReceiptLineType.PRIVACY,
+                listOf("rar-revanced" to "MORPHE", "material-files" to "CÓDIGO ABIERTO", "amaze-file-manager" to "CÓDIGO ABIERTO", "fossify-file-manager" to "CÓDIGO ABIERTO"),
+                "ARCHIVOS Y COMPRIMIDOS SIN ANUNCIOS", "Elige Morphe o código abierto",
             )
         }
 
@@ -669,102 +669,102 @@ object ReceiptEngine {
         when (quiz.browser) {
             "chrome" -> addMultiSwap(
                 "chrome", "CHROME", ReceiptLineType.PRIVACY,
-                listOf("brave" to "RECOMMENDED", "cromite" to "OPEN SOURCE", "ironfox" to "OPEN SOURCE"),
-                "NO AD TRACKING", "Choose Browser",
+                listOf("brave" to "RECOMENDADA", "cromite" to "CÓDIGO ABIERTO", "ironfox" to "CÓDIGO ABIERTO"),
+                "SIN RASTREO PUBLICITARIO", "Elige navegador",
             )
             "samsung" -> addMultiSwap(
                 "samsung", "SAMSUNG BROWSER", ReceiptLineType.PRIVACY,
-                listOf("cromite" to "RECOMMENDED", "brave" to "RECOMMENDED", "ironfox" to "OPEN SOURCE"),
-                "ADBLOCK + ANTI-FINGERPRINT", "Choose Browser",
+                listOf("cromite" to "RECOMENDADA", "brave" to "RECOMENDADA", "ironfox" to "CÓDIGO ABIERTO"),
+                "BLOQUEO DE ANUNCIOS + ANTI-HUELLA", "Elige navegador",
             )
             "edge" -> addMultiSwap(
                 "edge", "EDGE", ReceiptLineType.PRIVACY,
-                listOf("brave" to "RECOMMENDED", "cromite" to "OPEN SOURCE", "ironfox" to "OPEN SOURCE"),
-                "NO TELEMETRY SIDEBARS", "Choose Browser",
+                listOf("brave" to "RECOMENDADA", "cromite" to "CÓDIGO ABIERTO", "ironfox" to "CÓDIGO ABIERTO"),
+                "SIN BARRAS DE TELEMETRÍA", "Elige navegador",
             )
         }
         if ("instagram" in quiz.selectedApps) {
             addMultiSwap(
                 "instagram", "INSTAGRAM", ReceiptLineType.PRIVACY,
-                listOf("instagram-piko" to "MORPHE", "rethink-app" to "FIREWALL"),
-                "AD-FREE FEED · TRACKERS BLOCKED", "Choose Morphe or Firewall",
+                listOf("instagram-piko" to "MORPHE", "rethink-app" to "CORTAFUEGOS"),
+                "FEED SIN ANUNCIOS · RASTREADORES BLOQUEADOS", "Elige Morphe o cortafuegos",
             )
         }
         if ("facebook" in quiz.selectedApps) {
             addMultiSwap(
                 "facebook", "FACEBOOK", ReceiptLineType.PRIVACY,
-                listOf("facebook-revanced" to "MORPHE", "nobook" to "OPEN SOURCE"),
-                "AD-FREE · NO TRACKERS", "Choose Morphe or FOSS",
+                listOf("facebook-revanced" to "MORPHE", "nobook" to "CÓDIGO ABIERTO"),
+                "SIN ANUNCIOS · SIN RASTREADORES", "Elige Morphe o código abierto",
             )
         }
         if ("reddit" in quiz.selectedApps) {
             addMultiSwap(
                 "reddit", "REDDIT", ReceiptLineType.PRIVACY,
-                listOf("reddit-revanced" to "MORPHE", "ml.docilealligator.infinityforreddit" to "OPEN SOURCE"),
-                "AD-FREE FEED · NO NAGS", "Choose Morphe or FOSS",
+                listOf("reddit-revanced" to "MORPHE", "ml.docilealligator.infinityforreddit" to "CÓDIGO ABIERTO"),
+                "FEED SIN ANUNCIOS · SIN AVISOS", "Elige Morphe o código abierto",
             )
         }
         if ("pinterest" in quiz.selectedApps) {
             addMultiSwap(
                 "pinterest", "PINTEREST", ReceiptLineType.PRIVACY,
-                listOf("pinterest-morphe" to "MORPHE", "rethink-app" to "FIREWALL"),
-                "NO SPONSORED PINS", "Choose Morphe or Firewall",
+                listOf("pinterest-morphe" to "MORPHE", "rethink-app" to "CORTAFUEGOS"),
+                "SIN PINES PATROCINADOS", "Elige Morphe o cortafuegos",
             )
         }
         if ("twitter" in quiz.selectedApps) {
             addMultiSwap(
                 "twitter", "X / TWITTER", ReceiptLineType.PRIVACY,
-                listOf("twitter-revanced" to "PIKO", "bluesky" to "OPEN SOURCE", "pachli" to "OPEN SOURCE", "mastodon" to "OPEN SOURCE"),
-                "PIKO AD-FREE · OPEN FEEDS", "Choose Piko or FOSS",
+                listOf("twitter-revanced" to "PIKO", "bluesky" to "CÓDIGO ABIERTO", "pachli" to "CÓDIGO ABIERTO", "mastodon" to "CÓDIGO ABIERTO"),
+                "PIKO SIN ANUNCIOS · FEEDS ABIERTOS", "Elige Piko o código abierto",
             )
         }
         if ("tiktok" in quiz.selectedApps) {
             addMultiSwap(
                 "tiktok", "TIKTOK", ReceiptLineType.PRIVACY,
-                listOf("tiktok-revanced" to "MORPHE", "rethink-app" to "FIREWALL"),
-                "NO ADS OR WATERMARKS", "Choose Morphe or Firewall",
+                listOf("tiktok-revanced" to "MORPHE", "rethink-app" to "CORTAFUEGOS"),
+                "SIN ANUNCIOS NI MARCAS DE AGUA", "Elige Morphe o cortafuegos",
             )
         }
         if ("discord" in quiz.selectedApps) {
             addMultiSwap(
                 "discord", "DISCORD", ReceiptLineType.PRIVACY,
-                listOf("discord-revanced" to "MORPHE", "rethink-app" to "FIREWALL"),
-                "MORPHE PATCHES · CLEANER", "Choose Morphe or Firewall",
+                listOf("discord-revanced" to "MORPHE", "rethink-app" to "CORTAFUEGOS"),
+                "PARCHES MORPHE · MÁS LIMPIO", "Elige Morphe o cortafuegos",
             )
         }
         if ("whatsapp" in quiz.selectedApps) {
             addMultiSwap(
                 "whatsapp", "WHATSAPP", ReceiptLineType.PRIVACY,
-                listOf("signal-android" to "OPEN SOURCE", "telegram-revanced" to "MORPHE", "io.element.android.x" to "OPEN SOURCE"),
-                "E2E PRIVATE MESSAGING", "Choose FOSS or Morphe",
+                listOf("signal-android" to "CÓDIGO ABIERTO", "telegram-revanced" to "MORPHE", "io.element.android.x" to "CÓDIGO ABIERTO"),
+                "MENSAJERÍA PRIVADA E2E", "Elige código abierto o Morphe",
             )
         }
         if ("google_photos" in quiz.selectedApps) {
             addMultiSwap(
                 "google_photos", "GOOGLE PHOTOS", ReceiptLineType.PRIVACY,
-                listOf("google-photos-revanced" to "MORPHE", "io.ente.photos.independent" to "OPEN SOURCE", "app.alextran.immich" to "OPEN SOURCE"),
-                "E2E OR UNLIMITED BACKUP", "Choose Morphe or FOSS",
+                listOf("google-photos-revanced" to "MORPHE", "io.ente.photos.independent" to "CÓDIGO ABIERTO", "app.alextran.immich" to "CÓDIGO ABIERTO"),
+                "COPIA E2E O ILIMITADA", "Elige Morphe o código abierto",
             )
         }
         if ("gmail" in quiz.selectedApps) {
             addMultiSwap(
                 "gmail", "GMAIL", ReceiptLineType.PRIVACY,
-                listOf("proton-mail-revanced" to "MORPHE", "tutanota" to "OPEN SOURCE", "thunderbird-android" to "OPEN SOURCE", "fairemail" to "OPEN SOURCE"),
-                "ENCRYPTED · NO AD TRACKING", "Choose Morphe or FOSS",
+                listOf("proton-mail-revanced" to "MORPHE", "tutanota" to "CÓDIGO ABIERTO", "thunderbird-android" to "CÓDIGO ABIERTO", "fairemail" to "CÓDIGO ABIERTO"),
+                "CIFRADO · SIN RASTREO PUBLICITARIO", "Elige Morphe o código abierto",
             )
         }
         if ("google_drive" in quiz.selectedApps) {
             addMultiSwap(
                 "google_drive", "GOOGLE DRIVE & DOCS", ReceiptLineType.PRIVACY,
-                listOf("nextcloud" to "OPEN SOURCE", "libreon" to "OPEN SOURCE", "cryptomator" to "OPEN SOURCE"),
-                "PRIVATE CLOUD & LOCAL DOCS", "Código abierto",
+                listOf("nextcloud" to "CÓDIGO ABIERTO", "libreon" to "CÓDIGO ABIERTO", "cryptomator" to "CÓDIGO ABIERTO"),
+                "NUBE PRIVADA Y DOCUMENTOS LOCALES", "Código abierto",
             )
         }
         if ("google_maps" in quiz.selectedApps) {
             addMultiSwap(
                 "google_maps", "GOOGLE MAPS", ReceiptLineType.PRIVACY,
-                listOf("organic-maps" to "OPEN SOURCE", "mapy-revanced" to "MORPHE"),
-                "OFFLINE · ZERO TRACKING", "Choose FOSS or Morphe",
+                listOf("organic-maps" to "CÓDIGO ABIERTO", "mapy-revanced" to "MORPHE"),
+                "SIN CONEXIÓN · CERO RASTREO", "Elige código abierto o Morphe",
             )
         }
 
@@ -787,7 +787,7 @@ object ReceiptEngine {
         val pool = diagnoses[diagKey].orEmpty()
         val seed = "${quiz.brand}|${quiz.browser}|${quiz.selectedApps.sorted().joinToString(",")}|$alreadyUpgradedCount"
         val totalTrackers = lines.sumOf { it.trackersAvoided }
-        val diag = if (pool.isNotEmpty()) pool[abs(seed.hashCode()) % pool.size] else "Time to reclaim your phone."
+        val diag = if (pool.isNotEmpty()) pool[abs(seed.hashCode()) % pool.size] else "Es momento de recuperar tu teléfono."
 
         return ReceiptResult(
             lines = lines,
@@ -825,9 +825,9 @@ object ReceiptEngine {
             val payoff = if (computed != null) {
                 formatSavingsBadge(computed.amount, currency, computed.isOneTime)
             } else if (type == ReceiptLineType.PRIVACY) {
-                "PRIVACY UPGRADE"
+                "MEJORA DE PRIVACIDAD"
             } else {
-                "AD-FREE"
+                "SIN ANUNCIOS"
             }
             val trackerKey = key
                 ?: TRACKER_SDK_COUNTS.keys.firstOrNull { k ->
@@ -838,7 +838,7 @@ object ReceiptEngine {
             ReceiptLine(
                 triggerKey = app.id,
                 appId = app.id,
-                fromLabel = app.replacesLabel.ifBlank { "LEGACY APP" }.uppercase(Locale.ROOT),
+                fromLabel = app.replacesLabel.ifBlank { "APP ANTERIOR" }.uppercase(Locale.ROOT),
                 toLabel = app.name.removeSuffix("*").uppercase(Locale.ROOT),
                 type = type,
                 payoffText = payoff,
@@ -867,7 +867,7 @@ object ReceiptEngine {
         }
         val pool = diagnoses[diagKey].orEmpty()
         val seed = planApps.joinToString(",") { it.id }
-        val diag = if (pool.isNotEmpty()) pool[abs(seed.hashCode()) % pool.size] else "Your current upgrade plan."
+        val diag = if (pool.isNotEmpty()) pool[abs(seed.hashCode()) % pool.size] else "Tu plan de mejora actual."
 
         return ReceiptResult(
             lines = lines,

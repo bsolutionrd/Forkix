@@ -144,7 +144,7 @@ fun ThermalReceiptOverlay(
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = if (receipt.includeUnofficialInTotal) "* UNOFFICIAL IN TOTAL: ON" else "* UNOFFICIAL IN TOTAL: OFF",
+                            text = if (receipt.includeUnofficialInTotal) "* NO OFICIALES EN EL TOTAL: SÍ" else "* NO OFICIALES EN EL TOTAL: NO",
                             style = ForkixType.Telemetry.copy(fontSize = 9.5.sp),
                             color = ForkixColors.TrustUnofficial,
                         )
@@ -220,7 +220,7 @@ fun ThermalReceiptOverlay(
                     )
                     if (receipt.totalSavedYearly > 0.0 || receipt.totalTrackersAvoided > 0) {
                         val headlineLabel = if (receipt.hasOneTimeSavings) "AHORRO ESTIMADO DEL PRIMER AÑO" else "AHORRO ESTIMADO"
-                        val suffix = if (receipt.hasOneTimeSavings) "" else "/YR"
+                        val suffix = if (receipt.hasOneTimeSavings) "" else "/AÑO"
                         val usdEquiv = if (!receipt.currency.equals("USD", true) && receipt.totalSavedYearly > 0.0) {
                             ReceiptEngine.computeUsdTotal(receipt, prices)
                         } else 0.0
@@ -286,7 +286,7 @@ fun ThermalReceiptOverlay(
                                 )
                                 val subParts = buildList {
                                     line.basisText?.let { add(it) }
-                                    if (line.trackersAvoided > 0) add("avoids ${line.trackersAvoided}+ trackers")
+                                    if (line.trackersAvoided > 0) add("evita ${line.trackersAvoided}+ rastreadores")
                                 }
                                 if (subParts.isNotEmpty()) {
                                     Text(
@@ -314,14 +314,14 @@ fun ThermalReceiptOverlay(
                             color = ForkixColors.PaperInk,
                         )
                         Text(
-                            text = "${receipt.totalTrackersAvoided}+ AD & TELEMETRY SDKs",
+                            text = "${receipt.totalTrackersAvoided}+ SDK DE ANUNCIOS Y TELEMETRÍA",
                             style = ForkixType.ReceiptBody.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
                             color = Color(0xFF15803D),
                         )
                     }
                 }
 
-                val footerSuffix = if (receipt.hasOneTimeSavings) "" else "/YR"
+                val footerSuffix = if (receipt.hasOneTimeSavings) "" else "/AÑO"
                 val footerUsd = if (!receipt.currency.equals("USD", true) && receipt.totalSavedYearly > 0.0) {
                     ReceiptEngine.computeUsdTotal(receipt, prices)
                 } else 0.0
@@ -354,7 +354,7 @@ fun ThermalReceiptOverlay(
                 if (receipt.hasUnofficial) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (receipt.includeUnofficialInTotal) "* Unofficial app (not distributed by original developer)" else "* Unofficial app (excluded from total)",
+                        text = if (receipt.includeUnofficialInTotal) "* App no oficial (no la distribuye el desarrollador original)" else "* App no oficial (excluida del total)",
                         style = ForkixType.MonoData.copy(fontSize = 10.5.sp),
                         color = ForkixColors.PaperInkMuted,
                     )

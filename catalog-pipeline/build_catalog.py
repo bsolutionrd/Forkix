@@ -47,7 +47,7 @@ COLUMNS = [
     "downloadUrl", "releaseKeyword",
 ]
 PLATFORMS = ["Android", "Windows", "Linux", "iOS", "Web"]
-REPO = os.environ.get("HANDSET_REPO", "sunraku-dev7/handset-store")
+REPO = os.environ.get("FORKIX_REPO") or os.environ.get("HANDSET_REPO") or "bsolutionrd/Forkix"
 MORPHE_PRIMARY_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
 SECONDARY_MORPHE_MIRRORS = [
     "krvstek/uni-apks",
@@ -55,7 +55,7 @@ SECONDARY_MORPHE_MIRRORS = [
     "byehi98/revanced-builder",
     "monsivamon/morpheapp-apk",
 ]
-USER_AGENT = f"handset-catalog/1.0 (+https://github.com/{REPO})"
+USER_AGENT = f"forkix-catalog/1.0 (+https://github.com/{REPO})"
 ABI_SCORE = [
     ("universal", 50),
     ("arm64-v8a", 40),

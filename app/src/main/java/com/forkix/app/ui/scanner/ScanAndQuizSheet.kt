@@ -73,21 +73,21 @@ private val QUIZ_APPS = listOf(
 )
 
 private val QUIZ_BROWSERS = listOf(
-    QuizBrowserRow("chrome", "Chrome", "GOOGLE DEFAULT"),
+    QuizBrowserRow("chrome", "Chrome", "PREDETERMINADO DE GOOGLE"),
     QuizBrowserRow("samsung", "Samsung Internet", "ONE UI"),
     QuizBrowserRow("edge", "Microsoft Edge", "MICROSOFT"),
     QuizBrowserRow("firefox", "Firefox", "MOZILLA"),
-    QuizBrowserRow("other", "Brave / Other", "ALT BROWSER"),
+    QuizBrowserRow("other", "Brave / Otro", "NAVEGADOR ALTERNATIVO"),
 )
 
 private val QUIZ_BRANDS = listOf(
     QuizBrandPlate("xiaomi", "Xiaomi / Redmi / Poco", "MIUI / HyperOS"),
     QuizBrandPlate("samsung", "Samsung", "Galaxy / One UI"),
-    QuizBrandPlate("pixel", "Google Pixel", "Stock Google"),
+    QuizBrandPlate("pixel", "Google Pixel", "Google de fábrica"),
     QuizBrandPlate("oneplus", "OnePlus", "OxygenOS"),
     QuizBrandPlate("realme", "Realme", "Realme UI"),
     QuizBrandPlate("motorola", "Motorola", "MyUX"),
-    QuizBrandPlate("other", "Other Android", "Nothing / Vivo / Asus"),
+    QuizBrandPlate("other", "Otro Android", "Nothing / Vivo / Asus"),
 )
 
 @Composable
@@ -118,19 +118,19 @@ fun ScanAndQuizOverlay(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             QuizSmallBtn(
-                text = if (step <= 1) "✕ CLOSE" else "← BACK",
+                text = if (step <= 1) "✕ CERRAR" else "← ATRÁS",
                 onClick = {
                     if (step <= 1) onClose()
                     else step -= 1
                 },
             )
             Text(
-                text = "SIMULATE · 0$step / 03",
+                text = "SIMULAR · 0$step / 03",
                 style = ForkixType.MonoData,
                 color = ForkixColors.InkSecondary,
             )
             QuizSmallBtn(
-                text = "SKIP",
+                text = "SALTAR",
                 onClick = {
                     if (step < 3) step += 1
                     else onSubmitQuiz(QuizInput(selectedApps, selectedBrowser, selectedBrand))
@@ -225,7 +225,7 @@ fun ScanAndQuizOverlay(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        "${selectedApps.size} SELECTED",
+                        "${selectedApps.size} SELECCIONADAS",
                         style = ForkixType.MonoData,
                         color = ForkixColors.InkSecondary,
                     )
@@ -242,7 +242,7 @@ fun ScanAndQuizOverlay(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "NEXT: BROWSER →",
+                            "SIGUIENTE: NAVEGADOR →",
                             style = ForkixType.Telemetry.copy(fontSize = 12.sp),
                             color = ForkixColors.BgChassis,
                         )

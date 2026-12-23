@@ -61,8 +61,8 @@ class DownloadForegroundService : Service() {
             }
         }
 
-        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Downloading APK…" }
-        val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE).orEmpty().ifBlank { "Working in background" }
+        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Descargando APK…" }
+        val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE).orEmpty().ifBlank { "Trabajando en segundo plano" }
         val progressPct = intent?.getIntExtra(EXTRA_PROGRESS_PCT, -1) ?: -1
         val notification = buildProgressNotification(this, title, subtitle, progressPct)
 
@@ -118,10 +118,10 @@ class DownloadForegroundService : Service() {
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_DOWNLOADS,
-                        "App Downloads",
+                        "Descargas de apps",
                         NotificationManager.IMPORTANCE_LOW,
                     ).apply {
-                        description = "Background APK download progress"
+                        description = "Progreso de descarga de APK en segundo plano"
                         setShowBadge(false)
                     },
                 )
@@ -130,10 +130,10 @@ class DownloadForegroundService : Service() {
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_INSTALLS,
-                        "Ready to Install",
+                        "Lista para instalar",
                         NotificationManager.IMPORTANCE_HIGH,
                     ).apply {
-                        description = "Notifications when downloaded APKs are ready to install"
+                        description = "Avisos cuando un APK descargado está listo para instalar"
                     },
                 )
             }
@@ -153,9 +153,9 @@ class DownloadForegroundService : Service() {
                 -1
             }
             val title = if (activeCount > 1) {
-                "Downloading $appName (+${activeCount - 1} queued)"
+                "Descargando $appName (+${activeCount - 1} en cola)"
             } else {
-                "Downloading $appName"
+                "Descargando $appName"
             }
             val subtitle = when {
                 pct >= 0 && totalBytes > 0L -> {
@@ -163,8 +163,8 @@ class DownloadForegroundService : Service() {
                     val totalMb = totalBytes / (1024f * 1024f)
                     String.format(java.util.Locale.US, "%d%% · %.1f / %.1f MB", pct, doneMb, totalMb)
                 }
-                downloadedBytes > 0L -> String.format(java.util.Locale.US, "%.1f MB downloaded", downloadedBytes / (1024f * 1024f))
-                else -> "Resolving release…"
+                downloadedBytes > 0L -> String.format(java.util.Locale.US, "%.1f MB descargados", downloadedBytes / (1024f * 1024f))
+                else -> "Buscando la versión…"
             }
             if (isServiceForeground) {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -218,19 +218,19 @@ class DownloadForegroundService : Service() {
 
             val verLabel = versionTag.takeIf { it.isNotBlank() && !it.equals("latest", true) }
             val text = if (verLabel != null) {
-                "$verLabel downloaded · Tap to start Android installer"
+                "$verLabel descargada · Toca para iniciar el instalador de Android"
             } else {
-                "APK cached · Tap to start Android installer"
+                "APK en caché · Toca para iniciar el instalador de Android"
             }
 
             val notification = NotificationCompat.Builder(context, CHANNEL_INSTALLS)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("Ready to install · $appName")
+                .setContentTitle("Lista para instalar · $appName")
                 .setContentText(text)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pending)
-                .addAction(0, "Install", pending)
+                .addAction(0, "Instalar", pending)
                 .build()
 
             runCatching { nm.notify(notifId, notification) }
@@ -274,7 +274,7 @@ class DownloadForegroundService : Service() {
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openAppIntent)
                 .setProgress(100, progressPct.coerceIn(0, 100), progressPct < 0)
-                .addAction(0, "Stop", stopIntent)
+                .addAction(0, "Detener", stopIntent)
                 .build()
         }
     }

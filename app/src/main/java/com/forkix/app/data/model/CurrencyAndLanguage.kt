@@ -305,7 +305,7 @@ data class ForkixStrings(
     val morpheReleasesTitle: String = "Versiones",
     val morpheMatchingTitle: String = "Resultados",
     val morpheInstalledOnly: String = "Solo instaladas",
-    val feedbackHint: String = "Escribe una sugerencia…",
+    val feedbackHint: String = "Escribe tu sugerencia o reporte...",
     val feedbackSend: String = "Enviar",
     val feedbackSending: String = "Enviando…",
     val feedbackSkip: String = "Saltar",

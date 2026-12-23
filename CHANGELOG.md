@@ -1,5 +1,15 @@
 # Historial de cambios
 
+## 1.0.9 — FORKIX
+
+- El catálogo apunta por completo a `bsolutionrd/Forkix@data`, con espejo de respaldo en GitHub y sin fallback a servidores de terceros.
+- Se suman las apps propias de bsolutionrd: Plavia, NeblixVPN, Baterion y TodoVisor, con una sección destacada en la Tienda.
+- El encabezado de la Tienda muestra el logo oficial de FORKIX.
+- El diálogo «Enviar comentarios» abre el correo hacia `soporte@perezsystems.com`. Si no hay app de correo, copia el texto y el destinatario.
+- La compilación de Release puede firmarse con el keystore oficial cuando existan los secretos de GitHub; si no, sigue usando la firma de depuración.
+- Barrido de textos visibles al español, incluidos avisos de instalación, VirusTotal, recibo de ahorro y notificaciones.
+- Versión `1.0.9` (`versionCode` 10).
+
 ## 1.0.8 — FORKIX
 
 - Actualizaciones automáticas en segundo plano: FORKIX puede descargar e instalar apps del catálogo y de Morphe sin abrir la tienda.

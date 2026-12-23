@@ -90,7 +90,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                             context = context,
                             appId = appId.ifBlank { pkg },
                             appName = appName,
-                            versionTag = "Tap to confirm install",
+                            versionTag = "Toca para confirmar la instalación",
                             confirmIntent = confirmIntent,
                         )
                         InstallEvents.emit(
@@ -104,7 +104,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                         InstallEvents.emit(
                             InstallEvent.Failure(
                                 pkg,
-                                "Android didn't open the installer prompt. Tap Install to open it directly.",
+                                "Android no abrió el instalador. Pulsa Instalar para abrirlo directamente.",
                                 appId,
                                 statusCode = PackageInstaller.STATUS_FAILURE_ABORTED,
                             ),
@@ -120,20 +120,20 @@ class InstallResultReceiver : BroadcastReceiver() {
                         ?.takeIf { it.isNotBlank() }
                         ?: when (status) {
                             PackageInstaller.STATUS_FAILURE_CONFLICT ->
-                                "Signature conflict with the installed app (installed from Play Store or another source). Uninstall the old copy first, then install."
+                                "Hay un conflicto de firma con la app instalada (Play Store u otro origen). Desinstala la copia anterior y vuelve a instalar."
                             PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                                "This APK is not compatible with your Android version or CPU ABI. Try another ABI in Settings."
+                                "Este APK no es compatible con tu versión de Android o la ABI del procesador. Prueba otra ABI en Ajustes."
                             PackageInstaller.STATUS_FAILURE_STORAGE ->
-                                "Not enough free storage space to install."
+                                "No hay suficiente espacio libre para instalar."
                             PackageInstaller.STATUS_FAILURE_ABORTED ->
-                                "Installation was cancelled."
-                            else -> "Installation cancelled or failed ($status)"
+                                "La instalación se canceló."
+                            else -> "La instalación se canceló o falló ($status)"
                         }
                     InstallEvents.emit(InstallEvent.Failure(pkg, msg, appId, statusCode = status))
                 }
             }
         } catch (t: Throwable) {
-            InstallEvents.emit(InstallEvent.Failure(pkg, t.message ?: "Install callback failed", appId))
+            InstallEvents.emit(InstallEvent.Failure(pkg, t.message ?: "Falló la respuesta de instalación", appId))
         }
     }
 }

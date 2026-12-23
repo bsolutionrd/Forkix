@@ -1,8 +1,13 @@
 package com.forkix.app.ui
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -98,7 +103,6 @@ object FeedbackGateHelper {
         hasSelfUpdatePrompt: Boolean,
     ): Boolean {
         if (config == null || !config.enabled || hasSelfUpdatePrompt) return false
-        if (config.endpointUrl.trim().isEmpty()) return false
         if (launchCount < config.minLaunches.coerceAtLeast(1)) return false
         return handledId != config.id
     }
@@ -668,10 +672,10 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
     fun syncCatalog() {
         sounds.play(ForkixSoundEvent.PULL_REFRESH)
         viewModelScope.launch {
-            navState.update { it.copy(isSyncing = true, syncStatusText = "Syncing ${CatalogSource.label} catalog…") }
+            navState.update { it.copy(isSyncing = true, syncStatusText = "Sincronizando ${CatalogSource.label}…") }
             val res = repo.syncCatalogData(fullCatalog = true)
             res.onSuccess { count ->
-                navState.update { it.copy(isSyncing = false, syncStatusText = "$count apps synced · ${CatalogSource.label}") }
+                navState.update { it.copy(isSyncing = false, syncStatusText = "$count apps sincronizadas · ${CatalogSource.label}") }
                 refreshLocalDeviceState()
                 checkUpdates()
             }.onFailure {
@@ -1133,7 +1137,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                     PlanItemEntity(appId = id, addedAt = base + idx)
                 },
             )
-            showToast("Loaded \"${col.title}\" into Upgrade Plan")
+            showToast("Se cargó «${col.title}» en el plan de mejora")
         }
     }
 
@@ -1739,7 +1743,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         if (navState.value.isSyncingMorphe) return
         val slug = uiState.value.morpheRepoSlug
         viewModelScope.launch {
-            navState.update { it.copy(isSyncingMorphe = true, morpheSyncStatus = "Checking curated Morphe builds…") }
+            navState.update { it.copy(isSyncingMorphe = true, morpheSyncStatus = "Comprobando compilaciones Morphe seleccionadas…") }
             val res = repo.fetchMorpheBuildsFromRepo(slug)
             res.onSuccess { assets ->
                 navState.update {
@@ -1818,8 +1822,8 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             id = "morphe_asset:${asset.assetName}",
             name = "$cleanName*",
             packageName = "",
-            author = "Morphe Builds",
-            summary = "Release ${asset.tag} · ${asset.assetName}",
+            author = "Compilaciones Morphe",
+            summary = "Versión ${asset.tag} · ${asset.assetName}",
             iconUrl = "https://github.com/${repoSlug.substringBefore('/')}.png?size=256",
             category = StoreCategory.UTILITY,
             upgradeCategory = UpgradeCategory.SUBSCRIPTIONS_MEDIA,
@@ -1832,7 +1836,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             replaces = emptyList(),
             replacesLabel = "",
             effort = EffortLevel.NEEDS_SIDELOAD,
-            tradeoffGain = "Prebuilt Morphe release downloaded directly from $repoSlug.",
+            tradeoffGain = "Versión Morphe precompilada descargada directamente desde $repoSlug.",
             tradeoffLoss = "Versión parcheada no oficial.",
             trustTier = TrustTier.UNOFFICIAL,
             signingFingerprint = "",
@@ -1888,7 +1892,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                 handledId = handledId,
                 hasSelfUpdatePrompt = hasSelfUpdate,
             ) && !uiState.value.showOnboardingSetup
-            if (showFeedback && feedbackConfig != null) {
+            if (showFeedback) {
                 navState.update { it.copy(feedbackPrompt = FeedbackPromptState(config = feedbackConfig)) }
             }
         }
@@ -1908,8 +1912,8 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         sounds.tap()
         viewModelScope.launch {
             val cfg = repo.fetchFeedbackConfig()
-            if (cfg == null || cfg.endpointUrl.isBlank()) {
-                showToast("El envío de comentarios no está disponible sin conexión")
+            if (!cfg.enabled) {
+                showToast("El envío de comentarios no está disponible ahora")
                 return@launch
             }
             navState.update {
@@ -1937,22 +1941,43 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         sounds.tap()
-        navState.update { it.copy(feedbackPrompt = prompt.copy(submitting = true, error = null)) }
-        viewModelScope.launch {
-            val res = repo.submitFeedback(prompt.config, text, BuildConfig.VERSION_NAME)
-            res.onSuccess {
+        val app = getApplication<Application>()
+        val body = buildString {
+            append(text)
+            append("\n\n---\n")
+            append("FORKIX ${BuildConfig.VERSION_NAME}\n")
+            append("Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}".trim())
+            append('\n')
+            append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        }
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:soporte@perezsystems.com")
+            putExtra(Intent.EXTRA_SUBJECT, "Comentarios FORKIX v${BuildConfig.VERSION_NAME}")
+            putExtra(Intent.EXTRA_TEXT, body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            app.startActivity(intent)
+            viewModelScope.launch {
                 prefs.markFeedbackHandled(prompt.config.id)
-                navState.update { it.copy(feedbackPrompt = null) }
-                showToast("Gracias por tus comentarios")
-            }.onFailure { err ->
-                navState.update {
-                    it.copy(
-                        feedbackPrompt = prompt.copy(
-                            submitting = false,
-                            error = err.message ?: "No se pudieron enviar los comentarios ahora",
-                        ),
-                    )
-                }
+            }
+            navState.update { it.copy(feedbackPrompt = null) }
+            showToast("Se abrió el correo para enviar tus comentarios")
+        } catch (_: ActivityNotFoundException) {
+            val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(
+                ClipData.newPlainText(
+                    "Comentarios FORKIX",
+                    "Para: soporte@perezsystems.com\nAsunto: Comentarios FORKIX v${BuildConfig.VERSION_NAME}\n\n$body",
+                ),
+            )
+            navState.update {
+                it.copy(
+                    feedbackPrompt = prompt.copy(
+                        submitting = false,
+                        error = "No hay una app de correo configurada. Escribe a soporte@perezsystems.com. Copiamos tu texto y el correo al portapapeles.",
+                    ),
+                )
             }
         }
     }

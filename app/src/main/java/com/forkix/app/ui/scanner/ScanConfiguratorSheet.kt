@@ -145,7 +145,7 @@ fun ScanConfiguratorOverlay(
                     Spacer(Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatTile(
-                            label = "TO REPLACE",
+                            label = "A REEMPLAZAR",
                             value = "$activeCount / ${draft.lines.size} apps",
                             accent = ForkixColors.InkPrimary,
                             modifier = Modifier.weight(1f),
@@ -158,7 +158,7 @@ fun ScanConfiguratorOverlay(
                         )
                         StatTile(
                             label = "AHORRO ESTIMADO",
-                            value = "${ReceiptEngine.formatMoney(draft.totalSavedYearly, draft.currency)}/yr",
+                            value = "${ReceiptEngine.formatMoney(draft.totalSavedYearly, draft.currency)}/año",
                             accent = ForkixColors.SignalOrange,
                             modifier = Modifier.weight(1f),
                         )
@@ -179,7 +179,7 @@ fun ScanConfiguratorOverlay(
                         Text("No se encontraron apps de pago ni preinstaladas", style = ForkixType.CardTitle, color = ForkixColors.TrustVerified)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "You already upgraded or avoided the major paid & tracker-heavy apps.",
+                            "Ya actualizaste o evitaste las apps de pago y con muchos rastreadores.",
                             style = ForkixType.BodySmall,
                             color = ForkixColors.InkSecondary,
                         )
@@ -237,7 +237,7 @@ fun ScanConfiguratorOverlay(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (activeCount > 0) "FINALIZE & PRINT RECEIPT ($activeCount)" else "DONE · KEEP ALL APPS",
+                    text = if (activeCount > 0) "FINALIZAR E IMPRIMIR RECIBO ($activeCount)" else "LISTO · CONSERVAR TODAS LAS APPS",
                     style = ForkixType.Telemetry.copy(fontSize = 11.sp),
                     color = if (activeCount > 0) ForkixColors.BgChassis else ForkixColors.InkPrimary,
                     maxLines = 1,
@@ -334,7 +334,7 @@ private fun ConfiguratorRowCard(
                     .padding(horizontal = 11.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = if (kept) "KEPT ON PHONE ✓" else "KEEP APP",
+                    text = if (kept) "CONSERVADA EN EL TELÉFONO ✓" else "CONSERVAR APP",
                     style = ForkixType.Telemetry.copy(fontSize = 9.5.sp),
                     color = if (kept) ForkixColors.BgChassis else ForkixColors.InkPrimary,
                 )

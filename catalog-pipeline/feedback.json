@@ -2,8 +2,8 @@
   "id": "v1",
   "enabled": true,
   "minLaunches": 3,
-  "title": "Comentarios rápidos",
+  "title": "Enviar comentarios",
   "question": "¿Qué podemos mejorar en FORKIX?",
-  "endpointUrl": "https://handset-feedback.handset-store.workers.dev",
-  "anonKey": ""
+  "placeholder": "Escribe tu sugerencia o reporte...",
+  "mailto": "soporte@perezsystems.com"
 }

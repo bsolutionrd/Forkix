@@ -41,8 +41,34 @@ jobs:
       - name: Dar permiso de ejecución a Gradle
         run: chmod +x ./gradlew
 
+      - name: Preparar firma oficial si hay secretos
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${KEYSTORE_PASSWORD}" ] && [ -n "${KEY_ALIAS}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/forkix-release.jks"
+            printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
+            {
+              echo "FORKIX_KEYSTORE_PATH=${KEYSTORE_FILE}"
+              echo "FORKIX_KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}"
+              echo "FORKIX_KEY_ALIAS=${KEY_ALIAS}"
+              echo "FORKIX_KEY_PASSWORD=${KEY_PASSWORD}"
+            } >> "${GITHUB_ENV}"
+            echo "Firma oficial activada para assembleRelease."
+          else
+            echo "Sin secretos de firma oficial; assembleRelease usará la firma de depuración."
+          fi
+
       - name: Probar y compilar APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Limpiar keystore temporal
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/forkix-release.jks"
 
       - name: Preparar APK con nombre FORKIX
         run: |

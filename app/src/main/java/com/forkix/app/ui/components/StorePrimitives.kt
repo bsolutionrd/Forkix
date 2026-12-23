@@ -254,6 +254,7 @@ fun LargeScreenHeader(
     title: String,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -265,25 +266,34 @@ fun LargeScreenHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = ForkixType.HeroTotal.copy(
-                    fontSize = 34.sp,
-                    lineHeight = 40.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
-                ),
-                color = ForkixColors.InkPrimary,
-                maxLines = 1,
-            )
-            if (!subtitle.isNullOrBlank()) {
+        if (leading != null) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                leading()
+            }
+        } else {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    style = ForkixType.BodySmall.copy(fontSize = 13.5.sp),
-                    color = ForkixColors.InkSecondary,
+                    text = title,
+                    style = ForkixType.HeroTotal.copy(
+                        fontSize = 34.sp,
+                        lineHeight = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    color = ForkixColors.InkPrimary,
                     maxLines = 1,
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = ForkixType.BodySmall.copy(fontSize = 13.5.sp),
+                        color = ForkixColors.InkSecondary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
         Row(
