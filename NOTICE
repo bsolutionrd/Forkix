@@ -1,5 +1,13 @@
-Handset Store
-Copyright (C) 2026 Handset Contributors
+FORKIX
+Copyright (C) 2026 Luis Ernesto Perez Acosta / bsolutionrd
+
+This program is a modified and rebranded version of Handset Store.
+Original work: Copyright (C) 2026 Handset Contributors
+Upstream project: https://github.com/sunraku-dev7/handset-store
+
+Modifications and rebranding to FORKIX were made by Luis Ernesto Perez Acosta /
+bsolutionrd. The original Handset Contributors attribution is retained as
+required by the GNU General Public License.
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
@@ -21,5 +29,5 @@ Device bloatware package classification
     https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation
 
 Upstream releases and community builds
-    Handset Store resolves and downloads APKs directly from upstream GitHub, GitLab,
+    FORKIX resolves and downloads APKs directly from upstream GitHub, GitLab,
     Codeberg, and F-Droid releases without modifying or rehosting third-party binaries.

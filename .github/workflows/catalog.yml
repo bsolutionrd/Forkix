@@ -39,7 +39,7 @@ jobs:
       - name: Build data plane
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HANDSET_REPO: ${{ github.repository }}
+          FORKIX_REPO: ${{ github.repository }}
         run: |
           python3 catalog-pipeline/build_catalog.py --out dist --min-apps 80
           if [ -f catalog-pipeline/feedback.json ]; then
@@ -47,11 +47,11 @@ jobs:
           fi
           python3 - << 'PY'
           import json, os, urllib.request
-          repo = os.environ["HANDSET_REPO"]
+          repo = os.environ["FORKIX_REPO"]
           token = os.environ.get("GITHUB_TOKEN", "")
           req = urllib.request.Request(
               f"https://api.github.com/repos/{repo}/releases/latest",
-              headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}", "User-Agent": "handset-catalog-bot"},
+              headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}", "User-Agent": "forkix-catalog-bot"},
           )
           try:
               with urllib.request.urlopen(req, timeout=20) as resp:
@@ -80,7 +80,7 @@ jobs:
           set -euo pipefail
           cd dist
           git init -q
-          git config user.name "handset-catalog-bot"
+          git config user.name "forkix-catalog-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -qm "catalog: refresh $(date -u +%FT%TZ)"
@@ -109,7 +109,7 @@ jobs:
               req = urllib.request.Request(
                   "https://purge.jsdelivr.net/",
                   data=json.dumps({"path": batch}).encode("utf-8"),
-                  headers={"Content-Type": "application/json", "User-Agent": "handset-catalog-bot"},
+                  headers={"Content-Type": "application/json", "User-Agent": "forkix-catalog-bot"},
                   method="POST",
               )
               try:
@@ -121,7 +121,7 @@ jobs:
 
       - name: Warm Cloudflare backup mirror
         if: success()
-        run: curl -fsS -A "handset-catalog-bot" "https://handset-catalog.handset-store.workers.dev/__sync" || true
+        run: curl -fsS -A "forkix-catalog-bot" "https://handset-catalog.handset-store.workers.dev/__sync" || true
 
       - name: Upload build artefacts
         if: always()

@@ -1,0 +1,6 @@
+FORKIX is a privacy-focused Android app store.
+
+Browse open-source and patched apps, scan the phone for trackers and paid subscriptions, build a replacement plan, and print a savings receipt. You can also track repositories from Radar and review updates.
+
+Package: com.forkix.app
+License: GPL-3.0

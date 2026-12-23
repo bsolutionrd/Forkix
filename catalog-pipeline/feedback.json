@@ -2,8 +2,8 @@
   "id": "v1",
   "enabled": true,
   "minLaunches": 3,
-  "title": "Quick feedback",
-  "question": "What can we improve in Handset Store?",
+  "title": "Comentarios rápidos",
+  "question": "¿Qué podemos mejorar en FORKIX?",
   "endpointUrl": "https://handset-feedback.handset-store.workers.dev",
   "anonKey": ""
 }

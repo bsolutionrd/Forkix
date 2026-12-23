@@ -1,7 +1,8 @@
 <resources>
-    <style name="Theme.HandsetStore" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:statusBarColor">#0B0C0E</item>
-        <item name="android:navigationBarColor">#14161A</item>
+    <style name="Theme.Forkix" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B1117</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

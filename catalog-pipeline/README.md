@@ -1,11 +1,11 @@
-# Catalog pipeline
+# Canal de catálogo de FORKIX
 
-Builds the static JSON and binary catalog files that the Android app reads from the `data` branch.
+Construye los archivos JSON y binarios del catálogo que la app Android lee desde la rama `data`.
 
-## How it works
+## Cómo funciona
 
-1. `sources.json` lists every app in the catalog along with its upstream repo (`github`, `gitlab`, `codeberg`, or `fdroid`).
-2. `build_catalog.py` checks each upstream repo's latest release, picks a matching APK asset, and writes:
+1. `sources.json` lista cada app del catálogo junto con su repositorio de origen (`github`, `gitlab`, `codeberg` o `fdroid`).
+2. `build_catalog.py` consulta la última versión de cada repositorio, elige un APK compatible y escribe:
    - `apps.json`
    - `index.json`
    - `catalog/<pp>.hs1`
@@ -13,20 +13,20 @@ Builds the static JSON and binary catalog files that the Android app reads from 
    - `detail/<aa>/<bb>.json`
    - `releases/<aa>/<bb>.json`
    - `catalog-manifest.json`
-3. `.github/workflows/catalog.yml` can be run manually (`workflow_dispatch`) to publish output to the `data` branch, which the app loads via jsDelivr and raw.githubusercontent.com.
+3. `.github/workflows/catalog.yml` puede ejecutarse a mano (`workflow_dispatch`) para publicar el resultado en la rama `data`, que la app carga por jsDelivr y raw.githubusercontent.com.
 
-## Running locally
+## Ejecución local
 
 ```bash
 GITHUB_TOKEN=... python3 catalog-pipeline/build_catalog.py --out dist --min-apps 80
 ```
 
-Run `python3 catalog-pipeline/build_catalog.py --self-test` to verify the binary encoder offline.
+Ejecuta `python3 catalog-pipeline/build_catalog.py --self-test` para verificar el codificador binario sin red.
 
-## Patched apps
+## Apps parcheadas
 
-Patched Morphe/Piko/RVB builds are linked under the `UNOFFICIAL` tier from community build mirrors so the app warns users before installing.
+Las compilaciones parcheadas de Morphe, Piko y RVB se enlazan en el nivel `UNOFFICIAL` desde espejos comunitarios, para que la app avise antes de instalarlas.
 
-## Licensing
+## Licencia
 
-Third-party format credits and licenses are listed in [NOTICE](../NOTICE). Generated release metadata links back to each app's original repository and license.
+Los créditos y licencias de terceros están en [NOTICE](../NOTICE). Los metadatos generados enlazan al repositorio y a la licencia originales de cada app.

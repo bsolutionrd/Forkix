@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "app.handset.store"
+    namespace = "com.forkix.app"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.handset.store"
+        applicationId = "com.forkix.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 8
@@ -22,48 +22,48 @@ android {
         }
 
         // Catalog repository URL and display name.
-        val dataBaseUrl = providers.gradleProperty("handset.data.baseUrl")
-            .orElse(providers.environmentVariable("HANDSET_DATA_BASE_URL"))
+        val dataBaseUrl = providers.gradleProperty("forkix.data.baseUrl")
+            .orElse(providers.environmentVariable("FORKIX_DATA_BASE_URL"))
             .orElse("")
             .get()
             .trim()
-        val dataBackupBaseUrl = providers.gradleProperty("handset.data.backupBaseUrl")
-            .orElse(providers.environmentVariable("HANDSET_DATA_BACKUP_BASE_URL"))
+        val dataBackupBaseUrl = providers.gradleProperty("forkix.data.backupBaseUrl")
+            .orElse(providers.environmentVariable("FORKIX_DATA_BACKUP_BASE_URL"))
             .orElse("")
             .get()
             .trim()
-        val dataLegacyBaseUrl = providers.gradleProperty("handset.data.legacyBaseUrl")
-            .orElse(providers.environmentVariable("HANDSET_DATA_LEGACY_BASE_URL"))
+        val dataLegacyBaseUrl = providers.gradleProperty("forkix.data.legacyBaseUrl")
+            .orElse(providers.environmentVariable("FORKIX_DATA_LEGACY_BASE_URL"))
             .orElse("")
             .get()
             .trim()
-        val catalogName = providers.gradleProperty("handset.catalog.name")
-            .orElse("Handset Catalog")
+        val catalogName = providers.gradleProperty("forkix.catalog.name")
+            .orElse("Catálogo FORKIX")
             .get()
-        val allowUpstream = providers.gradleProperty("handset.data.allowUpstreamFallback")
-            .orElse(providers.environmentVariable("HANDSET_DATA_ALLOW_UPSTREAM_FALLBACK"))
+        val allowUpstream = providers.gradleProperty("forkix.data.allowUpstreamFallback")
+            .orElse(providers.environmentVariable("FORKIX_DATA_ALLOW_UPSTREAM_FALLBACK"))
             .orElse("false")
             .get()
-        val feedbackEndpoint = providers.gradleProperty("handset.feedback.url")
-            .orElse(providers.environmentVariable("HANDSET_FEEDBACK_URL"))
+        val feedbackEndpoint = providers.gradleProperty("forkix.feedback.url")
+            .orElse(providers.environmentVariable("FORKIX_FEEDBACK_URL"))
             .orElse("")
             .get()
             .trim()
-        val feedbackKey = providers.gradleProperty("handset.feedback.key")
-            .orElse(providers.environmentVariable("HANDSET_FEEDBACK_KEY"))
+        val feedbackKey = providers.gradleProperty("forkix.feedback.key")
+            .orElse(providers.environmentVariable("FORKIX_FEEDBACK_KEY"))
             .orElse("")
             .get()
             .trim()
 
         fun escaped(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"")
 
-        buildConfigField("String", "HANDSET_DATA_BASE_URL", "\"${escaped(dataBaseUrl)}\"")
-        buildConfigField("String", "HANDSET_DATA_BACKUP_BASE_URL", "\"${escaped(dataBackupBaseUrl)}\"")
-        buildConfigField("String", "HANDSET_DATA_LEGACY_BASE_URL", "\"${escaped(dataLegacyBaseUrl)}\"")
-        buildConfigField("String", "HANDSET_CATALOG_NAME", "\"${escaped(catalogName)}\"")
-        buildConfigField("boolean", "HANDSET_ALLOW_UPSTREAM_FALLBACK", allowUpstream)
-        buildConfigField("String", "HANDSET_FEEDBACK_URL", "\"${escaped(feedbackEndpoint)}\"")
-        buildConfigField("String", "HANDSET_FEEDBACK_KEY", "\"${escaped(feedbackKey)}\"")
+        buildConfigField("String", "FORKIX_DATA_BASE_URL", "\"${escaped(dataBaseUrl)}\"")
+        buildConfigField("String", "FORKIX_DATA_BACKUP_BASE_URL", "\"${escaped(dataBackupBaseUrl)}\"")
+        buildConfigField("String", "FORKIX_DATA_LEGACY_BASE_URL", "\"${escaped(dataLegacyBaseUrl)}\"")
+        buildConfigField("String", "FORKIX_CATALOG_NAME", "\"${escaped(catalogName)}\"")
+        buildConfigField("boolean", "FORKIX_ALLOW_UPSTREAM_FALLBACK", allowUpstream)
+        buildConfigField("String", "FORKIX_FEEDBACK_URL", "\"${escaped(feedbackEndpoint)}\"")
+        buildConfigField("String", "FORKIX_FEEDBACK_KEY", "\"${escaped(feedbackKey)}\"")
     }
 
     buildTypes {
