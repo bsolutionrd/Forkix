@@ -13,8 +13,8 @@ android {
         applicationId = "com.forkix.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
 
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
@@ -66,9 +66,34 @@ android {
         buildConfigField("String", "FORKIX_FEEDBACK_KEY", "\"${escaped(feedbackKey)}\"")
     }
 
+    val officialKeystorePath = System.getenv("FORKIX_KEYSTORE_PATH").orEmpty().trim()
+    val officialKeystorePassword = System.getenv("FORKIX_KEYSTORE_PASSWORD").orEmpty()
+    val officialKeyAlias = System.getenv("FORKIX_KEY_ALIAS").orEmpty().trim()
+    val officialKeyPassword = System.getenv("FORKIX_KEY_PASSWORD").orEmpty()
+    val officialKeystoreFile = officialKeystorePath.takeIf { it.isNotEmpty() }?.let { file(it) }
+    val hasOfficialSigning = officialKeystoreFile?.isFile == true &&
+        officialKeystorePassword.isNotEmpty() &&
+        officialKeyAlias.isNotEmpty() &&
+        officialKeyPassword.isNotEmpty()
+
+    signingConfigs {
+        create("release") {
+            if (hasOfficialSigning) {
+                storeFile = officialKeystoreFile
+                storePassword = officialKeystorePassword
+                keyAlias = officialKeyAlias
+                keyPassword = officialKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasOfficialSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

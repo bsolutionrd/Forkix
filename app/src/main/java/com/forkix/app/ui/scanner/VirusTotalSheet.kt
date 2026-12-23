@@ -285,7 +285,7 @@ private fun VtKeySetupCard(
     ) {
         Text("CONECTAR VIRUSTOTAL", style = ForkixType.Telemetry, color = ForkixColors.SignalOrange)
         Text(
-            "Paste your personal VirusTotal API key. It stays stored on your device only and is sent directly to VirusTotal when you run a scan.",
+            "Pega tu clave API personal de VirusTotal. Se guarda solo en tu dispositivo y se envía directamente a VirusTotal cuando ejecutas un análisis.",
             style = ForkixType.BodySmall,
             color = ForkixColors.InkSecondary,
         )
@@ -303,7 +303,7 @@ private fun VtKeySetupCard(
             Box(modifier = Modifier.weight(1f)) {
                 if (inputKey.isEmpty()) {
                     Text(
-                        "64-char VirusTotal API key",
+                        "Clave API de VirusTotal de 64 caracteres",
                         style = ForkixType.MonoData,
                         color = ForkixColors.InkTelemetry,
                     )
@@ -323,7 +323,7 @@ private fun VtKeySetupCard(
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                if (reveal) "HIDE" else "SHOW",
+                if (reveal) "OCULTAR" else "MOSTRAR",
                 style = ForkixType.Telemetry.copy(fontSize = 10.sp),
                 color = ForkixColors.SignalOrange,
                 modifier = Modifier.clickable { reveal = !reveal },
@@ -385,7 +385,7 @@ private fun VtKeySetupCard(
         }
 
         Text(
-            "Free VirusTotal keys allow ~4 lookups/minute and upload files only when no existing report matches the APK SHA-256.",
+            "Las claves gratuitas de VirusTotal permiten unas 4 consultas por minuto y solo suben el archivo si no hay un informe previo con el SHA-256 del APK.",
             style = ForkixType.BodySmall.copy(fontSize = 11.5.sp),
             color = ForkixColors.InkTelemetry,
         )
@@ -411,7 +411,7 @@ private fun VtReadyCard(
     ) {
         Text("LISTO PARA ANALIZAR", style = ForkixType.Telemetry, color = ForkixColors.TrustVerified)
         Text(
-            "Computes the APK SHA-256 first and checks existing VirusTotal reports before uploading anything.",
+            "Primero calcula el SHA-256 del APK y consulta informes existentes de VirusTotal antes de subir nada.",
             style = ForkixType.BodySmall,
             color = ForkixColors.InkSecondary,
         )
@@ -440,11 +440,11 @@ private fun VtReadyCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text("API KEY", style = ForkixType.Telemetry.copy(fontSize = 9.5.sp), color = ForkixColors.InkTelemetry)
+                Text("CLAVE API", style = ForkixType.Telemetry.copy(fontSize = 9.5.sp), color = ForkixColors.InkTelemetry)
                 Text(maskedKey, style = ForkixType.MonoData, color = ForkixColors.InkPrimary)
             }
             Text(
-                "CHANGE",
+                "CAMBIAR",
                 style = ForkixType.Telemetry.copy(fontSize = 10.sp),
                 color = ForkixColors.SignalOrange,
                 modifier = Modifier.clickable(onClick = onChangeKey),
@@ -505,7 +505,7 @@ private fun VtScanningCard(note: String, progress: Float) {
         }
 
         Text(
-            "${(progress * 100f).roundToInt()}% · Keep this screen open until VirusTotal finishes.",
+            "${(progress * 100f).roundToInt()}% · Mantén esta pantalla abierta hasta que VirusTotal termine.",
             style = ForkixType.MonoData,
             color = ForkixColors.InkTelemetry,
         )
@@ -525,18 +525,18 @@ private fun VtResultsCard(
     val pct = if (total > 0) (st.flagged * 100f / total).roundToInt() else 0
     val (verdictTitle, verdictSub, verdictColor) = when {
         st.flagged == 0 -> Triple(
-            "CLEAN · 0 DETECTIONS",
-            "No security engines flagged this APK hash.",
+            "LIMPIO · 0 DETECCIONES",
+            "Ningún motor de seguridad marcó el hash de este APK.",
             ForkixColors.TrustVerified,
         )
         st.flagged <= 4 -> Triple(
-            "LOW FLAGS (${st.flagged}) · LIKELY FALSE POSITIVE",
-            "1 to 4 heuristic flags are common on modified or re-signed community builds.",
+            "POCAS MARCAS (${st.flagged}) · PROBABLE FALSO POSITIVO",
+            "De 1 a 4 marcas heurísticas son habituales en compilaciones modificadas o refirmadas por la comunidad.",
             ForkixColors.TrustUnofficial,
         )
         else -> Triple(
-            "HIGH CAUTION (${st.flagged} DETECTIONS)",
-            "Review the engines below and verify the upstream source before installing.",
+            "MUCHA PRECAUCIÓN (${st.flagged} DETECCIONES)",
+            "Revisa los motores de abajo y verifica el origen antes de instalar.",
             ForkixColors.DangerLocked,
         )
     }
@@ -555,10 +555,10 @@ private fun VtResultsCard(
         Text(verdictSub, style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VtStatTile("FLAGGED", "${st.flagged}", if (st.flagged > 0) ForkixColors.DangerLocked else ForkixColors.TrustVerified, Modifier.weight(1f))
-            VtStatTile("CLEAN", "${st.harmless}", ForkixColors.TrustVerified, Modifier.weight(1f))
-            VtStatTile("ENGINES", "$total", ForkixColors.InkPrimary, Modifier.weight(1f))
-            VtStatTile("RATE", "$pct%", verdictColor, Modifier.weight(1f))
+            VtStatTile("MARCADOS", "${st.flagged}", if (st.flagged > 0) ForkixColors.DangerLocked else ForkixColors.TrustVerified, Modifier.weight(1f))
+            VtStatTile("LIMPIOS", "${st.harmless}", ForkixColors.TrustVerified, Modifier.weight(1f))
+            VtStatTile("MOTORES", "$total", ForkixColors.InkPrimary, Modifier.weight(1f))
+            VtStatTile("TASA", "$pct%", verdictColor, Modifier.weight(1f))
         }
 
         Column(
@@ -571,9 +571,9 @@ private fun VtResultsCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text("CÓMO LEER LOS RESULTADOS", style = ForkixType.Telemetry.copy(fontSize = 9.5.sp), color = ForkixColors.InkTelemetry)
-            Text("0 detections: generally clean across engines.", style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
-            Text("1 to 4 detections: often heuristic false positives on re-signed builds.", style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
-            Text("5+ detections: exercise caution and inspect source code.", style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
+            Text("0 detecciones: en general, limpio en todos los motores.", style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
+            Text("1 a 4 detecciones: a menudo son falsos positivos heurísticos en compilaciones refirmadas.", style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
+            Text("5 o más detecciones: extrema precaución e inspecciona el código fuente.", style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
         }
 
         if (detections.isNotEmpty()) {

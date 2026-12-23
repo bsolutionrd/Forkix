@@ -882,6 +882,23 @@
       }
     },
     {
+      "id": "baterion",
+      "name": "Baterion",
+      "package": "com.baterion.app",
+      "category": "utility",
+      "author": "bsolutionrd",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/Baterion/main/assets/logo.png",
+      "summary": "Monitor y optimización de batería para Android.",
+      "license": "FOSS",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "bsolutionrd/Baterion",
+        "asset_keyword": "Baterion"
+      }
+    },
+    {
       "id": "bilibili-revanced",
       "name": "bilibili Revance",
       "package": "com.bilibili.app.in",
@@ -4786,6 +4803,23 @@
       }
     },
     {
+      "id": "neblixvpn",
+      "name": "NeblixVPN",
+      "package": "com.neblixvpn.app",
+      "category": "privacy",
+      "author": "bsolutionrd",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/NeblixVPN/master/app/src/main/ic_launcher-playstore.png",
+      "summary": "VPN privada y rápida para Android.",
+      "license": "FOSS",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "bsolutionrd/NeblixVPN",
+        "asset_keyword": "NeblixVPN"
+      }
+    },
+    {
       "id": "nekogram",
       "name": "Nekogram",
       "package": "tw.nekomimi.nekogram",
@@ -5892,6 +5926,23 @@
         "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "pixiv-",
         "allow_pending": true
+      }
+    },
+    {
+      "id": "plavia",
+      "name": "Plavia",
+      "package": "com.music.plavia",
+      "category": "music",
+      "author": "bsolutionrd",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/Plavia/main/Logo.png",
+      "summary": "Reproductor de música moderno para Android.",
+      "license": "GPL-3.0",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "bsolutionrd/Plavia",
+        "asset_keyword": "Plavia-"
       }
     },
     {
@@ -7705,6 +7756,23 @@
         "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "tiktok-",
         "allow_pending": true
+      }
+    },
+    {
+      "id": "todovisor",
+      "name": "TodoVisor",
+      "package": "com.todovisor",
+      "category": "utility",
+      "author": "bsolutionrd",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/todovisor/main/fastlane/metadata/android/en-US/images/icon.png",
+      "summary": "Visor de archivos y documentos para Android.",
+      "license": "MIT",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "bsolutionrd/todovisor",
+        "asset_keyword": "TodoVisor"
       }
     },
     {

@@ -62,14 +62,14 @@ class RadarRepository(private val dao: ForkixDao) {
     private val json = HttpClientProvider.json
 
     val discoveryPresets: List<RadarDiscoveryPreset> = listOf(
-        RadarDiscoveryPreset("Obtainium", "ImranR98", "https://github.com/ImranR98/Obtainium", "dev.imranr.obtainium", "Get Android app updates straight from release pages"),
-        RadarDiscoveryPreset("Image Toolbox", "T8RIN", "https://github.com/T8RIN/ImageToolbox", "ru.tech.imageresizershrinker", "All-in-one Material You image editor, OCR, and PDF converter"),
-        RadarDiscoveryPreset("RikkaHub", "rikkahub", "https://github.com/rikkahub/rikkahub", "me.rerere.rikkahub", "Native multi-LLM chat client with MCP support"),
-        RadarDiscoveryPreset("Fossify File Manager", "FossifyOrg", "https://github.com/FossifyOrg/File-Manager", "org.fossify.filemanager", "Clean open-source file manager without ads"),
-        RadarDiscoveryPreset("Grayjay", "futo-org", "https://github.com/futo-org/grayjay-android", "com.futo.platformplayer", "Creator-first streaming app following channels across platforms"),
-        RadarDiscoveryPreset("Breezy Weather", "breezy-weather", "https://github.com/breezy-weather/breezy-weather", "org.breezyweather", "Material weather companion powered by open providers"),
-        RadarDiscoveryPreset("Seal", "JunkFood02", "https://github.com/JunkFood02/Seal", "com.junkfood.seal", "yt-dlp powered media downloader for Android"),
-        RadarDiscoveryPreset("Shizuku", "RikkaApps", "https://github.com/RikkaApps/Shizuku", "moe.shizuku.privileged.api", "Use system APIs directly without root"),
+        RadarDiscoveryPreset("Obtainium", "ImranR98", "https://github.com/ImranR98/Obtainium", "dev.imranr.obtainium", "Actualiza apps Android directamente desde las páginas de versiones"),
+        RadarDiscoveryPreset("Image Toolbox", "T8RIN", "https://github.com/T8RIN/ImageToolbox", "ru.tech.imageresizershrinker", "Editor de imágenes Material You, OCR y conversor de PDF"),
+        RadarDiscoveryPreset("RikkaHub", "rikkahub", "https://github.com/rikkahub/rikkahub", "me.rerere.rikkahub", "Cliente de chat multi-LLM nativo con soporte MCP"),
+        RadarDiscoveryPreset("Fossify File Manager", "FossifyOrg", "https://github.com/FossifyOrg/File-Manager", "org.fossify.filemanager", "Gestor de archivos de código abierto, limpio y sin anuncios"),
+        RadarDiscoveryPreset("Grayjay", "futo-org", "https://github.com/futo-org/grayjay-android", "com.futo.platformplayer", "App de streaming centrada en creadores, con canales de varias plataformas"),
+        RadarDiscoveryPreset("Breezy Weather", "breezy-weather", "https://github.com/breezy-weather/breezy-weather", "org.breezyweather", "Compañero del tiempo Material con proveedores abiertos"),
+        RadarDiscoveryPreset("Seal", "JunkFood02", "https://github.com/JunkFood02/Seal", "com.junkfood.seal", "Descargador multimedia para Android basado en yt-dlp"),
+        RadarDiscoveryPreset("Shizuku", "RikkaApps", "https://github.com/RikkaApps/Shizuku", "moe.shizuku.privileged.api", "Usa APIs del sistema directamente sin root"),
     )
 
     fun observeRadarEntries(): Flow<List<RadarRepoEntity>> = dao.observeRadarRepos()
@@ -82,7 +82,7 @@ class RadarRepository(private val dao: ForkixDao) {
             name = e.name,
             packageName = e.packageName,
             author = shortAuthor,
-            summary = e.description.ifBlank { "Tracked in Radar ($slug)" },
+            summary = e.description.ifBlank { "En seguimiento en Radar ($slug)" },
             iconUrl = e.iconUrl,
             category = StoreCategory.UTILITY,
             upgradeCategory = UpgradeCategory.OPEN_SOURCE,
@@ -95,14 +95,14 @@ class RadarRepository(private val dao: ForkixDao) {
             replaces = emptyList(),
             replacesLabel = "",
             effort = EffortLevel.NEEDS_SIDELOAD,
-            tradeoffGain = "Direct upstream releases tracked privately in Radar.",
-            tradeoffLoss = "Added manually from upstream repository.",
+            tradeoffGain = "Versiones originales seguidas en privado desde Radar.",
+            tradeoffLoss = "Añadida a mano desde el repositorio original.",
             trustTier = TrustTier.VERIFIED_SOURCE,
             signingFingerprint = "",
             savingsKey = null,
             shortCode = "rdr",
-            license = "Upstream",
-            permissionsNote = "Custom tracked repository.",
+            license = "Original",
+            permissionsNote = "Repositorio personalizado en seguimiento.",
             cartridgeName = "Radar",
             isCurated = false,
             isRecommended = false,
@@ -118,7 +118,7 @@ class RadarRepository(private val dao: ForkixDao) {
         runCatching {
             val cleanUrl = normalizeRepoUrl(rawUrl)
             val kind = detectKind(cleanUrl)
-            val slug = parseSlug(cleanUrl) ?: error("Invalid repository URL or owner/repo")
+            val slug = parseSlug(cleanUrl) ?: error("URL de repositorio o propietario/repo no válida")
             val radarId = "radar:${slug.lowercase(Locale.ROOT)}"
             val existing = dao.getRadarRepos().firstOrNull { it.id == radarId }
             val resolved = probeLatestRelease(kind, slug, includePre)

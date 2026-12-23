@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,8 +92,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.forkix.app.R
 import com.forkix.app.data.model.ForkixAppItem
 import com.forkix.app.data.model.MorpheCatalog
 import com.forkix.app.data.model.SearchMatcher
@@ -180,11 +183,17 @@ fun HomeScreen(
         }
     }
 
-    val featuredApps = remember(state.allApps) {
-        val rec = state.allApps.filter { it.isRecommended && it.trustTier != TrustTier.UNOFFICIAL }
+    val ownAppIds = remember { listOf("plavia", "neblixvpn", "baterion", "todovisor") }
+    val ownApps = remember(state.allApps) {
+        ownAppIds.mapNotNull { id -> state.allApps.firstOrNull { it.id == id } }
+    }
+
+    val featuredApps = remember(state.allApps, ownApps) {
+        val ownIds = ownApps.mapTo(HashSet()) { it.id }
+        val rec = state.allApps.filter { it.isRecommended && it.trustTier != TrustTier.UNOFFICIAL && it.id !in ownIds }
         val diverse = rec.distinctBy { it.category }.take(8)
         (diverse + rec).distinctBy { it.id }.take(8)
-            .ifEmpty { state.allApps.filter { it.isCurated }.take(8) }
+            .ifEmpty { state.allApps.filter { it.isCurated && it.id !in ownIds }.take(8) }
     }
 
     val popularUpgrades = remember(state.allApps, featuredApps) {
@@ -301,6 +310,16 @@ fun HomeScreen(
                 item("header") {
                     LargeScreenHeader(
                         title = "FORKIX",
+                        leading = {
+                            Image(
+                                painter = painterResource(R.drawable.forkix_logo),
+                                contentDescription = "FORKIX",
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop,
+                            )
+                        },
                         actions = {
                             if (state.leftoverApkCount > 0) {
                                 IosLiquidGlassCircleButton(
@@ -481,6 +500,22 @@ fun HomeScreen(
                             StoreSkeleton()
                         }
                     } else {
+                        if (ownApps.isNotEmpty()) {
+                            item("bsolutionrd_apps") {
+                                StoreGroupedSpotlightList(
+                                    eyebrow = "FORKIX",
+                                    title = "Apps de bsolutionrd",
+                                    apps = ownApps,
+                                    installedPackages = state.installedPackageNames,
+                                    downloadStates = state.downloadStates,
+                                    onOpenDetail = { onOpenDetail(it, "bsolutionrd") },
+                                    onInstall = onInstall,
+                                    onCancel = onCancelDownload,
+                                )
+                                Spacer(Modifier.height(22.dp))
+                            }
+                        }
+
                         if (featuredApps.isNotEmpty()) {
                             item("hero_carousel") {
                                 StoreSpotlightCarousel(
@@ -866,7 +901,7 @@ private fun StoreSpotlightCarousel(
                     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                         Text(
                             text = if (app.isCurated && app.replacesLabel.isNotBlank() && app.replacesLabel != "Legacy Android App") {
-                                "REPLACE ${app.replacesLabel.uppercase()}"
+                                "REEMPLAZA A ${app.replacesLabel.uppercase()}"
                             } else {
                                 app.category.label.uppercase()
                             },
@@ -1188,7 +1223,7 @@ private fun pillLabelFor(isInstalled: Boolean, progress: AppInstallProgress): St
     return when {
         progress is AppInstallProgress.Installing -> "..."
         progress is AppInstallProgress.Installed || isInstalled -> str.btnOpen
-        progress is AppInstallProgress.Failed -> "RETRY"
+        progress is AppInstallProgress.Failed -> "REINTENTAR"
         else -> str.btnGet
     }
 }
@@ -1221,7 +1256,7 @@ fun humanPayoffSubtitle(app: ForkixAppItem): String {
     if (raw.isNotEmpty() && !raw.equals("Versión comunitaria de Android.", ignoreCase = true)) {
         return raw
     }
-    return "${app.category.label} · Open Android release"
+    return "${app.category.label} · Abrir release de Android"
 }
 
 /**

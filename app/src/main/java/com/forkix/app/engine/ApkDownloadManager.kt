@@ -212,7 +212,7 @@ class ApkDownloadManager(
             if (_states.value[appId] == AppInstallProgress.Installing) {
                 setState(
                     appId,
-                    AppInstallProgress.Failed("Android didn't confirm the install. Check the app drawer, then try again."),
+                    AppInstallProgress.Failed("Android no confirmó la instalación. Revisa el cajón de apps e inténtalo de nuevo."),
                 )
             }
             installWatchdogs.remove(appId)
@@ -420,7 +420,7 @@ class ApkDownloadManager(
                     }
 
                     resolvedVersionTag = resolved.versionTag.ifBlank { targetVer }
-                    val completedPart = partFile ?: error("Missing downloaded file")
+                    val completedPart = partFile ?: error("Falta el archivo descargado")
 
                     coroutineContext.ensureActive()
                     setState(app.id, AppInstallProgress.VerifyingSignature)
@@ -428,7 +428,7 @@ class ApkDownloadManager(
                     if (app.trustTier == TrustTier.VERIFIED_SOURCE && app.signingFingerprint.isNotBlank()) {
                         val sig = SignatureVerifier.verify(context, completedPart, app.signingFingerprint)
                         if (sig.actualSha256 == "UNREADABLE") {
-                            error("APK signature could not be read; aborted for safety.")
+                            error("No se pudo leer la firma del APK; se canceló por seguridad.")
                         }
                     }
 
@@ -507,7 +507,7 @@ class ApkDownloadManager(
                 throw ce
             } catch (t: Throwable) {
                 partFile?.delete()
-                setState(app.id, AppInstallProgress.Failed(t.message ?: "Download failed"))
+                setState(app.id, AppInstallProgress.Failed(t.message ?: "La descarga falló"))
             } finally {
                 activeJobs.remove(app.id)
                 activeFiles.remove(app.id)
@@ -604,7 +604,7 @@ class ApkDownloadManager(
                 }
             }
         }
-        throw lastError ?: IllegalStateException("Download failed")
+        throw lastError ?: IllegalStateException("La descarga falló")
     }
 
     private suspend fun downloadAttempt(
@@ -669,7 +669,7 @@ class ApkDownloadManager(
             .build()
         HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
             if (resp.code == 403 || resp.code == 404 || resp.code == 410) {
-                throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} downloading APK")
+                throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} al descargar el APK")
             }
             if (!resp.isSuccessful) return@use null
             val len = resp.header("Content-Length")?.toLongOrNull() ?: 0L
@@ -708,13 +708,13 @@ class ApkDownloadManager(
                     .build()
                 HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
                     if (resp.code == 403 || resp.code == 404 || resp.code == 410) {
-                        throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} downloading APK")
+                        throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} al descargar el APK")
                     }
                     if (resp.code != 206) {
-                        error("Range request not honoured (HTTP ${resp.code})")
+                        error("El servidor no respetó la descarga por rangos (HTTP ${resp.code})")
                     }
                     val expectedLen = (end - start) + 1L
-                    val body = resp.body ?: error("Empty response body")
+                    val body = resp.body ?: error("La respuesta llegó vacía")
                     val buf = ByteArray(bufferPoolSize)
                     var written = 0L
                     RandomAccessFile(dest, "rw").use { raf ->
@@ -732,7 +732,7 @@ class ApkDownloadManager(
                         }
                     }
                     if (written != expectedLen) {
-                        error("Incomplete segment $index ($written / $expectedLen)")
+                        error("Segmento incompleto $index ($written / $expectedLen)")
                     }
                 }
             }
@@ -762,12 +762,12 @@ class ApkDownloadManager(
         HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
             if (resp.code == 416) {
                 dest.delete()
-                throw HttpDownloadStatusException(416, "Range reset needed (HTTP 416)")
+                throw HttpDownloadStatusException(416, "Hay que reiniciar la descarga por rangos (HTTP 416)")
             }
             if (!resp.isSuccessful) {
                 throw HttpDownloadStatusException(
                     resp.code,
-                    "HTTP ${resp.code} downloading APK",
+                    "HTTP ${resp.code} al descargar el APK",
                 )
             }
             val resuming = resp.code == 206 && requestOffset > 0L
@@ -778,7 +778,7 @@ class ApkDownloadManager(
                 !resuming && remainingLength > 0L -> remainingLength
                 else -> knownSize
             }
-            val body = resp.body ?: error("Empty response body")
+            val body = resp.body ?: error("La respuesta llegó vacía")
             val buffer = ByteArray(256 * 1024)
             var downloaded = startBytes
             if (downloaded > 0L) {

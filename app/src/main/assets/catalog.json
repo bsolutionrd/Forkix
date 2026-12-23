@@ -450,6 +450,25 @@
     "officialSite": "https://github.com/X-Abhishek-X/Morphe-Automated-Build-Scripts"
   },
   {
+    "id": "baterion",
+    "name": "Baterion",
+    "description": "Monitor y optimización de batería para Android.",
+    "icon": "https://raw.githubusercontent.com/bsolutionrd/Baterion/main/assets/logo.png",
+    "version": "2.1.5",
+    "latestVersion": "2.1.5",
+    "downloadUrl": "https://github.com/bsolutionrd/Baterion/releases/download/v2.1.5/Baterion-2.1.5.apk",
+    "repoUrl": "https://github.com/bsolutionrd/Baterion",
+    "githubRepo": "bsolutionrd/Baterion",
+    "releaseKeyword": "Baterion",
+    "packageName": "com.baterion.app",
+    "category": "utility",
+    "platform": "Android",
+    "size": "1.5 MB",
+    "author": "bsolutionrd",
+    "screenshots": [],
+    "officialSite": "https://github.com/bsolutionrd/Baterion"
+  },
+  {
     "id": "bitwarden",
     "name": "Bitwarden",
     "description": "Audited open-source password manager with Android Autofill.",
@@ -2504,6 +2523,25 @@
     "officialSite": "https://github.com/Pool-Of-Tears/Myne"
   },
   {
+    "id": "neblixvpn",
+    "name": "NeblixVPN",
+    "description": "VPN privada y rápida para Android.",
+    "icon": "https://raw.githubusercontent.com/bsolutionrd/NeblixVPN/master/app/src/main/ic_launcher-playstore.png",
+    "version": "1.1.8",
+    "latestVersion": "1.1.8",
+    "downloadUrl": "https://github.com/bsolutionrd/NeblixVPN/releases/download/v1.1.8/NeblixVPN-v1.1.8.apk",
+    "repoUrl": "https://github.com/bsolutionrd/NeblixVPN",
+    "githubRepo": "bsolutionrd/NeblixVPN",
+    "releaseKeyword": "NeblixVPN",
+    "packageName": "com.neblixvpn.app",
+    "category": "privacy",
+    "platform": "Android",
+    "size": "59.3 MB",
+    "author": "bsolutionrd",
+    "screenshots": [],
+    "officialSite": "https://github.com/bsolutionrd/NeblixVPN"
+  },
+  {
     "id": "nekome",
     "name": "Nekome",
     "description": "Clean Kitsu anime and manga library tracker",
@@ -3091,6 +3129,25 @@
     "author": "Morphe Builds",
     "screenshots": [],
     "officialSite": "https://github.com/X-Abhishek-X/Morphe-Automated-Build-Scripts"
+  },
+  {
+    "id": "plavia",
+    "name": "Plavia",
+    "description": "Reproductor de música moderno para Android.",
+    "icon": "https://raw.githubusercontent.com/bsolutionrd/Plavia/main/Logo.png",
+    "version": "1.15.1",
+    "latestVersion": "1.15.1",
+    "downloadUrl": "https://github.com/bsolutionrd/Plavia/releases/download/v1.15.1/Plavia-1.15.1-universal.apk",
+    "repoUrl": "https://github.com/bsolutionrd/Plavia",
+    "githubRepo": "bsolutionrd/Plavia",
+    "releaseKeyword": "Plavia-",
+    "packageName": "com.music.plavia",
+    "category": "music",
+    "platform": "Android",
+    "size": "89.2 MB",
+    "author": "bsolutionrd",
+    "screenshots": [],
+    "officialSite": "https://github.com/bsolutionrd/Plavia"
   },
   {
     "id": "plexus",
@@ -4105,6 +4162,25 @@
       "https://play-lh.googleusercontent.com/-2_FsAtFpk05uGYOSFSWIuu6YWn_DP5ymFlP2GdNfX-NkKEA63l07JsYFZiMcGz7cLQ=w526-h296-rw"
     ],
     "officialSite": "https://github.com/X-Abhishek-X/Morphe-Automated-Build-Scripts"
+  },
+  {
+    "id": "todovisor",
+    "name": "TodoVisor",
+    "description": "Visor de archivos y documentos para Android.",
+    "icon": "https://raw.githubusercontent.com/bsolutionrd/todovisor/main/fastlane/metadata/android/en-US/images/icon.png",
+    "version": "2.14",
+    "latestVersion": "2.14",
+    "downloadUrl": "https://github.com/bsolutionrd/todovisor/releases/download/v2.14/TodoVisor-2.14.apk",
+    "repoUrl": "https://github.com/bsolutionrd/todovisor",
+    "githubRepo": "bsolutionrd/todovisor",
+    "releaseKeyword": "TodoVisor",
+    "packageName": "com.todovisor",
+    "category": "utility",
+    "platform": "Android",
+    "size": "5.5 MB",
+    "author": "bsolutionrd",
+    "screenshots": [],
+    "officialSite": "https://github.com/bsolutionrd/todovisor"
   },
   {
     "id": "tomato",

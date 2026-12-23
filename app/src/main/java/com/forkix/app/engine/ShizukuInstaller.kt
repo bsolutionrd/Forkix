@@ -71,8 +71,8 @@ object ShizukuInstaller {
     suspend fun installParts(@Suppress("UNUSED_PARAMETER") context: Context, parts: List<File>): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                require(hasPermission()) { "Shizuku permission not granted" }
-                require(parts.isNotEmpty()) { "No APK files to install" }
+                require(hasPermission()) { "No se concedió el permiso de Shizuku" }
+                require(parts.isNotEmpty()) { "No hay archivos APK para instalar" }
 
                 val userScope = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) " --user current" else ""
                 if (parts.size == 1) {
@@ -82,7 +82,7 @@ object ShizukuInstaller {
                     val (exit, stdOut, stdErr) = proc.readCombinedOutput()
                     if (exit != 0 || stdOut.contains("Failure", ignoreCase = true)) {
                         val detail = listOf(stdOut, stdErr).filter { it.isNotBlank() }.joinToString(" ")
-                        error(detail.ifBlank { "Shizuku pm install failed ($exit)" })
+                        error(detail.ifBlank { "La instalación con Shizuku falló ($exit)" })
                     }
                     return@runCatching
                 }
@@ -91,7 +91,7 @@ object ShizukuInstaller {
                 val createProc = openShell("pm install-create -r$userScope -S $totalBytes")
                 val (createExit, createOut, createErr) = createProc.readCombinedOutput()
                 val sessionId = Regex("""\[(\d+)]""").find(createOut)?.groupValues?.get(1)
-                    ?: error((createOut.ifBlank { createErr }).ifBlank { "pm install-create failed ($createExit)" })
+                    ?: error((createOut.ifBlank { createErr }).ifBlank { "No se pudo crear la sesión de instalación ($createExit)" })
 
                 try {
                     parts.forEachIndexed { index, splitFile ->
@@ -100,14 +100,14 @@ object ShizukuInstaller {
                         writeProc.outputStream.use { out -> splitFile.inputStream().use { it.copyTo(out) } }
                         val (writeExit, writeOut, writeErr) = writeProc.readCombinedOutput()
                         if (writeExit != 0 || writeOut.contains("Failure", ignoreCase = true)) {
-                            error((writeOut.ifBlank { writeErr }).ifBlank { "pm install-write failed ($writeExit)" })
+                            error((writeOut.ifBlank { writeErr }).ifBlank { "No se pudo escribir el APK en la sesión ($writeExit)" })
                         }
                     }
 
                     val commitProc = openShell("pm install-commit $sessionId")
                     val (commitExit, commitOut, commitErr) = commitProc.readCombinedOutput()
                     if (commitExit != 0 || commitOut.contains("Failure", ignoreCase = true)) {
-                        error((commitOut.ifBlank { commitErr }).ifBlank { "pm install-commit failed ($commitExit)" })
+                        error((commitOut.ifBlank { commitErr }).ifBlank { "No se pudo confirmar la instalación ($commitExit)" })
                     }
                 } catch (err: Throwable) {
                     runCatching { openShell("pm install-abandon $sessionId").waitFor() }

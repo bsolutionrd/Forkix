@@ -186,7 +186,7 @@ fun AppDetailScreen(
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, shareText)
         }
-        context.startActivity(Intent.createChooser(share, "Share $cleanName"))
+        context.startActivity(Intent.createChooser(share, "Compartir $cleanName"))
     }
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -401,7 +401,7 @@ fun AppDetailScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
-                                        text = "Copy",
+                                        text = "Copiar",
                                         color = Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -572,7 +572,7 @@ fun AppDetailScreen(
                         if (app.tradeoffLoss.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Note: ${app.tradeoffLoss}",
+                                text = "Nota: ${app.tradeoffLoss}",
                                 color = ForkixColors.InkSecondary,
                                 fontSize = 13.5.sp,
                                 lineHeight = 19.sp,
@@ -626,7 +626,7 @@ fun AppDetailScreen(
                                     if (stage < 2) {
                                         AsyncImage(
                                             model = if (stage == 0) proxied else shotUrl,
-                                            contentDescription = "Screenshot ${idx + 1}",
+                                            contentDescription = "Captura ${idx + 1}",
                                             placeholder = ColorPainter(Color(0xFF1C1C1E)),
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),
@@ -671,7 +671,7 @@ fun AppDetailScreen(
                         if (fullDescription.length > 160) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = if (descExpanded) "Less" else "more",
+                                text = if (descExpanded) "Menos" else "más",
                                 color = ForkixColors.AccentBlue,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,

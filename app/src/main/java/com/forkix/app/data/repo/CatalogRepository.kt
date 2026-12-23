@@ -26,8 +26,6 @@ import com.forkix.app.data.model.StoreCategory
 import com.forkix.app.data.model.TrustTier
 import com.forkix.app.data.model.UpgradeCategory
 import com.forkix.app.data.network.HttpClientProvider
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -235,18 +233,18 @@ class CatalogRepository(
             replaces = ov?.replaces ?: emptyList(),
             replacesLabel = normalizedReplacesLabel,
             effort = ov?.let { EffortLevel.fromId(it.effort) } ?: EffortLevel.NEEDS_SIDELOAD,
-            tradeoffGain = ov?.tradeoffGain ?: "Open / alternative Android release without Play Store lock-in.",
+            tradeoffGain = ov?.tradeoffGain ?: "Versión abierta o alternativa de Android, sin bloqueo de Play Store.",
             tradeoffLoss = ov?.tradeoffLoss ?: if (tier == TrustTier.UNOFFICIAL) {
-                "Unofficial community build; verify source before installing."
+                "Compilación comunitaria no oficial; verifica el origen antes de instalar."
             } else {
-                "Las actualizaciones llegan por FORKIX u Obtainium instead of Play Store."
+                "Las actualizaciones llegan por FORKIX u Obtainium, no por Play Store."
             },
             trustTier = tier,
             signingFingerprint = ov?.signingFingerprint.orEmpty(),
             savingsKey = ov?.savingsKey ?: DYNAMIC_AHORRO_KEYS[row.id],
             shortCode = ov?.shortCode ?: "",
-            license = ov?.license ?: if (tier == TrustTier.UNOFFICIAL) "Unofficial" else "FOSS / Public",
-            permissionsNote = ov?.permissionsNote ?: "Inspect Android permissions during install.",
+            license = ov?.license ?: if (tier == TrustTier.UNOFFICIAL) "No oficial" else "FOSS / Pública",
+            permissionsNote = ov?.permissionsNote ?: "Revisa los permisos de Android durante la instalación.",
             cartridgeName = row.cartridgeName,
             isCurated = ov != null,
             isRecommended = row.id in RECOMMENDED_IDS ||
@@ -445,49 +443,30 @@ class CatalogRepository(
 
     suspend fun fetchSelfUpdateRelease(): ResolvedReleaseAsset? = fetchSelfUpdateReleaseInfo()?.asset
 
-    suspend fun fetchFeedbackConfig(): FeedbackPromptConfig? = withContext(Dispatchers.IO) {
+    suspend fun fetchFeedbackConfig(): FeedbackPromptConfig = withContext(Dispatchers.IO) {
         val remote = runCatching {
             val bytes = HttpClientProvider.fetchWithFailover(HttpClientProvider.MAIN_MIRRORS, "feedback.json")
             json.decodeFromString<FeedbackPromptConfig>(bytes.decodeToString())
         }.getOrNull()
-        when {
-            remote != null -> remote
-            BuildConfig.FORKIX_FEEDBACK_URL.isNotBlank() -> FeedbackPromptConfig(
-                endpointUrl = BuildConfig.FORKIX_FEEDBACK_URL,
-                anonKey = BuildConfig.FORKIX_FEEDBACK_KEY,
-            )
-            else -> null
-        }
-    }
-
-    suspend fun submitFeedback(
-        config: FeedbackPromptConfig,
-        message: String,
-        appVersion: String,
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val endpoint = config.endpointUrl.trim()
-            require(endpoint.startsWith("https://")) { "Invalid feedback endpoint" }
-            val trimmed = message.trim()
-            require(trimmed.isNotEmpty()) { "Feedback cannot be empty" }
-            val payload = buildJsonObject {
-                put("message", trimmed)
-                put("prompt_id", config.id)
-                put("app_version", appVersion)
-                put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
-                put("android_sdk", Build.VERSION.SDK_INT)
-            }.toString()
-            val headers = buildMap {
-                if (config.anonKey.isNotBlank()) {
-                    put("apikey", config.anonKey)
-                    put("Authorization", "Bearer ${config.anonKey}")
+        val base = remote ?: FeedbackPromptConfig()
+        base.copy(
+            title = base.title.ifBlank { "Enviar comentarios" }.let {
+                if (it.equals("Quick feedback", ignoreCase = true) || it.equals("Comentarios rápidos", ignoreCase = true)) {
+                    "Enviar comentarios"
+                } else {
+                    it
                 }
-                if ("/rest/v1/" in endpoint) {
-                    put("Prefer", "return=minimal")
+            },
+            question = base.question.ifBlank { "¿Qué podemos mejorar en FORKIX?" }.let {
+                if (it.equals("What can we improve?", ignoreCase = true)) {
+                    "¿Qué podemos mejorar en FORKIX?"
+                } else {
+                    it
                 }
-            }
-            HttpClientProvider.postJson(endpoint, payload, headers)
-        }
+            },
+            endpointUrl = "",
+            anonKey = "",
+        )
     }
 
     fun selfStoreFallbackItem(): ForkixAppItem = ForkixAppItem(
@@ -499,7 +478,7 @@ class CatalogRepository(
         iconUrl = "https://raw.githubusercontent.com/$FORKIX_REPO/main/fastlane/metadata/android/es-ES/images/icon.png",
         category = StoreCategory.UTILITY,
         upgradeCategory = UpgradeCategory.OPEN_SOURCE,
-        version = "1.0.7",
+        version = "1.0.9",
         sizeLabel = "2.7 MB",
         repoSlug = FORKIX_REPO,
         downloadUrl = "https://github.com/$FORKIX_REPO/releases/latest",
@@ -699,7 +678,7 @@ class CatalogRepository(
                 }
             }
 
-            error("No compatible APK found for ${app.name}")
+            error("No se encontró un APK compatible para ${app.name}")
         }
     }
 
@@ -982,7 +961,7 @@ class CatalogRepository(
                 .removePrefix("https://github.com/")
                 .removePrefix("http://github.com/")
                 .trim('/')
-            require(cleanRepo.contains('/')) { "Enter repo as owner/repo" }
+            require(cleanRepo.contains('/')) { "Escribe el repositorio como propietario/repo" }
 
             val targetRepos = if (cleanRepo.equals(DEFAULT_MORPHE_BUILDS_REPO, ignoreCase = true)) {
                 listOf(cleanRepo) + SECONDARY_MORPHE_REPOS
@@ -1036,7 +1015,7 @@ class CatalogRepository(
             }
 
             if (!primarySucceeded && found.isEmpty()) {
-                error("Could not reach $cleanRepo")
+                error("No se pudo conectar con $cleanRepo")
             }
             found
         }
@@ -1076,7 +1055,7 @@ class CatalogRepository(
         url.contains("gitlab.com", ignoreCase = true) -> "GitLab Releases"
         url.contains("codeberg.org", ignoreCase = true) -> "Codeberg Releases"
         url.contains("f-droid.org", ignoreCase = true) -> "F-Droid Official"
-        else -> "Official Host"
+        else -> "Servidor oficial"
     }
     // Modular Cartridges (forkix://repo/add?url=...)
 
@@ -1144,7 +1123,7 @@ class CatalogRepository(
         const val FORKIX_APP_ID = "handset-store"
         const val FORKIX_PACKAGE = "com.forkix.app"
         const val FORKIX_REPO = "bsolutionrd/Forkix"
-        const val DEFAULT_SELF_UPDATE_FALLBACK_URL = "https://handset-catalog.handset-store.workers.dev/handset-store-latest.apk"
+        const val DEFAULT_SELF_UPDATE_FALLBACK_URL = "https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk"
         const val DEFAULT_MORPHE_BUILDS_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
         const val LEGACY_DEAD_MORPHE_REPO = "sunrakudev7/handset-builds"
         val SECONDARY_MORPHE_REPOS = listOf(
@@ -1201,6 +1180,7 @@ class CatalogRepository(
             "rustdesk", "gadgetbridge", "feeder", "readyou", "vlc",
             // Código abierto
             "obtainium", "aurora-store", "microG-re", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
+            "plavia", "neblixvpn", "baterion", "todovisor",
             // AI & Trending Gems
             "rikkahub", "imagetoolbox", "book-story", "capyreader", "mpvex", "streamyfin", "vivi-music", "kreate", "pixelplay",
             // Privacy extras

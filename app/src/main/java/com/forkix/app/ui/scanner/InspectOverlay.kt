@@ -97,7 +97,7 @@ fun InspectOverlay(
         mutableStateOf(if (InspectReportCache.reports[cacheKey] != null) "done" else "loading")
     }
     var report by remember(cacheKey) { mutableStateOf(InspectReportCache.reports[cacheKey]) }
-    var statusText by remember(cacheKey) { mutableStateOf("Locating package binary…") }
+    var statusText by remember(cacheKey) { mutableStateOf("Localizando el binario del paquete…") }
     var progress by remember(cacheKey) { mutableFloatStateOf(0f) }
     var errorMsg by remember(cacheKey) { mutableStateOf("") }
     var retryToken by remember { mutableIntStateOf(0) }
@@ -115,23 +115,23 @@ fun InspectOverlay(
             val file = withContext(Dispatchers.IO) {
                 val cached = downloader.findCachedApk(app.id)
                 if (cached != null && cached.exists()) {
-                    statusText = "Reading cached APK…"
+                    statusText = "Leyendo el APK en caché…"
                     return@withContext cached
                 }
                 val installedPath = app.packageName.takeIf { it.isNotBlank() }?.let { pkg ->
                     runCatching { context.packageManager.getApplicationInfo(pkg, 0).sourceDir }.getOrNull()
                 }?.let { File(it) }?.takeIf { it.exists() }
                 if (installedPath != null) {
-                    statusText = "Reading installed package…"
+                    statusText = "Leyendo el paquete instalado…"
                     return@withContext installedPath
                 }
 
-                statusText = "Resolving release asset…"
+                statusText = "Buscando el archivo de la versión…"
                 val resolved = repo.resolveBestApk(app).getOrThrow()
                 val apkDir = File(context.cacheDir, "apks").apply { mkdirs() }
                 val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                 val dest = File(apkDir, "${ApkDownloadManager.cacheKey(app.id)}_$safeName")
-                statusText = "Downloading APK to inspect…"
+                statusText = "Descargando el APK para inspeccionarlo…"
                 HttpClientProvider.downloadClient.prepareGet(resolved.downloadUrl).execute { resp ->
                     if (!resp.status.isSuccess()) error("HTTP ${resp.status.value}")
                     val total = resp.contentLength() ?: resolved.sizeBytes
@@ -152,20 +152,20 @@ fun InspectOverlay(
                 dest
             }
 
-            statusText = "Scanning DEX bytecode & ELF alignment…"
+            statusText = "Analizando bytecode DEX y alineación ELF…"
             val inspectedFile = withContext(Dispatchers.IO) {
                 Bundles.parts(context, file).firstOrNull() ?: file
             }
             val parsed = withContext(Dispatchers.IO) {
                 ApkInsights.read(context, inspectedFile)
-            } ?: error("APK archive could not be parsed.")
+            } ?: error("No se pudo analizar el archivo APK.")
 
             InspectReportCache.reports[cacheKey] = parsed
             report = parsed
             phase = "done"
             sounds?.chime()
         }.onFailure { err ->
-            errorMsg = err.message ?: "Inspection failed"
+            errorMsg = err.message ?: "La inspección falló"
             phase = "failed"
         }
     }
@@ -251,7 +251,7 @@ fun InspectOverlay(
                         Text("NO SE PUDO INSPECCIONAR EL PAQUETE", style = ForkixType.Telemetry, color = ForkixColors.DangerLocked)
                         Text(errorMsg, style = ForkixType.BodySmall, color = ForkixColors.InkSecondary)
                         HardwareKeyButton(
-                            label = "RETRY SCAN",
+                            label = "REINTENTAR ANÁLISIS",
                             tone = HardwareKeyTone.PRIMARY_ORANGE,
                             onClick = { retryToken++ },
                         )
@@ -295,14 +295,14 @@ fun InspectOverlay(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             InspectMetric("RASTREADORES", "${r.trackers.size}", if (r.trackers.isEmpty()) ForkixColors.TrustVerified else ForkixColors.TrustUnofficial)
-                            InspectMetric("PERMS", "${r.perms.size}", ForkixColors.InkPrimary)
-                            InspectMetric("CLASSES", "${r.classCount}", ForkixColors.InkPrimary)
+                            InspectMetric("PERMISOS", "${r.perms.size}", ForkixColors.InkPrimary)
+                            InspectMetric("CLASES", "${r.classCount}", ForkixColors.InkPrimary)
                             InspectMetric(
-                                "16KB PAGE",
+                                "PÁGINA 16KB",
                                 when (r.pageReady) {
-                                    null -> "N/A"
-                                    true -> "READY"
-                                    false -> "LEGACY"
+                                    null -> "N/D"
+                                    true -> "LISTO"
+                                    false -> "ANTIGUO"
                                 },
                                 if (r.pageReady == false) ForkixColors.TrustUnofficial else ForkixColors.TrustVerified,
                             )
@@ -312,7 +312,7 @@ fun InspectOverlay(
                         HardwareSectionHeader("RASTREADORES INTEGRADOS", r.trackers.size, active = r.trackers.isNotEmpty())
                         if (r.trackers.isEmpty()) {
                             Text(
-                                "No known advertising, analytics, or attribution tracker SDK signatures found in DEX code.",
+                                "No se encontraron firmas conocidas de SDK de publicidad, analítica o atribución en el código DEX.",
                                 style = ForkixType.BodySmall,
                                 color = ForkixColors.TrustVerified,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -334,7 +334,7 @@ fun InspectOverlay(
 
                         if (r.frameworks.isNotEmpty() || r.abis.isNotEmpty()) {
                             Spacer(Modifier.height(12.dp))
-                            HardwareSectionHeader("STACK & ARCHITECTURES", r.frameworks.size + r.abis.size, active = false)
+                            HardwareSectionHeader("PILA Y ARQUITECTURAS", r.frameworks.size + r.abis.size, active = false)
                             FlowRow(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -346,22 +346,22 @@ fun InspectOverlay(
                                 r.abis.forEach { abi ->
                                     HardwareTagChip(abi, ForkixColors.SignalOrange)
                                 }
-                                if (r.debuggable) HardwareTagChip("DEBUGGABLE", ForkixColors.DangerLocked)
-                                if (r.debugSigned) HardwareTagChip("DEBUG KEY", ForkixColors.TrustUnofficial)
+                                if (r.debuggable) HardwareTagChip("DEPURABLE", ForkixColors.DangerLocked)
+                                if (r.debugSigned) HardwareTagChip("CLAVE DE DEPURACIÓN", ForkixColors.TrustUnofficial)
                             }
                         }
 
                         Spacer(Modifier.height(12.dp))
-                        HardwareSectionHeader("SDK & SIGNER TELEMETRY", null, active = false)
+                        HardwareSectionHeader("SDK Y FIRMA", null, active = false)
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                             Text(
-                                "Min Android ${ApkInsights.androidName(r.minSdk)} (API ${r.minSdk}) · Target Android ${ApkInsights.androidName(r.targetSdk)} (API ${r.targetSdk})",
+                                "Android mínimo ${ApkInsights.androidName(r.minSdk)} (API ${r.minSdk}) · Android objetivo ${ApkInsights.androidName(r.targetSdk)} (API ${r.targetSdk})",
                                 style = ForkixType.MonoData.copy(fontSize = 11.sp),
                                 color = ForkixColors.InkSecondary,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "SHA-256: ${r.signer ?: "Unread"}",
+                                "SHA-256: ${r.signer ?: "Sin leer"}",
                                 style = ForkixType.MonoData.copy(fontSize = 10.sp),
                                 color = ForkixColors.InkTelemetry,
                             )
@@ -369,7 +369,7 @@ fun InspectOverlay(
 
                         if (r.sizes.isNotEmpty()) {
                             Spacer(Modifier.height(12.dp))
-                            HardwareSectionHeader("SIZE BREAKDOWN", r.sizes.size, active = false)
+                            HardwareSectionHeader("DESGLOSE DE TAMAÑO", r.sizes.size, active = false)
                             r.sizes.forEach { (group, bytes) ->
                                 val mb = String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
                                 Row(
@@ -385,7 +385,7 @@ fun InspectOverlay(
 
                         if (r.perms.isNotEmpty()) {
                             Spacer(Modifier.height(12.dp))
-                            HardwareSectionHeader("PERMISSIONS", r.perms.size, active = false)
+                            HardwareSectionHeader("PERMISOS", r.perms.size, active = false)
                             r.perms.take(24).forEach { perm ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

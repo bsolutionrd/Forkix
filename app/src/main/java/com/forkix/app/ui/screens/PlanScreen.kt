@@ -233,9 +233,9 @@ fun PlanScreen(
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = if (totalReclaimed > 0) {
-                                            "${ReceiptEngine.formatMoney(totalReclaimed, state.currency)}${if (hasOneTime) "" else "/yr"} estimated savings"
+                                            "${ReceiptEngine.formatMoney(totalReclaimed, state.currency)}${if (hasOneTime) "" else "/año"} de ahorro estimado"
                                         } else {
-                                            "$done of $total swaps installed"
+                                            "$done de $total reemplazos instalados"
                                         },
                                         color = Color.White,
                                         fontSize = 16.sp,
@@ -245,7 +245,7 @@ fun PlanScreen(
                                 Spacer(Modifier.width(12.dp))
                                 if (activeDownloadCount > 0) {
                                     IosAppActionPill(
-                                        label = "Stop ($activeDownloadCount)",
+                                        label = "Detener ($activeDownloadCount)",
                                         variant = ActionPillVariant.MUTED,
                                         onClick = {
                                             sounds?.tap()
@@ -399,7 +399,7 @@ fun PlanScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Removed $removedName",
+                        text = "Se quitó $removedName",
                         color = Color.White,
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f),
@@ -408,7 +408,7 @@ fun PlanScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     IosAppActionPill(
-                        label = "Undo",
+                        label = "Deshacer",
                         variant = ActionPillVariant.PRIMARY_BLUE,
                         onClick = onUndoRemove,
                     )
@@ -446,7 +446,7 @@ fun PlanScreen(
                             modifier = Modifier.size(190.dp),
                         )
                         Text(
-                            "SCAN TO LOAD $total SWAPS · FORKIX",
+                            "ESCANEA PARA CARGAR $total REEMPLAZOS · FORKIX",
                             style = ForkixType.Telemetry.copy(fontSize = 10.sp),
                             color = ForkixColors.PaperInkMuted,
                         )
@@ -573,9 +573,9 @@ private fun LazyListScope.planLedgerItems(
                     )
                     val meta = when {
                         dl is AppInstallProgress.Downloading && dl.totalBytes > 0L ->
-                            "Downloading ${(dl.fraction * 100).toInt()}%…"
+                            "Descargando ${(dl.fraction * 100).toInt()}%…"
                         dl is AppInstallProgress.Failed -> dl.reason
-                        app.isCurated -> "Replaces ${app.replacesLabel}"
+                        app.isCurated -> "Reemplaza a ${app.replacesLabel}"
                         savings != null -> ReceiptEngine.formatSavingsInline(savings.amount, state.currency, savings.isOneTime)
                         else -> humanPayoffSubtitle(app)
                     }

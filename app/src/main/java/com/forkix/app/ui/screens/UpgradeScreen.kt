@@ -338,7 +338,7 @@ private fun UpgradeMainDashboard(
                             )
                             if (hasPlan) {
                                 IosAppActionPill(
-                                    label = "Open ${str.tabPlan}",
+                                    label = "Abrir ${str.tabPlan}",
                                     variant = ActionPillVariant.HERO_TRANSLUCENT,
                                     onClick = onOpenPlan,
                                 )
@@ -491,7 +491,7 @@ private fun UpgradeMainDashboard(
                                 Spacer(Modifier.height(14.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IosAppActionPill(
-                                        label = "View",
+                                        label = "Ver",
                                         variant = ActionPillVariant.SECONDARY_GRAY,
                                         modifier = Modifier.weight(1f),
                                         onClick = { onInspectCollection(col) },

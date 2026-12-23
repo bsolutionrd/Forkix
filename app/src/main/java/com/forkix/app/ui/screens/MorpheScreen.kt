@@ -432,7 +432,7 @@ fun MorpheScreen(
                     val dl = state.downloadStates[app.id] ?: AppInstallProgress.Idle
                     val subtitle = remember(app.id, app.summary, app.replacesLabel) {
                         if (app.replacesLabel.isNotBlank() && app.replacesLabel != "Legacy Android App") {
-                            "Replaces ${app.replacesLabel}"
+                            "Reemplaza a ${app.replacesLabel}"
                         } else {
                             humanPayoffSubtitle(app)
                         }

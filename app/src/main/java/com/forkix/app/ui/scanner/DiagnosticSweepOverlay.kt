@@ -85,7 +85,7 @@ fun DiagnosticSweepOverlay(
     // Window of 5 real scanned package names scrolling fast
     val pkgs = report.scannedPackages
     val streamLines = remember(stepIndex, pkgs) {
-        if (pkgs.isEmpty()) listOf("inspecting installed packages…")
+        if (pkgs.isEmpty()) listOf("revisando paquetes instalados…")
         else {
             val start = (stepIndex * 4) % pkgs.size
             (0 until 5).map { offset -> pkgs[(start + offset) % pkgs.size] }
@@ -119,7 +119,7 @@ fun DiagnosticSweepOverlay(
                         .background(ForkixColors.SignalOrange.copy(alpha = if (skipAnim) 1f else ledAlpha)),
                 )
                 Text(
-                    text = "SCANNING ON DEVICE · OFFLINE ONLY",
+                    text = "ESCANEO EN EL DISPOSITIVO · SOLO SIN CONEXIÓN",
                     style = ForkixType.Telemetry.copy(fontSize = 10.sp),
                     color = ForkixColors.InkPrimary,
                     maxLines = 1,
@@ -131,7 +131,7 @@ fun DiagnosticSweepOverlay(
             Text("ESCANEO DEL DISPOSITIVO", style = ForkixType.Telemetry, color = ForkixColors.SignalOrange)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Checking ${report.scannedPackages.size} installed apps",
+                text = "Revisando ${report.scannedPackages.size} apps instaladas",
                 style = ForkixType.ScreenTitle,
                 color = ForkixColors.InkPrimary,
             )
@@ -141,10 +141,10 @@ fun DiagnosticSweepOverlay(
             Spacer(Modifier.height(18.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TelemetryCounterRow("DEVICE", report.deviceDisplay, ForkixColors.InkPrimary)
-                TelemetryCounterRow("SUBSCRIPTION APPS", "$subDisplay FOUND", if (subDisplay > 0) ForkixColors.SignalOrange else ForkixColors.TrustVerified)
+                TelemetryCounterRow("DISPOSITIVO", report.deviceDisplay, ForkixColors.InkPrimary)
+                TelemetryCounterRow("APPS DE SUSCRIPCIÓN", "$subDisplay ENCONTRADAS", if (subDisplay > 0) ForkixColors.SignalOrange else ForkixColors.TrustVerified)
                 TelemetryCounterRow("RASTREADORES Y NAVEGADOR", "$trackerDisplay ENCONTRADOS", if (trackerDisplay > 0) ForkixColors.CatDeGoogle else ForkixColors.TrustVerified)
-                TelemetryCounterRow("ALREADY UPGRADED", "$cleanDisplay CLEAN", ForkixColors.TrustVerified)
+                TelemetryCounterRow("YA MEJORADAS", "$cleanDisplay LIMPIAS", ForkixColors.TrustVerified)
             }
 
             Spacer(Modifier.height(18.dp))
@@ -161,7 +161,7 @@ fun DiagnosticSweepOverlay(
                 Text("PAQUETES REVISADOS", style = ForkixType.Telemetry.copy(fontSize = 9.5.sp), color = ForkixColors.InkTelemetry)
                 streamLines.forEach { pkg ->
                     Text(
-                        text = "> check $pkg",
+                        text = "> revisar $pkg",
                         style = ForkixType.MonoData.copy(fontSize = 11.sp),
                         color = ForkixColors.InkSecondary,
                         maxLines = 1,
@@ -172,7 +172,7 @@ fun DiagnosticSweepOverlay(
         }
 
         Text(
-            text = "LOCAL SCAN · PREPARING SUMMARY...",
+            text = "ESCANEO LOCAL · PREPARANDO RESUMEN...",
             style = ForkixType.Telemetry.copy(fontSize = 10.sp),
             color = ForkixColors.InkTelemetry,
         )

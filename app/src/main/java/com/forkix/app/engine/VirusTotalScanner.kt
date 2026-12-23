@@ -91,7 +91,7 @@ object VirusTotalScanner {
         downloader.findCachedApk(app.id)?.let { cached ->
             return VtScanTarget(
                 kind = VtTargetKind.DOWNLOADED_APK,
-                label = "Downloaded APK",
+                label = "APK descargado",
                 detail = cached.name,
                 filePath = cached.absolutePath,
             )
@@ -112,7 +112,7 @@ object VirusTotalScanner {
                 if (f.exists() && f.canRead()) {
                     return VtScanTarget(
                         kind = VtTargetKind.INSTALLED_APK,
-                        label = "Installed APK",
+                        label = "APK instalado",
                         detail = "${app.packageName} (base.apk)",
                         filePath = f.absolutePath,
                     )
@@ -121,7 +121,7 @@ object VirusTotalScanner {
         }
         return VtScanTarget(
             kind = VtTargetKind.REMOTE_APK,
-            label = "Release APK",
+            label = "APK de la versión",
             detail = app.downloadUrl.ifBlank { app.repoSlug.ifBlank { app.id } },
         )
     }
@@ -135,46 +135,46 @@ object VirusTotalScanner {
         onStep: (message: String, progress: Float) -> Unit,
     ): VtResult = withContext(Dispatchers.IO) {
         val key = apiKey.trim()
-        require(key.isNotBlank()) { "Add your VirusTotal API key first." }
+        require(key.isNotBlank()) { "Añade primero tu clave API de VirusTotal." }
 
         var tempFile: File? = null
         try {
             val scanFile: File = when (target.kind) {
                 VtTargetKind.DOWNLOADED_APK, VtTargetKind.INSTALLED_APK -> {
-                    val path = target.filePath ?: error("APK file unavailable")
-                    File(path).also { require(it.exists() && it.canRead()) { "Could not read APK file" } }
+                    val path = target.filePath ?: error("El archivo APK no está disponible")
+                    File(path).also { require(it.exists() && it.canRead()) { "No se pudo leer el archivo APK" } }
                 }
                 VtTargetKind.REMOTE_APK -> {
-                    onStep("Resolving release APK URL...", 0.08f)
+                    onStep("Buscando la URL del APK...", 0.08f)
                     val resolved = repo.resolveBestApk(app).getOrThrow()
                     val vtDir = File(context.cacheDir, "vt_scan").apply { mkdirs() }
                     val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                     val out = File(vtDir, "${System.currentTimeMillis()}_$safeName")
                     tempFile = out
-                    onStep("Downloading ${resolved.assetName} for scan...", 0.14f)
+                    onStep("Descargando ${resolved.assetName} para el análisis...", 0.14f)
                     downloadToFile(resolved.downloadUrl, out) { frac ->
-                        onStep("Downloading APK (${(frac * 100).toInt()}%)...", 0.14f + frac * 0.28f)
+                        onStep("Descargando APK (${(frac * 100).toInt()}%)...", 0.14f + frac * 0.28f)
                     }
                     out
                 }
             }
 
-            onStep("Calculating SHA-256 digest...", 0.44f)
+            onStep("Calculando el resumen SHA-256...", 0.44f)
             val hash = sha256(scanFile)
 
-            onStep("Checking existing VirusTotal report...", 0.52f)
+            onStep("Consultando si ya hay un informe de VirusTotal...", 0.52f)
             lookupReport(hash, key, target.kind)?.let { existing ->
-                onStep("Report ready", 1f)
+                onStep("Informe listo", 1f)
                 return@withContext existing
             }
 
-            onStep("No report yet. Uploading APK to VirusTotal...", 0.60f)
+            onStep("Aún no hay informe. Subiendo el APK a VirusTotal...", 0.60f)
             val analysisId = uploadApk(scanFile, key)
 
             val result = pollAnalysis(analysisId, key, hash, target.kind) { msg, pct ->
                 onStep(msg, pct)
             }
-            onStep("Report ready", 1f)
+            onStep("Informe listo", 1f)
             result
         } finally {
             runCatching { tempFile?.delete() }
@@ -187,8 +187,8 @@ object VirusTotalScanner {
             .header("User-Agent", "FORKIX-Android/1.0")
             .build()
         vtClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("Download failed (HTTP ${resp.code})")
-            val body = resp.body ?: error("Empty download response")
+            if (!resp.isSuccessful) error("La descarga falló (HTTP ${resp.code})")
+            val body = resp.body ?: error("La descarga llegó vacía")
             val total = body.contentLength()
             var written = 0L
             val buf = ByteArray(64 * 1024)
@@ -222,7 +222,7 @@ object VirusTotalScanner {
     private fun lookupReport(hash: String, key: String, kind: VtTargetKind): VtResult? {
         val (code, obj) = vtGet("/files/$hash", key)
         if (code == 404) return null
-        if (code !in 200..299) error(apiError(code, "VirusTotal lookup failed (HTTP $code)"))
+        if (code !in 200..299) error(apiError(code, "La consulta a VirusTotal falló (HTTP $code)"))
         val attrs = obj.obj("data").obj("attributes")
         return VtResult(
             kind = kind,
@@ -238,8 +238,8 @@ object VirusTotalScanner {
         var uploadUrl = "$VT_BASE/files"
         if (file.length() >= LARGE_FILE_THRESHOLD) {
             val (code, obj) = vtGet("/files/upload_url", key)
-            if (code !in 200..299) error(apiError(code, "Failed to get VirusTotal upload URL (HTTP $code)"))
-            uploadUrl = obj.str("data") ?: error("VirusTotal did not return an upload URL")
+            if (code !in 200..299) error(apiError(code, "No se pudo obtener la URL de subida de VirusTotal (HTTP $code)"))
+            uploadUrl = obj.str("data") ?: error("VirusTotal no devolvió una URL de subida")
         }
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
@@ -258,8 +258,8 @@ object VirusTotalScanner {
         val (code, obj) = vtClient.newCall(req).execute().use { resp ->
             resp.code to parseJsonSafe(resp.body?.string().orEmpty())
         }
-        if (code !in 200..299) error(apiError(code, "VirusTotal upload failed (HTTP $code)"))
-        return obj.obj("data").str("id") ?: error("VirusTotal did not return an analysis ID")
+        if (code !in 200..299) error(apiError(code, "La subida a VirusTotal falló (HTTP $code)"))
+        return obj.obj("data").str("id") ?: error("VirusTotal no devolvió un identificador de análisis")
     }
 
     private suspend fun pollAnalysis(
@@ -272,12 +272,12 @@ object VirusTotalScanner {
         repeat(18) { attempt ->
             val pct = (0.66f + attempt * 0.017f).coerceAtMost(0.96f)
             onStep(
-                if (attempt == 0) "Waiting for security engines..." else "Collecting engine verdicts (${attempt + 1}/18)...",
+                if (attempt == 0) "Esperando a los motores de seguridad..." else "Recogiendo veredictos de los motores (${attempt + 1}/18)...",
                 pct,
             )
             delay(if (attempt < 3) 5000L else 10000L)
             val (code, obj) = vtGet("/analyses/$analysisId", key)
-            if (code !in 200..299) error(apiError(code, "Analysis polling failed (HTTP $code)"))
+            if (code !in 200..299) error(apiError(code, "No se pudo consultar el análisis (HTTP $code)"))
             val attrs = obj.obj("data").obj("attributes")
             if (attrs.str("status") == "completed") {
                 return VtResult(
@@ -290,7 +290,7 @@ object VirusTotalScanner {
                 )
             }
         }
-        error("VirusTotal is still analyzing this build. Try again in a moment.")
+        error("VirusTotal sigue analizando esta versión. Inténtalo de nuevo en un momento.")
     }
 
     private fun vtGet(path: String, key: String): Pair<Int, JsonObject> {
@@ -307,19 +307,19 @@ object VirusTotalScanner {
     private fun parseJsonSafe(raw: String): JsonObject {
         val t = raw.trim()
         if (t.isEmpty()) return JsonObject(emptyMap())
-        if (t.startsWith("<")) error("VirusTotal returned HTML instead of JSON")
+        if (t.startsWith("<")) error("VirusTotal devolvió HTML en lugar de JSON")
         return runCatching {
             HttpClientProvider.json.parseToJsonElement(t).jsonObject
         }.getOrElse {
-            error("Unexpected VirusTotal response")
+            error("Respuesta inesperada de VirusTotal")
         }
     }
 
     private fun apiError(code: Int, fallback: String): String = when {
-        code == 401 || code == 403 -> "API key rejected by VirusTotal. Check your key."
-        code == 404 -> "No VirusTotal report found."
-        code == 429 -> "VirusTotal quota reached (free keys allow 4 requests/min)."
-        code >= 500 -> "VirusTotal servers are busy right now. Try again shortly."
+        code == 401 || code == 403 -> "VirusTotal rechazó la clave API. Revisa tu clave."
+        code == 404 -> "No se encontró un informe de VirusTotal."
+        code == 429 -> "Se alcanzó el cupo de VirusTotal (las claves gratuitas permiten 4 consultas por minuto)."
+        code >= 500 -> "Los servidores de VirusTotal están ocupados. Inténtalo de nuevo en un momento."
         else -> fallback
     }
 

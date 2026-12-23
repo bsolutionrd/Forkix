@@ -365,8 +365,8 @@ data class FeedbackPromptConfig(
     val id: String = "v1",
     val enabled: Boolean = true,
     val minLaunches: Int = 3,
-    val title: String = "Quick feedback",
-    val question: String = "What can we improve?",
+    val title: String = "Enviar comentarios",
+    val question: String = "¿Qué podemos mejorar en FORKIX?",
     val endpointUrl: String = "",
     val anonKey: String = "",
 )
