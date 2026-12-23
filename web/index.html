@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FORKIX — Tienda de apps libre y privada</title>
+<meta name="description" content="FORKIX es una tienda de apps Android de código abierto y parcheadas, con escáner de rastreadores y plan de reemplazos. Por Perez Systems.">
+<meta name="theme-color" content="#0A0C0B">
+<link rel="canonical" href="https://forkix.perezsystems.com/">
+<link rel="icon" href="assets/forkix-logo.png" type="image/png">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_DO">
+<meta property="og:site_name" content="FORKIX">
+<meta property="og:title" content="FORKIX — Tienda de apps libre y privada">
+<meta property="og:description" content="FORKIX es una tienda de apps Android de código abierto y parcheadas, con escáner de rastreadores y plan de reemplazos. Por Perez Systems.">
+<meta property="og:url" content="https://forkix.perezsystems.com/">
+<meta property="og:image" content="/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Portada de FORKIX: Tus apps, libres y con tu privacidad primero.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="FORKIX — Tienda de apps libre y privada">
+<meta name="twitter:description" content="FORKIX es una tienda de apps Android de código abierto y parcheadas, con escáner de rastreadores y plan de reemplazos. Por Perez Systems.">
+<meta name="twitter:image" content="/og.jpg">
+<style>
+@font-face{font-family:"Plus Jakarta Sans";src:url("assets/plus_jakarta_var.ttf") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url("assets/space_grotesk_var.ttf") format("truetype");font-weight:300 700;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url("assets/jetbrains_mono_var.ttf") format("truetype");font-weight:100 800;font-display:swap}
+
+:root{
+  --bg:#0A0C0B; --s1:#121614; --s2:#1B201D; --s3:#242B27;
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+  --lime:#A3E635; --lime-ink:#0A0C0B; --mint:#34D399; --cyan:#22D3EE;
+  --text:#F2F5F3; --muted:#A3B0A9; --muted2:#7C8A83;
+  --r-xl:36px; --r-lg:28px; --r-md:20px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-family:"Space Grotesk","Plus Jakarta Sans",sans-serif;letter-spacing:-.02em;line-height:1.08}
+.wrap{width:min(1200px,100% - 48px);margin-inline:auto}
+.mono{font-family:"JetBrains Mono",monospace}
+
+/* ---------- botones ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:56px;padding:0 26px;border-radius:999px;font-weight:700;font-size:16px;border:1px solid transparent;white-space:nowrap;transition:.2s}
+.btn svg{width:20px;height:20px;flex:none}
+.btn-lime{background:var(--lime);color:var(--lime-ink);box-shadow:0 10px 40px -12px rgba(163,230,53,.55)}
+.btn-ghost{background:rgba(255,255,255,.04);border-color:var(--line2);color:var(--text)}
+.btn-dark{background:var(--bg);color:var(--lime)}
+.btn-sm{height:44px;padding:0 18px;font-size:15px}
+
+/* ---------- cabecera ---------- */
+.top{position:sticky;top:0;z-index:50;background:rgba(10,12,11,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:76px;gap:20px}
+.brand{display:flex;align-items:center;gap:12px;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:22px;letter-spacing:.02em}
+.brand img{width:42px;height:42px;border-radius:12px}
+.nav{display:flex;gap:6px}
+.nav a{white-space:nowrap;padding:10px 14px;border-radius:999px;color:var(--muted);font-weight:600;font-size:15px}
+.nav a:hover{color:var(--text);background:var(--s2)}
+
+/* ---------- hero ---------- */
+.hero{position:relative;padding:88px 0 110px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-200px -10% auto auto;width:900px;height:900px;background:radial-gradient(closest-side,rgba(163,230,53,.16),transparent 70%);pointer-events:none}
+.hero::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at 70% 30%,#000 20%,transparent 70%);-webkit-mask-image:radial-gradient(ellipse at 70% 30%,#000 20%,transparent 70%);pointer-events:none}
+.hero .wrap{position:relative;z-index:1;display:grid;grid-template-columns:1.08fr .92fr;gap:56px;align-items:center}
+.eyebrow{display:inline-flex;align-items:center;gap:10px;padding:8px 16px 8px 10px;border-radius:999px;background:var(--s2);border:1px solid var(--line);font-size:14px;font-weight:600;color:#D6DED9}
+.eyebrow .dot{width:10px;height:10px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px rgba(163,230,53,.18)}
+h1{font-size:clamp(44px,5.6vw,76px);font-weight:700;margin:26px 0 22px}
+h1 .hl{color:var(--lime)}
+.lead{font-size:20px;color:var(--muted);max-width:560px}
+.cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:36px}
+.meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:rgba(52,211,153,.10);border:1px solid rgba(52,211,153,.28);color:var(--mint);font-size:13.5px;font-weight:600}
+.chip svg{width:15px;height:15px}
+
+/* teléfono */
+.stage{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;min-height:720px}
+.glow{position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(closest-side,rgba(52,211,153,.22),rgba(163,230,53,.10) 45%,transparent 72%);filter:blur(10px)}
+.phone{position:relative;z-index:2;width:330px;padding:11px;border-radius:50px;background:linear-gradient(160deg,#2A312D,#0E110F 60%);border:1px solid rgba(255,255,255,.12);box-shadow:0 40px 90px -30px rgba(0,0,0,.9),0 0 0 1px rgba(163,230,53,.08)}
+.phone .screen{position:relative;border-radius:40px;overflow:hidden;background:#0C1117}
+.phone .screen img{width:100%;height:auto}
+.phone .cam{position:absolute;top:22px;left:50%;transform:translateX(-50%);width:12px;height:12px;border-radius:50%;background:#050706;border:1px solid #1d2421;z-index:2}
+.float{position:relative;z-index:3;display:flex;align-items:center;gap:12px;padding:14px 18px 14px 14px;border-radius:24px;background:rgba(27,32,29,.92);border:1px solid var(--line2);box-shadow:0 20px 50px -20px rgba(0,0,0,.8);backdrop-filter:blur(8px)}
+.float .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none}
+.float .ic svg{width:22px;height:22px}
+.float b{display:block;font-size:15px;line-height:1.2}
+.float span{display:block;font-size:13px;color:var(--muted);line-height:1.3;margin-top:2px}
+.f1{align-self:flex-start;margin-left:0}
+.f2{align-self:flex-end;margin-right:0}
+
+/* ---------- secciones ---------- */
+section{position:relative}
+.sec{padding:110px 0}
+.sec-head{max-width:720px;margin-bottom:52px}
+.sec-head.center{margin-inline:auto;text-align:center}
+.kicker{display:inline-block;font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--lime);margin-bottom:16px}
+h2{font-size:clamp(34px,4vw,52px);font-weight:700}
+.sec-head p{margin-top:18px;font-size:19px;color:var(--muted)}
+
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-lg);padding:32px}
+.card .ic{width:58px;height:58px;border-radius:20px;display:grid;place-items:center;background:rgba(163,230,53,.12);color:var(--lime);margin-bottom:24px}
+.card .ic svg{width:28px;height:28px}
+.card:nth-child(3n+2) .ic{background:rgba(52,211,153,.12);color:var(--mint)}
+.card:nth-child(3n) .ic{background:rgba(34,211,238,.10);color:var(--cyan)}
+.card h3{font-size:23px;font-weight:700;margin-bottom:10px}
+.card p{color:var(--muted);font-size:16.5px}
+
+/* ---------- morphe ---------- */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:stretch}
+.panel{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-xl);padding:48px;position:relative;overflow:hidden}
+.panel h2{font-size:clamp(32px,3.4vw,46px)}
+.panel .txt{margin-top:18px;color:var(--muted);font-size:18px}
+.ticks{list-style:none;margin-top:26px;display:grid;gap:12px}
+.ticks li{display:flex;gap:12px;align-items:flex-start;color:#D6DED9}
+.ticks svg{width:22px;height:22px;flex:none;color:var(--lime);margin-top:3px}
+.morphe-list{display:grid;gap:14px;align-content:center}
+.mrow{display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:26px;background:var(--s2);border:1px solid var(--line)}
+.mrow img{width:60px;height:60px;border-radius:18px;object-fit:contain;background:#0A0C0B;padding:0;flex:none}
+.mrow .yt{background:#fff;padding:12px}
+.mrow b{font-size:19px;display:block;font-family:"Space Grotesk",sans-serif}
+.mrow span{color:var(--muted);font-size:15px}
+.mrow .tag{margin-left:auto;padding:7px 13px;border-radius:999px;font-size:13px;font-weight:700;background:rgba(163,230,53,.12);color:var(--lime);white-space:nowrap}
+.morphe-bg{background:radial-gradient(120% 100% at 100% 0%,rgba(34,211,238,.10),transparent 60%),var(--s1)}
+
+/* ---------- radar / plan ---------- */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.big{border-radius:var(--r-xl);padding:44px;border:1px solid var(--line);background:var(--s1);display:flex;flex-direction:column;min-height:520px;overflow:hidden;position:relative}
+.big .ic{width:58px;height:58px;border-radius:20px;display:grid;place-items:center;margin-bottom:24px}
+.big .ic svg{width:28px;height:28px}
+.big h3{font-size:32px;margin-bottom:12px}
+.big p{color:var(--muted);font-size:17.5px;max-width:460px}
+.radar{background:radial-gradient(90% 80% at 90% 100%,rgba(52,211,153,.14),transparent 60%),var(--s1)}
+.radar .ic{background:rgba(52,211,153,.14);color:var(--mint)}
+.plan .ic{background:rgba(163,230,53,.12);color:var(--lime)}
+.mock{margin-top:auto;padding-top:32px}
+.scan{position:relative;display:flex;align-items:center;gap:22px;padding:22px;border-radius:28px;background:var(--s2);border:1px solid var(--line)}
+.ejemplo{position:absolute;top:12px;right:18px;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2)}
+.ring{width:112px;height:112px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(var(--mint) 0 300deg,rgba(255,255,255,.08) 300deg 360deg);position:relative}
+.ring::after{content:"";position:absolute;inset:10px;border-radius:50%;background:var(--s2)}
+.ring span{position:relative;z-index:1;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:24px;color:var(--mint)}
+.scan ul{list-style:none;display:grid;gap:9px;flex:1}
+.scan li{display:flex;align-items:center;gap:10px;font-size:15px;color:#D6DED9}
+.scan li i{width:10px;height:10px;border-radius:50%;flex:none}
+.scan li em{margin-left:auto;font-style:normal;font-size:13px;color:var(--muted)}
+.repl{display:grid;gap:12px}
+.repl .r{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:22px;background:var(--s2);border:1px solid var(--line);font-weight:600}
+.repl .r .from{color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(255,255,255,.35)}
+.repl .r svg{width:22px;height:22px;color:var(--lime);flex:none}
+.repl .r .to{color:var(--text)}
+.repl .r .st{margin-left:auto;font-size:13px;padding:6px 12px;border-radius:999px;background:rgba(52,211,153,.12);color:var(--mint);font-weight:700}
+
+/* ---------- perez ---------- */
+.perez{background:linear-gradient(180deg,transparent,rgba(163,230,53,.035),transparent)}
+.apps{display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
+.app{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-lg);padding:28px 22px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;transition:.2s}
+.app:hover{border-color:rgba(163,230,53,.4);transform:translateY(-3px)}
+.app img{width:76px;height:76px;border-radius:22px;object-fit:cover;margin-bottom:16px;background:#fff}
+.app h3{font-size:21px}
+.app p{color:var(--muted);font-size:15px;line-height:1.5}
+.app .own{margin-top:auto;padding-top:16px;font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--mint);letter-spacing:.06em}
+
+/* ---------- instalar ---------- */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:s}
+.step{position:relative;background:var(--s1);border:1px solid var(--line);border-radius:var(--r-lg);padding:36px 32px 32px}
+.step .n{width:64px;height:64px;border-radius:22px;display:grid;place-items:center;background:var(--lime);color:var(--lime-ink);font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:28px;margin-bottom:26px}
+.step h3{font-size:23px;margin-bottom:10px}
+.step p{color:var(--muted)}
+.step p a{color:var(--lime);text-decoration:underline;text-underline-offset:3px}
+.note{margin-top:24px;display:flex;gap:14px;align-items:flex-start;padding:20px 24px;border-radius:22px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.22);color:#CDE9DC;font-size:15.5px}
+.note svg{width:22px;height:22px;flex:none;color:var(--mint);margin-top:2px}
+
+/* ---------- faq ---------- */
+.faq{display:grid;gap:14px;max-width:880px;margin-inline:auto}
+details{background:var(--s1);border:1px solid var(--line);border-radius:26px;padding:0 28px}
+details[open]{border-color:rgba(163,230,53,.3)}
+summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:24px 0;font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:20px}
+summary::-webkit-details-marker{display:none}
+summary .pm{width:38px;height:38px;border-radius:50%;background:var(--s2);display:grid;place-items:center;flex:none;color:var(--lime);font-size:24px;line-height:1;transition:.2s}
+details[open] summary .pm{transform:rotate(45deg);background:var(--lime);color:var(--lime-ink)}
+details p{color:var(--muted);padding:0 0 26px;font-size:16.5px}
+details p a{color:var(--lime);text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- cta final ---------- */
+.final{margin:0 auto;width:min(1200px,100% - 48px);border-radius:44px;padding:72px 64px;background:var(--lime);color:var(--lime-ink);display:flex;align-items:center;justify-content:space-between;gap:40px;position:relative;overflow:hidden}
+.final::after{content:"";position:absolute;right:-120px;top:-160px;width:460px;height:460px;border-radius:50%;border:60px solid rgba(10,12,11,.06)}
+.final h2{font-size:clamp(32px,3.6vw,50px);max-width:640px}
+.final p{margin-top:14px;font-size:18px;color:rgba(10,12,11,.75);max-width:560px}
+.final .cta{margin-top:0;position:relative;z-index:1;flex-direction:column}
+.final .btn-ghost{background:transparent;border-color:rgba(10,12,11,.35);color:var(--lime-ink)}
+
+/* ---------- pie ---------- */
+footer{margin-top:110px;border-top:1px solid var(--line);padding:64px 0 40px;background:#080A09}
+.foot{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:40px}
+.foot p{color:var(--muted);font-size:15.5px;margin-top:16px;max-width:380px}
+.foot h4{font-family:"Space Grotesk",sans-serif;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2);margin-bottom:16px}
+.foot ul{list-style:none;display:grid;gap:10px}
+.foot li a{color:#D6DED9;font-size:15.5px}
+.foot li a:hover{color:var(--lime)}
+.legal{margin-top:48px;padding-top:28px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;color:var(--muted2);font-size:14px}
+.legal a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- responsive ---------- */
+@media (max-width:1080px){
+  .apps{grid-template-columns:repeat(3,1fr)}
+  
+}
+@media (max-width:1180px) and (min-width:901px){
+  .nav a{padding:10px 9px;font-size:14px}
+}
+@media (max-width:900px){
+  .f1,.f2{align-self:center}
+  .nav{display:none}
+  .hero{padding:56px 0 70px}
+  .hero .wrap{grid-template-columns:1fr;gap:40px}
+  .lead{font-size:18px}
+  .grid-3,.steps,.split,.duo{grid-template-columns:1fr}
+  .sec{padding:76px 0}
+  .panel,.big{padding:34px 26px}
+  .big{min-height:0}
+  .final{flex-direction:column;align-items:flex-start;padding:48px 30px;border-radius:34px}
+  .final .cta{flex-direction:row;flex-wrap:wrap}
+  .foot{grid-template-columns:1fr 1fr}
+}
+@media (max-width:600px){
+  .dk{display:none}
+  body{font-size:16px}
+  .wrap,.final{width:calc(100% - 36px)}
+  .top .wrap{height:68px}
+  .top .btn{height:42px;padding:0 16px;font-size:14px}
+  h1{font-size:42px}
+  .cta .btn{width:100%}
+  .stage{min-height:0;padding-top:10px;flex-direction:column;gap:18px}
+  .phone{width:min(300px,82vw)}
+  .float{position:static;width:100%;max-width:340px}
+  .f1{order:2;align-self:center;margin:0}.phone{order:1}.f2{order:3;align-self:center;margin:0}
+  .apps{grid-template-columns:1fr 1fr;gap:12px}
+  .app{padding:20px 16px;border-radius:24px}
+  .app img{width:62px;height:62px;border-radius:18px}
+  .app h3{font-size:18px}
+  .card,.step{padding:26px 22px}
+  .mrow{padding:14px;gap:12px;flex-wrap:wrap}
+  .mrow>div{flex:1;min-width:0}
+  .mrow .tag{display:none}
+  .mrow b,.mrow span{white-space:nowrap}
+  .apps .app:last-child{grid-column:1 / -1}
+  .scan li em{white-space:nowrap}
+  .final .cta .btn{width:100%}
+  .mrow img{width:50px;height:50px;border-radius:15px}
+  .mrow b{font-size:17px}
+  .scan{flex-direction:column;align-items:stretch;padding-top:40px}
+  .scan .ring{align-self:center}
+  .scan li{white-space:nowrap}
+  .scan li em{margin-left:auto}
+  .scan ul{width:100%}
+  .foot{grid-template-columns:1fr}
+  details{padding:0 20px}
+  summary{font-size:18px}
+  
+}
+@media (max-width:380px){
+  .apps{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== Cabecera ===== -->
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#inicio"><img src="assets/forkix-logo.png" alt="Logo de FORKIX"><span>FORKIX</span></a>
+    <nav class="nav" aria-label="Principal">
+      <a href="#funciones">Funciones</a>
+      <a href="#morphe">Morphe</a>
+      <a href="#privacidad">Privacidad</a>
+      <a href="#perez">Apps de Perez Systems</a>
+      <a href="#instalar">Instalar</a>
+      <a href="#faq">Preguntas</a>
+    </nav>
+    <a class="btn btn-lime btn-sm" href="https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg>
+      Descargar APK</a>
+  </div>
+</header>
+
+<main>
+<!-- ===== Hero ===== -->
+<section class="hero" id="inicio">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow"><span class="dot"></span>Por Perez Systems · República Dominicana</span>
+      <h1>Tus apps, <span class="hl">libres</span><br class="dk"> y con tu privacidad primero.</h1>
+      <p class="lead">FORKIX es una tienda de apps Android de código abierto y parcheadas. Descubre más de 480 apps, detecta rastreadores en tu teléfono y cambia las apps que te espían por alternativas privadas.</p>
+      <div class="cta">
+        <a class="btn btn-lime" href="https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg>
+          Descargar APK</a>
+        <a class="btn btn-ghost" href="https://github.com/bsolutionrd/Forkix">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>
+          Ver en GitHub</a>
+      </div>
+      <div class="meta">
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Gratis y de código abierto</span>
+        <span class="chip mono">GPL-3.0</span>
+        <span class="chip mono">Para Android</span>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="glow"></div>
+      <div class="float f1">
+        <div class="ic" style="background:rgba(52,211,153,.15);color:#34D399"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <div><b>Escáner de rastreadores</b><span>Revisa qué apps te rastrean</span></div>
+      </div>
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="screen"><img src="assets/captura-tienda-recorte.jpg" alt="Pantalla Tienda de FORKIX con la sección Apps de Perez Systems"></div>
+      </div>
+      <div class="float f2">
+        <div class="ic" style="background:rgba(163,230,53,.15);color:#A3E635"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></div>
+        <div><b>Se actualiza sola</b><span>FORKIX y tus apps, siempre al día</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Funciones ===== -->
+<section class="sec" id="funciones">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Funciones</span>
+      <h2>Una sola app para instalar, revisar y mejorar.</h2>
+      <p>Todo lo que necesitas para tener un Android más libre, en una interfaz en español, oscura y clara.</p>
+    </div>
+    <div class="grid-3">
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div>
+        <h3>Tienda de apps</h3>
+        <p>Explora más de 480 apps de código abierto y parcheadas, con filtros por «Código abierto» y «Parcheadas» y búsqueda rápida.</p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m15 9 5-5"/></svg></div>
+        <h3>Radar de rastreadores</h3>
+        <p>Escanea las apps instaladas y descubre cuáles incluyen rastreadores. También puedes seguir repositorios para enterarte de versiones nuevas.</p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/></svg></div>
+        <h3>Mejorar privacidad</h3>
+        <p>Recibe propuestas concretas para mejorar la privacidad de tu teléfono, app por app, con alternativas recomendadas.</p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h16M4 18h10"/><path d="m17 4 3 3-3 3"/></svg></div>
+        <h3>Plan de reemplazos</h3>
+        <p>Arma un plan para sustituir apps propietarias por alternativas libres, por ejemplo cambiar Google Authenticator por Aegis.</p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></div>
+        <h3>Actualizaciones automáticas</h3>
+        <p>FORKIX revisa en segundo plano si hay versiones nuevas de tus apps y te avisa cuando están listas.</p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+        <h3>FORKIX se actualiza sola</h3>
+        <p>Cuando sale una versión nueva de FORKIX, la app te lo notifica y te muestra las novedades antes de actualizar.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Morphe ===== -->
+<section class="sec" id="morphe" style="padding-top:0">
+  <div class="wrap">
+    <div class="split">
+      <div class="panel">
+        <span class="kicker">Apps parcheadas</span>
+        <h2>Morphe y sus apps parcheadas, siempre al día.</h2>
+        <p class="txt">Instala Morphe y sus apps parcheadas desde FORKIX: YouTube Morphe, YT Music Morphe, Reddit Morphe y muchas más. FORKIX detecta las versiones nuevas y te las ofrece para actualizar.</p>
+        <ul class="ticks">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Descarga directa desde la fuente de cada compilación.</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Aviso cuando hay una versión nueva disponible.</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Filtro «Parcheadas» para encontrarlas todas en la Tienda.</li>
+        </ul>
+      </div>
+      <div class="panel morphe-bg">
+        <div class="morphe-list">
+          <div class="mrow"><img src="assets/morphe.svg" alt="Icono de Morphe"><div><b>Morphe</b><span>Gestor de parches</span></div><span class="tag">Parcheadas</span></div>
+          <div class="mrow"><img class="yt" src="assets/yt.svg" alt="Icono de YouTube"><div><b>YouTube Morphe</b><span>YouTube parcheado</span></div><span class="tag">Parcheadas</span></div>
+          <div class="mrow"><img class="yt" src="assets/ytm.svg" alt="Icono de YouTube Music"><div><b>YT Music Morphe</b><span>YouTube Music parcheado</span></div><span class="tag">Parcheadas</span></div>
+          <div class="mrow"><img src="assets/reddit.png" alt="Icono de Reddit" style="background:transparent"><div><b>Reddit Morphe</b><span>Reddit parcheado</span></div><span class="tag">Parcheadas</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Radar y Plan ===== -->
+<section class="sec" id="privacidad" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Privacidad</span>
+      <h2>Mira qué te rastrea y decide qué cambiar.</h2>
+      <p>Radar encuentra los rastreadores. Plan te ayuda a reemplazar las apps que los traen.</p>
+    </div>
+    <div class="duo">
+      <article class="big radar">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m15 9 5-5"/></svg></div>
+        <h3>Radar de rastreadores</h3>
+        <p>Analiza las apps de tu teléfono, muestra cuántos rastreadores tiene cada una y te da una puntuación de privacidad fácil de entender.</p>
+        <div class="mock">
+          <div class="scan">
+            <span class="ejemplo">Ejemplo ilustrativo</span>
+            <div class="ring"><span><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span></div>
+            <ul>
+              <li><i style="background:#FF6B6B"></i>Red social<em>varios rastreadores</em></li>
+              <li><i style="background:#F5B942"></i>Música y audio<em>algunos rastreadores</em></li>
+              <li><i style="background:#34D399"></i>Mensajería segura<em>sin rastreadores</em></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      <article class="big plan">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h16M4 18h10"/><path d="m17 4 3 3-3 3"/></svg></div>
+        <h3>Plan de reemplazos</h3>
+        <p>Elige qué apps quieres sustituir y FORKIX te propone alternativas de código abierto. Instálalas en orden y sigue tu progreso hasta completar el plan.</p>
+        <div class="mock">
+          <div class="repl">
+            <div class="r"><span class="from">Google Authenticator</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg><span class="to">Aegis</span><span class="st">Instalada</span></div>
+            <div class="r"><span class="from">YouTube</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg><span class="to">NewPipe</span><span class="st">Instalada</span></div>
+            <div class="r"><span class="from">WhatsApp</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg><span class="to">Signal</span><span class="st">Instalada</span></div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Apps de Perez Systems ===== -->
+<section class="sec perez" id="perez">
+  <div class="wrap">
+    <div class="sec-head center">
+      <span class="kicker">Hechas en casa</span>
+      <h2>Apps de Perez Systems</h2>
+      <p>Nuestras propias apps para Android, disponibles directamente en FORKIX con sus actualizaciones.</p>
+    </div>
+    <div class="apps">
+      <article class="app"><img src="assets/app-plavia.png" alt="Logo de Plavia"><h3>Plavia</h3><p>Reproductor de música moderno para Android.</p><span class="own">PEREZ SYSTEMS</span></article>
+      <article class="app"><img src="assets/app-neblixvpn.png" alt="Logo de NeblixVPN"><h3>NeblixVPN</h3><p>VPN privada y rápida para Android.</p><span class="own">PEREZ SYSTEMS</span></article>
+      <article class="app"><img src="assets/app-baterion.png" alt="Logo de Baterion"><h3>Baterion</h3><p>Monitor y optimización de batería.</p><span class="own">PEREZ SYSTEMS</span></article>
+      <article class="app"><img src="assets/app-todovisor.png" alt="Logo de TodoVisor"><h3>TodoVisor</h3><p>Visor de archivos y documentos.</p><span class="own">PEREZ SYSTEMS</span></article>
+      <article class="app"><img src="assets/app-blackblockads.png" alt="Logo de BlackBlockADS"><h3>BlackBlockADS</h3><p>Bloqueador de anuncios y rastreadores por DNS.</p><span class="own">PEREZ SYSTEMS</span></article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Cómo instalar ===== -->
+<section class="sec" id="instalar">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Cómo instalar</span>
+      <h2>Instala FORKIX en 3 pasos.</h2>
+      <p>FORKIX se distribuye como APK directamente desde GitHub, sin intermediarios.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Descarga el APK</h3><p>Pulsa <a href="https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk">Descargar APK</a> para obtener <span class="mono">FORKIX-release.apk</span>, la versión oficial más reciente.</p></div>
+      <div class="step"><div class="n">2</div><h3>Permite la instalación</h3><p>Abre el archivo descargado. Si Android lo pide, permite instalar apps desde el navegador o el gestor de archivos que usaste.</p></div>
+      <div class="step"><div class="n">3</div><h3>Instala y abre FORKIX</h3><p>Confirma la instalación y abre FORKIX. A partir de ahí, la propia app te avisará cuando haya versiones nuevas.</p></div>
+    </div>
+    <div class="note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>Descarga FORKIX solo desde esta página o desde su <a href="https://github.com/bsolutionrd/Forkix/releases" style="color:var(--mint);text-decoration:underline">página oficial de Releases en GitHub</a>. Todas las versiones oficiales están firmadas con el mismo certificado de Perez Systems, así las actualizaciones se instalan encima sin problemas.</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FAQ ===== -->
+<section class="sec" id="faq" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head center">
+      <span class="kicker">Preguntas frecuentes</span>
+      <h2>Lo que suelen preguntarnos.</h2>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary>¿Es seguro instalar FORKIX?<span class="pm">+</span></summary>
+        <p>Sí. FORKIX es de código abierto, así que cualquiera puede revisar cómo funciona. El APK oficial se publica en GitHub y está firmado con el certificado de Perez Systems. FORKIX descarga cada app desde la fuente oficial de su desarrollador o desde espejos comunitarios, sin alojar ni modificar APK de terceros.</p>
+      </details>
+      <details>
+        <summary>¿FORKIX es gratis y de código abierto?<span class="pm">+</span></summary>
+        <p>Sí. FORKIX es gratuita y se distribuye bajo la licencia GNU GPL-3.0. Puedes ver, estudiar y modificar su código en <a href="https://github.com/bsolutionrd/Forkix">GitHub</a>.</p>
+      </details>
+      <details>
+        <summary>¿Cómo se actualizan FORKIX y mis apps?<span class="pm">+</span></summary>
+        <p>FORKIX revisa en segundo plano si hay versiones nuevas de las apps instaladas y te avisa. Cuando sale una versión nueva de FORKIX, recibes una notificación con las novedades y puedes actualizar desde la propia app.</p>
+      </details>
+      <details>
+        <summary>¿Qué son las apps parcheadas de Morphe?<span class="pm">+</span></summary>
+        <p>Son versiones modificadas por la comunidad de apps conocidas, como YouTube Morphe, YT Music Morphe o Reddit Morphe, que quitan anuncios y añaden funciones. FORKIX las reúne y te avisa de sus actualizaciones.</p>
+      </details>
+      <details>
+        <summary>¿Dónde puedo pedir ayuda?<span class="pm">+</span></summary>
+        <p>Escríbenos a <a href="mailto:soporte@perezsystems.com">soporte@perezsystems.com</a> o abre un reporte en <a href="https://github.com/bsolutionrd/Forkix/issues">GitHub</a>.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CTA final ===== -->
+<section>
+  <div class="final">
+    <div>
+      <h2>Dale a tu Android una tienda que respete tu privacidad.</h2>
+      <p>Descarga FORKIX gratis y empieza a descubrir apps libres hoy mismo.</p>
+    </div>
+    <div class="cta">
+      <a class="btn btn-dark" href="https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg>
+        Descargar APK</a>
+      <a class="btn btn-ghost" href="https://github.com/bsolutionrd/Forkix/releases">Ver todas las versiones</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ===== Pie ===== -->
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="#inicio"><img src="assets/forkix-logo.png" alt="Logo de FORKIX"><span>FORKIX</span></a>
+        <p>Tienda de apps Android de código abierto y parcheadas, con escáner de rastreadores y plan de reemplazos. Un proyecto de <a href="https://perezsystems.com" style="color:var(--lime)">Perez Systems</a> / Black Solution, República Dominicana.</p>
+      </div>
+      <div>
+        <h4>Enlaces</h4>
+        <ul>
+          <li><a href="https://github.com/bsolutionrd/Forkix/releases/latest/download/FORKIX-release.apk">Descargar APK</a></li>
+          <li><a href="https://github.com/bsolutionrd/Forkix">Código en GitHub</a></li>
+          <li><a href="https://github.com/bsolutionrd/Forkix/releases">Versiones</a></li>
+          <li><a href="https://github.com/bsolutionrd/Forkix/blob/main/LICENSE">Licencia GPL-3.0</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contacto</h4>
+        <ul>
+          <li><a href="mailto:soporte@perezsystems.com">soporte@perezsystems.com</a></li>
+          <li><a href="https://perezsystems.com">perezsystems.com</a></li>
+          <li><a href="https://github.com/bsolutionrd/Forkix/issues">Reportar un problema</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="legal">
+      <span>© 2026 Perez Systems / Black Solution. FORKIX se distribuye bajo la licencia GNU GPL-3.0.</span>
+      <span>FORKIX es una versión modificada de <a href="https://github.com/sunraku-dev7/handset-store">handset-store</a> de sunraku-dev7 (Handset Contributors), también bajo GPL-3.0.</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
