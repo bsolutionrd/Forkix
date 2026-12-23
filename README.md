@@ -48,6 +48,7 @@ Con FORKIX puedes:
 - Generar un recibo de ahorro con el estimado anual y los rastreadores evitados.
 - Seguir repositorios de GitHub, GitLab, Codeberg o F-Droid desde Radar.
 - Revisar actualizaciones, apps guardadas y la instalación con Shizuku.
+- Apoyar el desarrollo de FORKIX desde Ajustes → **Donar proyecto**, que abre [GitHub Sponsors](https://github.com/sponsors/bsolutionrd).
 
 Las descargas van directo a la URL oficial de cada desarrollador o a espejos comunitarios. FORKIX no aloja ni modifica APK de terceros.
 

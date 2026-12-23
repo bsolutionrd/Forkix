@@ -22,7 +22,7 @@ class ForkixApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            UpdateCheckWorker.scheduleFromPreferences(this@ForkixApp, replace = false)
+            UpdateCheckWorker.scheduleAndKickoff(this@ForkixApp, replacePeriodic = true)
         }
     }
 

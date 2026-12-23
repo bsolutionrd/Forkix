@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 1.0.14 — FORKIX
+
+- FORKIX avisa con la app cerrada o en segundo plano cuando hay actualizaciones de apps instaladas, apps nuevas de Perez Systems y nuevas versiones de FORKIX.
+- Pide el permiso de notificaciones en Android 13 o superior y muestra en Ajustes el estado de Notificaciones y el acceso para quitar la optimización de batería.
+- Añade en Ajustes el botón **Donar proyecto**, que abre GitHub Sponsors.
+- Versión `1.0.14` (`versionCode` 15).
+
 ## 1.0.13 — FORKIX
 
 - Se incorpora **BlackBlockADS** al catálogo y a la sección destacada **Apps de Perez Systems**, con su logo oficial.

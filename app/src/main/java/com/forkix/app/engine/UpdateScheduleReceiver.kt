@@ -24,7 +24,7 @@ class UpdateScheduleReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                UpdateCheckWorker.scheduleFromPreferences(appContext, replace = false)
+                UpdateCheckWorker.scheduleAndKickoff(appContext, replacePeriodic = true)
             } finally {
                 pending.finish()
             }

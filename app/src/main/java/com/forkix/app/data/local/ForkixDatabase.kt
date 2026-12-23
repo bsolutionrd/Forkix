@@ -53,6 +53,11 @@ object PrefKeys {
     val AUTO_UPDATE_MORPHE = booleanPreferencesKey("auto_update_morphe")
     val AUTO_UPDATES_WIFI_ONLY = booleanPreferencesKey("auto_updates_wifi_only")
     val LAST_NOTIFIED_SELF_UPDATE_VERSION = stringPreferencesKey("last_notified_self_update_version")
+    val CATALOG_ALERTS_ENABLED = booleanPreferencesKey("catalog_alerts_enabled")
+    val CATALOG_ALERTS_SEEDED = booleanPreferencesKey("catalog_alerts_seeded")
+    val KNOWN_CATALOG_IDS = stringPreferencesKey("known_catalog_ids")
+    val KNOWN_FEATURED_IDS = stringPreferencesKey("known_featured_ids")
+    val NOTIFIED_UPDATE_KEYS = stringPreferencesKey("notified_update_keys")
 }
 
 class UserPreferences(private val context: Context) {
@@ -144,6 +149,10 @@ class UserPreferences(private val context: Context) {
         prefs[PrefKeys.AUTO_UPDATES_WIFI_ONLY] ?: true
     }
 
+    val catalogAlertsEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.CATALOG_ALERTS_ENABLED] ?: true
+    }
+
     suspend fun setCurrency(currency: String) {
         val code = CurrencyCatalog.find(currency).code
         context.dataStore.edit { it[PrefKeys.CURRENCY] = code }
@@ -191,6 +200,39 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setAutoUpdatesWifiOnly(enabled: Boolean) {
         context.dataStore.edit { it[PrefKeys.AUTO_UPDATES_WIFI_ONLY] = enabled }
+    }
+
+    suspend fun setCatalogAlertsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.CATALOG_ALERTS_ENABLED] = enabled }
+    }
+
+    suspend fun getCatalogAlertMemory(): com.forkix.app.engine.CatalogAlertMemory {
+        val prefs = context.dataStore.data.first()
+        return com.forkix.app.engine.CatalogAlertMemory(
+            seeded = prefs[PrefKeys.CATALOG_ALERTS_SEEDED] ?: false,
+            knownCatalogIds = decodeIdSet(prefs[PrefKeys.KNOWN_CATALOG_IDS].orEmpty()),
+            knownFeaturedIds = decodeIdSet(prefs[PrefKeys.KNOWN_FEATURED_IDS].orEmpty()),
+            notifiedUpdateKeys = decodeIdSet(prefs[PrefKeys.NOTIFIED_UPDATE_KEYS].orEmpty()),
+        )
+    }
+
+    suspend fun saveCatalogAlertMemory(memory: com.forkix.app.engine.CatalogAlertMemory) {
+        context.dataStore.edit { prefs ->
+            prefs[PrefKeys.CATALOG_ALERTS_SEEDED] = memory.seeded
+            prefs[PrefKeys.KNOWN_CATALOG_IDS] = encodeIdSet(memory.knownCatalogIds)
+            prefs[PrefKeys.KNOWN_FEATURED_IDS] = encodeIdSet(memory.knownFeaturedIds)
+            prefs[PrefKeys.NOTIFIED_UPDATE_KEYS] = encodeIdSet(memory.notifiedUpdateKeys)
+        }
+    }
+
+    suspend fun rememberCatalogSeen(catalogIds: Set<String>, featuredIds: Set<String>) {
+        context.dataStore.edit { prefs ->
+            val knownCatalog = decodeIdSet(prefs[PrefKeys.KNOWN_CATALOG_IDS].orEmpty()) + catalogIds
+            val knownFeatured = decodeIdSet(prefs[PrefKeys.KNOWN_FEATURED_IDS].orEmpty()) + featuredIds
+            prefs[PrefKeys.CATALOG_ALERTS_SEEDED] = true
+            prefs[PrefKeys.KNOWN_CATALOG_IDS] = encodeIdSet(knownCatalog)
+            prefs[PrefKeys.KNOWN_FEATURED_IDS] = encodeIdSet(knownFeatured)
+        }
     }
 
     suspend fun setLanguage(languageTag: String) {
@@ -303,6 +345,14 @@ class UserPreferences(private val context: Context) {
 
     private fun encodeSatisfiedMap(map: Map<String, String>): String =
         map.entries.joinToString("\n") { (k, v) -> "${k.replace('\n', ' ')}=${v.replace('\n', ' ')}" }
+
+    private fun decodeIdSet(raw: String): Set<String> {
+        if (raw.isBlank()) return emptySet()
+        return raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    private fun encodeIdSet(ids: Set<String>): String =
+        ids.asSequence().map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.sorted().joinToString("\n")
 }
 
 @Entity(tableName = "cached_apps")

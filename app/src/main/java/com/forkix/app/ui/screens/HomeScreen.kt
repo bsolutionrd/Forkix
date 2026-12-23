@@ -183,7 +183,7 @@ fun HomeScreen(
         }
     }
 
-    val ownAppIds = remember { listOf("plavia", "neblixvpn", "baterion", "todovisor", "blackblockads") }
+    val ownAppIds = remember { com.forkix.app.data.model.PerezSystemsApps.IDS }
     val ownApps = remember(state.allApps) {
         ownAppIds.mapNotNull { id -> state.allApps.firstOrNull { it.id == id } }
     }
