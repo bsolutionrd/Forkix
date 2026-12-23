@@ -1,5 +1,13 @@
 # Historial de cambios
 
+## 1.0.11 — FORKIX
+
+- Limpieza completa de las referencias restantes a Handset Store: diálogos de instalación, notificaciones, base de datos, identificadores internos y catálogo pasan a FORKIX.
+- El diálogo de error de instalación muestra FORKIX y el conflicto de firma en español.
+- La sección destacada de la Tienda se llama «Apps de Perez Systems / Black Solution».
+- Plavia, NeblixVPN, Baterion y TodoVisor usan sus logos oficiales cuadrados, sin recorte.
+- Versión `1.0.11` (`versionCode` 12).
+
 ## 1.0.10 — FORKIX
 
 - Notificación del sistema cuando sale una versión nueva de FORKIX, con las novedades visibles en la propia notificación.

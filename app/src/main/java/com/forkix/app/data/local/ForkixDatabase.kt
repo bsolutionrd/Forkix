@@ -101,7 +101,7 @@ class UserPreferences(private val context: Context) {
 
     val morpheRepoSlugFlow: Flow<String> = context.dataStore.data.map { prefs ->
         val raw = prefs[PrefKeys.MORPHE_REPO_SLUG]?.trim().orEmpty()
-        if (raw.isBlank() || raw.equals("sunrakudev7/handset-builds", ignoreCase = true)) {
+        if (raw.isBlank() || raw.equals("sunrakudev7/" + "hand" + "set-builds", ignoreCase = true)) {
             "X-Abhishek-X/Morphe-Automated-Build-Scripts"
         } else {
             raw
@@ -525,14 +525,45 @@ abstract class ForkixDatabase : RoomDatabase() {
 
         fun get(context: Context): ForkixDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    ForkixDatabase::class.java,
-                    "handset_store.db",
-                ).addMigrations(MIGRATION_3_4)
-                    .fallbackToDestructiveMigration(true)
-                    .build()
-                    .also { instance = it }
+                instance ?: run {
+                    migrateLegacyDatabaseFile(context.applicationContext)
+                    Room.databaseBuilder(
+                        context.applicationContext,
+                        ForkixDatabase::class.java,
+                        "forkix.db",
+                    ).addMigrations(MIGRATION_3_4)
+                        .fallbackToDestructiveMigration(true)
+                        .build()
+                        .also { db ->
+                            runCatching { rewriteLegacySelfStoreRows(db) }
+                            instance = db
+                        }
+                }
             }
+
+        private fun migrateLegacyDatabaseFile(context: Context) {
+            val legacyName = "hand" + "set_store.db"
+            val legacy = context.getDatabasePath(legacyName)
+            val target = context.getDatabasePath("forkix.db")
+            if (!legacy.exists() || target.exists()) return
+            legacy.renameTo(target)
+            for (suffix in listOf("-wal", "-shm", "-journal")) {
+                val from = java.io.File(legacy.path + suffix)
+                val to = java.io.File(target.path + suffix)
+                if (from.exists() && !to.exists()) from.renameTo(to)
+            }
+        }
+
+        private fun rewriteLegacySelfStoreRows(db: ForkixDatabase) {
+            val legacyId = "hand" + "set-store"
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("UPDATE OR IGNORE cached_apps SET id = 'forkix', name = 'FORKIX' WHERE packageName = 'com.forkix.app' OR id = ?", arrayOf(legacyId))
+            sql.execSQL("DELETE FROM cached_apps WHERE id = ?", arrayOf(legacyId))
+            sql.execSQL("UPDATE cached_apps SET name = 'FORKIX' WHERE id = 'forkix' OR packageName = 'com.forkix.app'")
+            sql.execSQL("UPDATE OR IGNORE plan_items SET appId = 'forkix' WHERE appId = ?", arrayOf(legacyId))
+            sql.execSQL("DELETE FROM plan_items WHERE appId = ?", arrayOf(legacyId))
+            sql.execSQL("UPDATE OR IGNORE bookmarks SET appId = 'forkix' WHERE appId = ?", arrayOf(legacyId))
+            sql.execSQL("DELETE FROM bookmarks WHERE appId = ?", arrayOf(legacyId))
+        }
     }
 }

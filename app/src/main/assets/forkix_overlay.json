@@ -3,7 +3,7 @@
     "appId": "io.ente.photos.independent",
     "packageName": "io.ente.photos.independent",
     "shortCode": "1a",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.google.android.apps.photos"
     ],
@@ -27,7 +27,7 @@
     "appId": "tutanota",
     "packageName": "de.tutao.tutanota",
     "shortCode": "1b",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.google.android.gm"
     ],
@@ -51,7 +51,7 @@
     "appId": "thunderbird-android",
     "packageName": "net.thunderbird.android",
     "shortCode": "1c",
-    "handsetCategory": "productivity",
+    "storeCategory": "productivity",
     "replaces": [
       "com.google.android.gm"
     ],
@@ -74,7 +74,7 @@
     "appId": "organic-maps",
     "packageName": "app.organicmaps",
     "shortCode": "1d",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.google.android.apps.maps"
     ],
@@ -97,7 +97,7 @@
     "appId": "brave",
     "packageName": "com.brave.browser",
     "shortCode": "1e",
-    "handsetCategory": "browsers",
+    "storeCategory": "browsers",
     "replaces": [
       "com.android.chrome",
       "com.sec.android.app.sbrowser",
@@ -122,7 +122,7 @@
     "appId": "cromite",
     "packageName": "org.cromite.cromite",
     "shortCode": "1f",
-    "handsetCategory": "browsers",
+    "storeCategory": "browsers",
     "replaces": [
       "com.android.chrome"
     ],
@@ -145,7 +145,7 @@
     "appId": "org.futo.inputmethod.latin",
     "packageName": "org.futo.inputmethod.latin",
     "shortCode": "1g",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.google.android.inputmethod.latin"
     ],
@@ -168,7 +168,7 @@
     "appId": "nextcloud",
     "packageName": "com.nextcloud.client",
     "shortCode": "1h",
-    "handsetCategory": "productivity",
+    "storeCategory": "productivity",
     "replaces": [
       "com.google.android.apps.docs"
     ],
@@ -191,7 +191,7 @@
     "appId": "youtube-revanced",
     "packageName": "app.morphe.android.youtube",
     "shortCode": "2a",
-    "handsetCategory": "media",
+    "storeCategory": "media",
     "replaces": [
       "com.google.android.youtube"
     ],
@@ -215,7 +215,7 @@
     "appId": "yt-music-revanced",
     "packageName": "app.morphe.android.apps.youtube.music",
     "shortCode": "2b",
-    "handsetCategory": "music",
+    "storeCategory": "music",
     "replaces": [
       "com.google.android.apps.youtube.music"
     ],
@@ -239,7 +239,7 @@
     "appId": "newpipe",
     "packageName": "org.schabi.newpipe",
     "shortCode": "2c",
-    "handsetCategory": "media",
+    "storeCategory": "media",
     "replaces": [
       "com.google.android.youtube"
     ],
@@ -263,7 +263,7 @@
     "appId": "pipepipe",
     "packageName": "InfinityLoop1309.NewPipeEnhanced",
     "shortCode": "2d",
-    "handsetCategory": "media",
+    "storeCategory": "media",
     "replaces": [
       "com.google.android.youtube"
     ],
@@ -287,7 +287,7 @@
     "appId": "spotube",
     "packageName": "oss.krtirtho.spotube",
     "shortCode": "2e",
-    "handsetCategory": "music",
+    "storeCategory": "music",
     "replaces": [
       "com.spotify.music"
     ],
@@ -311,7 +311,7 @@
     "appId": "simpmusic",
     "packageName": "com.maxrave.simpmusic",
     "shortCode": "2f",
-    "handsetCategory": "music",
+    "storeCategory": "music",
     "replaces": [
       "com.spotify.music",
       "com.google.android.apps.youtube.music"
@@ -336,7 +336,7 @@
     "appId": "jellyfin-android",
     "packageName": "org.jellyfin.mobile",
     "shortCode": "2g",
-    "handsetCategory": "media",
+    "storeCategory": "media",
     "replaces": [
       "com.amazon.avod.thirdpartyclient",
       "com.plexapp.android"
@@ -361,7 +361,7 @@
     "appId": "cloudstream",
     "packageName": "com.lagradost.cloudstream3",
     "shortCode": "2h",
-    "handsetCategory": "media",
+    "storeCategory": "media",
     "replaces": [
       "com.netflix.mediaclient",
       "in.startv.hotstar"
@@ -386,7 +386,7 @@
     "appId": "watchwave",
     "packageName": "pro.watchwave.app",
     "shortCode": "2i",
-    "handsetCategory": "media",
+    "storeCategory": "media",
     "replaces": [
       "com.netflix.mediaclient"
     ],
@@ -410,7 +410,7 @@
     "appId": "sd-maid-se",
     "packageName": "eu.darken.sdmse",
     "shortCode": "3c",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.miui.cleanmaster"
     ],
@@ -434,7 +434,7 @@
     "appId": "bitwarden",
     "packageName": "com.x8bit.bitwarden",
     "shortCode": "4a",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.android.chrome"
     ],
@@ -457,7 +457,7 @@
     "appId": "aegis-authenticator",
     "packageName": "com.beemdevelopment.aegis",
     "shortCode": "4b",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.google.android.apps.authenticator2"
     ],
@@ -480,7 +480,7 @@
     "appId": "keepassdx",
     "packageName": "com.kunzisoft.keepass.libre",
     "shortCode": "4c",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.google.android.apps.passwords"
     ],
@@ -503,7 +503,7 @@
     "appId": "rethink-app",
     "packageName": "com.celzero.bravedns",
     "shortCode": "4d",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.whatsapp",
       "com.truecaller"
@@ -527,7 +527,7 @@
     "appId": "mullvad-vpn",
     "packageName": "net.mullvad.mullvadvpn",
     "shortCode": "4e",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.free.vpn.proxy"
     ],
@@ -550,7 +550,7 @@
     "appId": "fossify-contacts",
     "packageName": "org.fossify.contacts",
     "shortCode": "4f",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [
       "com.truecaller"
     ],
@@ -573,7 +573,7 @@
     "appId": "obtainium",
     "packageName": "dev.imranr.obtainium",
     "shortCode": "5a",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.android.vending"
     ],
@@ -596,7 +596,7 @@
     "appId": "microG-re",
     "packageName": "app.revanced.android.gms",
     "shortCode": "5b",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.google.android.gms"
     ],
@@ -619,7 +619,7 @@
     "appId": "fdroid-official",
     "packageName": "org.fdroid.fdroid",
     "shortCode": "5c",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.android.vending"
     ],
@@ -642,7 +642,7 @@
     "appId": "seal",
     "packageName": "com.junkfood.seal",
     "shortCode": "5d",
-    "handsetCategory": "media",
+    "storeCategory": "media",
     "replaces": [
       "com.ad.downloader"
     ],
@@ -665,7 +665,7 @@
     "appId": "app.lawnchair",
     "packageName": "ch.deletescape.lawnchair",
     "shortCode": "6a",
-    "handsetCategory": "customization",
+    "storeCategory": "customization",
     "replaces": [
       "com.miui.home",
       "com.sec.android.app.launcher"
@@ -689,7 +689,7 @@
     "appId": "kvaesitso",
     "packageName": "de.mm20.launcher2",
     "shortCode": "6b",
-    "handsetCategory": "customization",
+    "storeCategory": "customization",
     "replaces": [
       "com.android.launcher3"
     ],
@@ -712,7 +712,7 @@
     "appId": "arcticons",
     "packageName": "com.donnnno.arcticons",
     "shortCode": "6c",
-    "handsetCategory": "customization",
+    "storeCategory": "customization",
     "replaces": [
       "stock.icons"
     ],
@@ -735,7 +735,7 @@
     "appId": "breezy-weather",
     "packageName": "org.breezyweather",
     "shortCode": "6d",
-    "handsetCategory": "customization",
+    "storeCategory": "customization",
     "replaces": [
       "com.miui.weather2"
     ],
@@ -758,7 +758,7 @@
     "appId": "niagara-revanced",
     "packageName": "bitpit.launcher",
     "shortCode": "6e",
-    "handsetCategory": "customization",
+    "storeCategory": "customization",
     "replaces": [
       "com.android.launcher3"
     ],
@@ -782,7 +782,7 @@
     "appId": "fossify-gallery",
     "packageName": "org.fossify.gallery",
     "shortCode": "7a",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.miui.gallery",
       "com.google.android.apps.photos"
@@ -806,7 +806,7 @@
     "appId": "fossify-file-manager",
     "packageName": "org.fossify.filemanager",
     "shortCode": "7b",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.mi.android.globalFileexplorer"
     ],
@@ -829,7 +829,7 @@
     "appId": "localsend",
     "packageName": "org.localsend.localsend_app",
     "shortCode": "7c",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.google.android.gms.nearby"
     ],
@@ -852,7 +852,7 @@
     "appId": "syncthing-android",
     "packageName": "com.github.catfriend1.syncthingandroid",
     "shortCode": "7d",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [
       "com.google.android.apps.docs"
     ],
@@ -875,7 +875,7 @@
     "appId": "oss-documentscanner",
     "packageName": "com.akylas.documentscanner",
     "shortCode": "7e",
-    "handsetCategory": "productivity",
+    "storeCategory": "productivity",
     "replaces": [
       "com.adobe.scan.android"
     ],
@@ -899,7 +899,7 @@
     "appId": "fossify-notes",
     "packageName": "org.fossify.notes",
     "shortCode": "7f",
-    "handsetCategory": "productivity",
+    "storeCategory": "productivity",
     "replaces": [
       "com.google.android.keep"
     ],
@@ -922,7 +922,7 @@
     "appId": "plavia",
     "packageName": "com.music.plavia",
     "shortCode": "p1",
-    "handsetCategory": "music",
+    "storeCategory": "music",
     "replaces": [],
     "replacesLabel": "",
     "effort": "NEEDS_SIDELOAD",
@@ -937,14 +937,14 @@
     "license": "GPL-3.0",
     "permissionsNote": "Revisa los permisos de audio y almacenamiento durante la instalación.",
     "upgradeCategory": "subscriptions_media",
-    "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/Plavia/main/Logo.png",
+    "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/Plavia/main/docs/plavia-icon.png",
     "fallbackUrl": "https://github.com/bsolutionrd/Plavia"
   },
   {
     "appId": "neblixvpn",
     "packageName": "com.neblixvpn.app",
     "shortCode": "n1",
-    "handsetCategory": "privacy",
+    "storeCategory": "privacy",
     "replaces": [],
     "replacesLabel": "",
     "effort": "NEEDS_SIDELOAD",
@@ -959,14 +959,14 @@
     "license": "FOSS",
     "permissionsNote": "Usa el servicio VPN de Android para cifrar el tráfico.",
     "upgradeCategory": "privacy",
-    "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/NeblixVPN/master/app/src/main/ic_launcher-playstore.png",
+    "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/neblixvpn.png",
     "fallbackUrl": "https://github.com/bsolutionrd/NeblixVPN"
   },
   {
     "appId": "baterion",
     "packageName": "com.baterion.app",
     "shortCode": "b1",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [],
     "replacesLabel": "",
     "effort": "NEEDS_SIDELOAD",
@@ -988,7 +988,7 @@
     "appId": "todovisor",
     "packageName": "com.todovisor",
     "shortCode": "t1",
-    "handsetCategory": "utility",
+    "storeCategory": "utility",
     "replaces": [],
     "replacesLabel": "",
     "effort": "NEEDS_SIDELOAD",
@@ -1003,7 +1003,7 @@
     "license": "MIT",
     "permissionsNote": "Abre archivos locales sin permisos de red.",
     "upgradeCategory": "utilities",
-    "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/todovisor/main/fastlane/metadata/android/en-US/images/icon.png",
+    "fallbackIconUrl": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/todovisor.png",
     "fallbackUrl": "https://github.com/bsolutionrd/todovisor"
   }
 ]

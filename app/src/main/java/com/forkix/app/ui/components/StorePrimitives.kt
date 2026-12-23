@@ -104,7 +104,7 @@ fun FastRemoteIcon(
             model = req,
             contentDescription = name,
             placeholder = IconSkeletonPainter,
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(iconSize)
                 .clip(RoundedCornerShape(cornerRadius)),

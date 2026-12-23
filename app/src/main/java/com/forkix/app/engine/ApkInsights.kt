@@ -17,7 +17,7 @@ import java.util.Locale
 import java.util.zip.ZipFile
 
 /**
- * Handset offline APK analyzer for inspect sheets: native ABIs, 16 KB ELF alignment,
+ * FORKIX offline APK analyzer for inspect sheets: native ABIs, 16 KB ELF alignment,
  * framework fingerprinting, embedded tracker packages, permissions, and signer SHA-256.
  */
 object ApkInsights {

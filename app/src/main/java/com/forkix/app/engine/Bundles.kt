@@ -12,7 +12,7 @@ import java.util.zip.ZipInputStream
 import kotlin.math.abs
 
 /**
- * Handset split-package helper for resolving base and split APKs inside XAPK, APKS, APKM, and ZIP archives.
+ * FORKIX split-package helper for resolving base and split APKs inside XAPK, APKS, APKM, and ZIP archives.
  */
 object Bundles {
 

@@ -598,7 +598,13 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                             it.copy(
                                 installIssuePrompt = InstallIssuePrompt(
                                     app = app,
-                                    appName = app?.name?.removeSuffix("*") ?: pkg.ifBlank { evAppId.ifBlank { "App" } },
+                                    appName = when {
+                                        pkg == CatalogRepository.FORKIX_PACKAGE ||
+                                            app?.packageName == CatalogRepository.FORKIX_PACKAGE ||
+                                            CatalogRepository.isSelfStoreId(evAppId) ||
+                                            (app != null && CatalogRepository.isSelfStoreId(app.id)) -> "FORKIX"
+                                        else -> app?.name?.removeSuffix("*") ?: pkg.ifBlank { evAppId.ifBlank { "App" } }
+                                    },
                                     packageName = pkg.ifBlank { app?.packageName.orEmpty() },
                                     message = ev.message,
                                     isSignatureConflict = ev.isSignatureConflict,
@@ -1236,7 +1242,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val targetVersion = matchedUpdate?.latestVersion.orEmpty()
         val isAlreadyInstalled = (app.packageName.isNotBlank() && app.packageName in uiState.value.installedPackageNames) ||
             matchedUpdate != null
-        val isSelfStore = app.id == CatalogRepository.FORKIX_APP_ID ||
+        val isSelfStore = CatalogRepository.isSelfStoreId(app.id) ||
             app.packageName == CatalogRepository.FORKIX_PACKAGE
 
         // Updates, reinstalls, cached APKs, or direct-URL apps don't need the architecture picker.

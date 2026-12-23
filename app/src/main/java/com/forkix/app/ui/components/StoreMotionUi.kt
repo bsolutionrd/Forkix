@@ -66,7 +66,7 @@ fun segmentedCardShape(index: Int, count: Int): RoundedCornerShape {
 }
 
 /**
- * Pull-to-refresh indicator styled with Handset colors.
+ * Pull-to-refresh indicator styled with FORKIX colors.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

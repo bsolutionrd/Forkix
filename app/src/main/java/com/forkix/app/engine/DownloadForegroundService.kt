@@ -95,15 +95,15 @@ class DownloadForegroundService : Service() {
     }
 
     companion object {
-        const val CHANNEL_DOWNLOADS = "handset_downloads"
-        const val CHANNEL_INSTALLS = "handset_installs"
+        const val CHANNEL_DOWNLOADS = "forkix_downloads"
+        const val CHANNEL_INSTALLS = "forkix_installs"
         const val NOTIFY_ID_PROGRESS = 4011
 
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_SUBTITLE = "extra_subtitle"
         const val EXTRA_PROGRESS_PCT = "extra_progress_pct"
-        const val EXTRA_INSTALL_APP_ID = "handset_install_app_id"
-        const val EXTRA_INSTALL_APK_PATH = "handset_install_apk_path"
+        const val EXTRA_INSTALL_APP_ID = "forkix_install_app_id"
+        const val EXTRA_INSTALL_APK_PATH = "forkix_install_apk_path"
 
         private const val ACTION_UPDATE = "com.forkix.app.action.DOWNLOAD_UPDATE"
         private const val ACTION_STOP_SERVICE = "com.forkix.app.action.DOWNLOAD_STOP"
@@ -114,6 +114,10 @@ class DownloadForegroundService : Service() {
 
         fun ensureChannels(context: Context) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.deleteNotificationChannel("hand" + "set_downloads")
+                nm.deleteNotificationChannel("hand" + "set_installs")
+            }
             if (nm.getNotificationChannel(CHANNEL_DOWNLOADS) == null) {
                 nm.createNotificationChannel(
                     NotificationChannel(

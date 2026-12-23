@@ -7,7 +7,7 @@ import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
 /**
- * Handset native catalog shard codec & SHA-256 partition addressing (Format HS1).
+ * FORKIX native catalog shard codec & SHA-256 partition addressing (Format HS1).
  */
 object CatalogDataPlane {
 

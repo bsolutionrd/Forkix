@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build an owned Handset catalog feed from upstream release sources.
+"""Build an owned FORKIX catalog feed from upstream release sources.
 
 Reads `catalog-pipeline/sources.json`, resolves the latest APK release from each upstream
-host, and writes Handset HS1 catalog partitions:
+host, and writes FORKIX HS1 catalog partitions:
 
     apps.json                 flat JSON catalog
     index.json                shard metadata
@@ -47,7 +47,7 @@ COLUMNS = [
     "downloadUrl", "releaseKeyword",
 ]
 PLATFORMS = ["Android", "Windows", "Linux", "iOS", "Web"]
-REPO = os.environ.get("FORKIX_REPO") or os.environ.get("HANDSET_REPO") or "bsolutionrd/Forkix"
+REPO = os.environ.get("FORKIX_REPO") or "bsolutionrd/Forkix"
 MORPHE_PRIMARY_REPO = "X-Abhishek-X/Morphe-Automated-Build-Scripts"
 SECONDARY_MORPHE_MIRRORS = [
     "krvstek/uni-apks",
@@ -489,7 +489,9 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
     app_entry = {
         "id": source["id"],
         "name": source.get("name") or source["id"],
-        "icon": source.get("icon") or "",
+        # The icon configured in sources.json is authoritative and is never replaced
+        # by F-Droid metadata or another package with a similar name.
+        "icon": (source.get("icon") or "").strip(),
         "category": source.get("category") or "utility",
         "author": source.get("author") or "",
         "package": package,
@@ -683,7 +685,7 @@ def self_test() -> int:
         {
             "id": "youtube-revanced", "name": "YouTube Morphe", "icon": "",
             "category": "media", "author": "", "package": "app.morphe.android.youtube",
-            "repo": "sunrakudev7/handset-builds", "version": "21.23.492", "size": "Varies",
+            "repo": "example/community-builds", "version": "21.23.492", "size": "Varies",
             "platform": "Android", "downloadUrl": "https://example.org/youtube.apk",
             "releaseKeyword": "youtube-universal",
         },
