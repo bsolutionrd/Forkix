@@ -11,13 +11,19 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
 
 class ForkixApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        UpdateCheckWorker.scheduleDaily(this)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            UpdateCheckWorker.scheduleFromPreferences(this@ForkixApp, replace = false)
+        }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

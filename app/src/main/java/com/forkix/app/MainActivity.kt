@@ -450,6 +450,9 @@ private fun ForkixRoot(
                                         onToggleSound = vm::toggleSoundEffects,
                                         onToggleReducedMotion = { vm.setReducedMotion(!state.reducedMotion) },
                                         onToggleShizuku = vm::toggleUseShizuku,
+                                        onToggleAutoUpdates = vm::toggleAutoUpdates,
+                                        onToggleAutoUpdateMorphe = vm::toggleAutoUpdateMorphe,
+                                        onToggleAutoUpdatesWifiOnly = vm::toggleAutoUpdatesWifiOnly,
                                         onToggleIncludeUnofficial = vm::toggleIncludeUnofficial,
                                         onCleanApks = vm::cleanDownloadedApks,
                                         onSetVtKey = vm::saveVirusTotalApiKey,
@@ -795,6 +798,9 @@ private fun ForkixRoot(
         onToggleSound = vm::toggleSoundEffects,
         onToggleReducedMotion = { vm.setReducedMotion(!state.reducedMotion) },
         onToggleShizuku = vm::toggleUseShizuku,
+        onToggleAutoUpdates = vm::toggleAutoUpdates,
+        onToggleAutoUpdateMorphe = vm::toggleAutoUpdateMorphe,
+        onToggleAutoUpdatesWifiOnly = vm::toggleAutoUpdatesWifiOnly,
         onToggleIncludeUnofficial = vm::toggleIncludeUnofficial,
         onCleanApks = {
             vm.cleanDownloadedApks()

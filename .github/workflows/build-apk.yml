@@ -61,7 +61,22 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: FORKIX ${{ github.ref_name }}
+          body: |
+            ## FORKIX ${{ github.ref_name }}
+
+            Esta es una versión oficial de FORKIX.
+
+            ### Cómo instalar
+            1. Descarga `FORKIX-release.apk`.
+            2. En Android, permite instalar apps desde el origen que uses para abrir el archivo.
+            3. Abre el APK e instálalo.
+
+            `FORKIX-debug.apk` se incluye solo para pruebas.
+
+            El contador de descargas del README suma cada descarga de estos archivos.
           files: |
             dist-apk/FORKIX-debug.apk
             dist-apk/FORKIX-release.apk
           fail_on_unmatched_files: true
+          generate_release_notes: false

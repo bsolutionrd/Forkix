@@ -26,6 +26,8 @@ import com.forkix.app.data.repo.ReceiptEngine
 import com.forkix.app.data.radar.RadarRepository
 import com.forkix.app.engine.ApkDownloadManager
 import com.forkix.app.engine.ApkInsights
+import com.forkix.app.engine.AutoInstallDecision
+import com.forkix.app.engine.AutoUpdatePolicy
 import com.forkix.app.engine.Bundles
 import com.forkix.app.engine.DeviceScannerEngine
 import com.forkix.app.engine.InstallEvent
@@ -598,5 +600,109 @@ class ForkixUnitTest {
 
         val conflict = InstallEvent.Failure("org.example", "INSTALL_FAILED_UPDATE_INCOMPATIBLE", "id", statusCode = 5)
         assertTrue(conflict.isSignatureConflict)
+    }
+
+    @Test
+    fun autoUpdatePolicy_choosesSilentInstallOrTapNotification() {
+        assertEquals(
+            AutoInstallDecision.SILENT_SHIZUKU,
+            AutoUpdatePolicy.decideInstall(
+                sdkInt = 28,
+                shizukuAuthorized = true,
+                installedByThisStore = false,
+                isUnofficial = false,
+                unofficialAck = false,
+                isMorpheOrPatched = false,
+                includeMorphe = false,
+            ),
+        )
+        assertEquals(
+            AutoInstallDecision.SILENT_PACKAGE_INSTALLER,
+            AutoUpdatePolicy.decideInstall(
+                sdkInt = 31,
+                shizukuAuthorized = false,
+                installedByThisStore = true,
+                isUnofficial = false,
+                unofficialAck = false,
+                isMorpheOrPatched = false,
+                includeMorphe = false,
+            ),
+        )
+        assertEquals(
+            AutoInstallDecision.NOTIFY_TAP_TO_INSTALL,
+            AutoUpdatePolicy.decideInstall(
+                sdkInt = 30,
+                shizukuAuthorized = false,
+                installedByThisStore = true,
+                isUnofficial = false,
+                unofficialAck = false,
+                isMorpheOrPatched = false,
+                includeMorphe = false,
+            ),
+        )
+        assertEquals(
+            AutoInstallDecision.NOTIFY_TAP_TO_INSTALL,
+            AutoUpdatePolicy.decideInstall(
+                sdkInt = 34,
+                shizukuAuthorized = false,
+                installedByThisStore = false,
+                isUnofficial = false,
+                unofficialAck = false,
+                isMorpheOrPatched = false,
+                includeMorphe = false,
+            ),
+        )
+        assertEquals(
+            AutoInstallDecision.SKIP,
+            AutoUpdatePolicy.decideInstall(
+                sdkInt = 34,
+                shizukuAuthorized = true,
+                installedByThisStore = true,
+                isUnofficial = true,
+                unofficialAck = false,
+                isMorpheOrPatched = true,
+                includeMorphe = true,
+            ),
+        )
+        assertEquals(
+            AutoInstallDecision.SKIP,
+            AutoUpdatePolicy.decideInstall(
+                sdkInt = 34,
+                shizukuAuthorized = true,
+                installedByThisStore = true,
+                isUnofficial = true,
+                unofficialAck = true,
+                isMorpheOrPatched = true,
+                includeMorphe = false,
+            ),
+        )
+        assertEquals(
+            AutoInstallDecision.SILENT_SHIZUKU,
+            AutoUpdatePolicy.decideInstall(
+                sdkInt = 34,
+                shizukuAuthorized = true,
+                installedByThisStore = false,
+                isUnofficial = true,
+                unofficialAck = true,
+                isMorpheOrPatched = true,
+                includeMorphe = true,
+            ),
+        )
+
+        val youtubeMorphe = fakeApp(
+            id = "youtube-revanced",
+            name = "YouTube Morphe*",
+            pkg = "app.morphe.android.youtube",
+            upgradeCategory = UpgradeCategory.SUBSCRIPTIONS_MEDIA,
+            trustTier = TrustTier.UNOFFICIAL,
+        )
+        val newpipe = fakeApp("newpipe", "NewPipe", "org.schabi.newpipe", UpgradeCategory.SUBSCRIPTIONS_MEDIA)
+        assertTrue(AutoUpdatePolicy.isMorpheOrPatched(youtubeMorphe))
+        assertFalse(AutoUpdatePolicy.shouldAutoProcess(youtubeMorphe, includeMorphe = true, unofficialAck = false))
+        assertFalse(AutoUpdatePolicy.shouldAutoProcess(youtubeMorphe, includeMorphe = false, unofficialAck = true))
+        assertTrue(AutoUpdatePolicy.shouldAutoProcess(youtubeMorphe, includeMorphe = true, unofficialAck = true))
+        assertTrue(AutoUpdatePolicy.shouldAutoProcess(newpipe, includeMorphe = false, unofficialAck = false))
+        assertEquals("FORKIX actualizó 2 apps en segundo plano", AutoUpdatePolicy.silentUpdatedMessage(2))
+        assertEquals("FORKIX actualizó 1 app en segundo plano", AutoUpdatePolicy.silentUpdatedMessage(1))
     }
 }

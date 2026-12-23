@@ -9,10 +9,32 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/bsolutionrd/Forkix/releases">
+    <img src="https://img.shields.io/github/downloads/bsolutionrd/Forkix/total?label=Descargas&color=00E599&style=for-the-badge" alt="Descargas totales de FORKIX" />
+  </a>
+  <a href="https://github.com/bsolutionrd/Forkix/releases/latest">
+    <img src="https://img.shields.io/github/v/release/bsolutionrd/Forkix?label=Versi%C3%B3n&color=059669&style=for-the-badge" alt="Última versión de FORKIX" />
+  </a>
+</p>
+
+<p align="center">
   <strong>Paquete:</strong> <code>com.forkix.app</code>
   ·
   <strong>Licencia:</strong> GPL-3.0
 </p>
+
+## Descargar FORKIX (APK)
+
+Descarga la última versión oficial desde GitHub Releases:
+
+**[Descargar FORKIX-release.apk](https://github.com/bsolutionrd/Forkix/releases/latest)**
+
+1. Abre el Release más reciente.
+2. Descarga el archivo `FORKIX-release.apk`.
+3. En el teléfono, permite instalar apps de orígenes desconocidos para el navegador o el gestor de archivos que uses.
+4. Abre el APK e instálalo. El contador de descargas de esta página se actualiza con cada descarga del Release.
+
+El APK de depuración `FORKIX-debug.apk` también se publica en el mismo Release, pensado para pruebas.
 
 ## Qué es FORKIX
 

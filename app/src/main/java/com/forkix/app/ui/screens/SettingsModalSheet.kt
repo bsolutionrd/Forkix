@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -106,6 +108,9 @@ fun SettingsModalSheet(
     onToggleSound: () -> Unit,
     onToggleReducedMotion: () -> Unit,
     onToggleShizuku: () -> Unit,
+    onToggleAutoUpdates: () -> Unit = {},
+    onToggleAutoUpdateMorphe: () -> Unit = {},
+    onToggleAutoUpdatesWifiOnly: () -> Unit = {},
     onToggleIncludeUnofficial: () -> Unit,
     onCleanApks: () -> Unit,
     onSetVtKey: (String) -> Unit,
@@ -251,6 +256,48 @@ fun SettingsModalSheet(
                                             onCheckedChange = { onToggleShizuku() },
                                         )
                                     },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = str.autoUpdatesToggle,
+                                    icon = Icons.Rounded.SystemUpdate,
+                                    iconBg = Color(0xFF059669),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.autoUpdatesEnabled,
+                                            onCheckedChange = { onToggleAutoUpdates() },
+                                        )
+                                    },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = str.autoUpdatesMorpheToggle,
+                                    icon = Icons.Rounded.Security,
+                                    iconBg = Color(0xFF0891B2),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.autoUpdateMorphe,
+                                            onCheckedChange = { onToggleAutoUpdateMorphe() },
+                                        )
+                                    },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = str.autoUpdatesWifiOnlyToggle,
+                                    icon = Icons.Rounded.Wifi,
+                                    iconBg = Color(0xFF0A84FF),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.autoUpdatesWifiOnly,
+                                            onCheckedChange = { onToggleAutoUpdatesWifiOnly() },
+                                        )
+                                    },
+                                )
+                                Text(
+                                    text = str.autoUpdatesHelp,
+                                    color = ForkixColors.InkSecondary,
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                 )
                                 IosGroupedNavigationRow(
                                     title = str.includeUnofficialSavings,

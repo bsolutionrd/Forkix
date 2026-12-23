@@ -44,6 +44,7 @@ import com.forkix.app.engine.InstallEvent
 import com.forkix.app.engine.InstallEvents
 import com.forkix.app.engine.InstalledAppMatch
 import com.forkix.app.engine.ShizukuInstaller
+import com.forkix.app.engine.UpdateCheckWorker
 import com.forkix.app.ui.theme.ForkixHaptics
 import com.forkix.app.ui.theme.ForkixSoundEvent
 import com.forkix.app.ui.theme.ForkixSounds
@@ -161,6 +162,9 @@ data class ForkixUiState(
     val soundRespectSilent: Boolean = true,
     val soundScrollTicks: Boolean = true,
     val useShizuku: Boolean = false,
+    val autoUpdatesEnabled: Boolean = false,
+    val autoUpdateMorphe: Boolean = false,
+    val autoUpdatesWifiOnly: Boolean = true,
     val themeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
     val colorMode: AppColorMode = AppColorMode.SYSTEM,
     val dynamicColor: Boolean = false,
@@ -285,6 +289,9 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val soundRespectSilent: Boolean = true,
         val soundScrollTicks: Boolean = true,
         val useShizuku: Boolean = false,
+        val autoUpdatesEnabled: Boolean = false,
+        val autoUpdateMorphe: Boolean = false,
+        val autoUpdatesWifiOnly: Boolean = true,
         val vtApiKey: String = "",
         val morpheRepoSlug: String = CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO,
         val themeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
@@ -311,6 +318,9 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         prefs.abiPreferenceFlow,
         prefs.colorModeFlow,
         prefs.dynamicColorFlow,
+        prefs.autoUpdatesEnabledFlow,
+        prefs.autoUpdateMorpheFlow,
+        prefs.autoUpdatesWifiOnlyFlow,
     ) { arr ->
         PrefSnapshot(
             currency = arr[0] as String,
@@ -330,6 +340,9 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             abiPreference = AbiChoice.fromId(arr[14] as String),
             colorMode = AppColorMode.fromId(arr[15] as String),
             dynamicColor = arr[16] as Boolean,
+            autoUpdatesEnabled = arr[17] as Boolean,
+            autoUpdateMorphe = arr[18] as Boolean,
+            autoUpdatesWifiOnly = arr[19] as Boolean,
         )
     }
 
@@ -455,6 +468,9 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             soundRespectSilent = pref.soundRespectSilent,
             soundScrollTicks = pref.soundScrollTicks,
             useShizuku = pref.useShizuku,
+            autoUpdatesEnabled = pref.autoUpdatesEnabled,
+            autoUpdateMorphe = pref.autoUpdateMorphe,
+            autoUpdatesWifiOnly = pref.autoUpdatesWifiOnly,
             themeStyle = pref.themeStyle,
             colorMode = pref.colorMode,
             dynamicColor = pref.dynamicColor,
@@ -1596,6 +1612,41 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
     fun setReducedMotion(enabled: Boolean) {
         sounds.tap()
         viewModelScope.launch { prefs.setReducedMotion(enabled) }
+    }
+
+    fun toggleAutoUpdates() {
+        val next = !uiState.value.autoUpdatesEnabled
+        sounds.tap()
+        viewModelScope.launch {
+            prefs.setAutoUpdatesEnabled(next)
+            UpdateCheckWorker.scheduleFromPreferences(getApplication(), replace = true)
+            showToast(
+                if (next) "Actualizaciones automáticas activadas"
+                else "Actualizaciones automáticas desactivadas",
+            )
+        }
+    }
+
+    fun toggleAutoUpdateMorphe() {
+        val next = !uiState.value.autoUpdateMorphe
+        sounds.tap()
+        viewModelScope.launch {
+            prefs.setAutoUpdateMorphe(next)
+            showToast(
+                if (next) "Las apps parcheadas se incluirán en las actualizaciones automáticas"
+                else "Las apps parcheadas quedan fuera de las actualizaciones automáticas",
+            )
+        }
+    }
+
+    fun toggleAutoUpdatesWifiOnly() {
+        val next = !uiState.value.autoUpdatesWifiOnly
+        sounds.tap()
+        viewModelScope.launch {
+            prefs.setAutoUpdatesWifiOnly(next)
+            UpdateCheckWorker.scheduleFromPreferences(getApplication(), replace = true)
+            showToast(if (next) "Las descargas automáticas usarán solo Wi-Fi" else "Las descargas automáticas podrán usar datos móviles")
+        }
     }
 
     fun toggleUseShizuku() {

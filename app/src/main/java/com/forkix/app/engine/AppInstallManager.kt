@@ -57,6 +57,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME).orEmpty()
         val appId = intent.getStringExtra(AppInstallManager.EXTRA_APP_ID).orEmpty()
         val appName = intent.getStringExtra(AppInstallManager.EXTRA_APP_NAME).orEmpty().ifBlank { pkg.ifBlank { appId } }
+        val suppressUi = intent.getBooleanExtra(AppInstallManager.EXTRA_SUPPRESS_INSTALL_UI, false)
         try {
             when (status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -65,6 +66,16 @@ class InstallResultReceiver : BroadcastReceiver() {
                     } else {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                    }
+                    if (suppressUi) {
+                        InstallEvents.emit(
+                            InstallEvent.PendingUserAction(
+                                packageName = pkg,
+                                appId = appId,
+                                backgroundNotificationPosted = false,
+                            ),
+                        )
+                        return
                     }
                     val opened = if (confirmIntent == null) {
                         false
@@ -134,6 +145,7 @@ class InstallResultReceiver : BroadcastReceiver() {
 object AppInstallManager {
     const val EXTRA_APP_ID = "com.forkix.app.extra.APP_ID"
     const val EXTRA_APP_NAME = "com.forkix.app.extra.APP_NAME"
+    const val EXTRA_SUPPRESS_INSTALL_UI = "com.forkix.app.extra.SUPPRESS_INSTALL_UI"
 
     fun isInstalledByThisStore(context: Context, packageName: String): Boolean {
         if (packageName.isBlank()) return false
@@ -174,6 +186,7 @@ object AppInstallManager {
         appId: String = "",
         appName: String = "",
         preferSystemUi: Boolean = false,
+        suppressUserPrompt: Boolean = false,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val parts = Bundles.parts(context, apkFile).ifEmpty { listOf(apkFile) }
@@ -226,6 +239,7 @@ object AppInstallManager {
                 val callbackIntent = Intent(context, InstallResultReceiver::class.java).apply {
                     putExtra(EXTRA_APP_ID, appId)
                     putExtra(EXTRA_APP_NAME, appName)
+                    putExtra(EXTRA_SUPPRESS_INSTALL_UI, suppressUserPrompt)
                 }
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
