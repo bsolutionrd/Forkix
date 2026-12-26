@@ -1,0 +1,84 @@
+{
+  "catalog": {
+    "name": "Cat\u00e1logo FORKIX",
+    "homepage": "https://github.com/bsolutionrd/Forkix",
+    "data_branch": "data"
+  },
+  "generated_at": "2026-12-26T10:43:26+00:00",
+  "apps": 358,
+  "schema": 1,
+  "mirrors": [
+    "cdn.jsdelivr.net",
+    "raw.githubusercontent.com"
+  ],
+  "patches": {
+    "morphe-patches": {
+      "repo": "MorpheApp/morphe-patches",
+      "tag": "v2.9.0-dev.1"
+    },
+    "morphe-manager": {
+      "repo": "MorpheApp/morphe-manager",
+      "tag": "v2.13.0-dev.3"
+    },
+    "morphe-patcher": {
+      "repo": "MorpheApp/morphe-patcher",
+      "tag": "v2.9.1"
+    }
+  },
+  "failures": [
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found",
+    "https://api.github.com/repos/X-Abhishek-X/Morphe-Automated-Build-Scripts/releases?per_page=20: HTTP Error 404: Not Found"
+  ]
+}
