@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -126,7 +128,16 @@ fun SettingsModalSheet(
     onToggleAutoUpdates: () -> Unit = {},
     onToggleAutoUpdateMorphe: () -> Unit = {},
     onToggleAutoUpdatesWifiOnly: () -> Unit = {},
+    onToggleAutoUpdatesChargingOnly: () -> Unit = {},
     onToggleCatalogAlerts: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
+    onOpenExternalScan: () -> Unit = {},
+    onOpenWishlist: () -> Unit = {},
+    onOpenDiscover: () -> Unit = {},
+    onAddFdroidRepo: (String, String) -> Unit = { _, _ -> },
+    onToggleFdroidRepo: (com.forkix.app.data.local.FdroidRepoEntity) -> Unit = {},
+    onRemoveFdroidRepo: (com.forkix.app.data.local.FdroidRepoEntity) -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
     onToggleIncludeUnofficial: () -> Unit,
@@ -330,6 +341,18 @@ fun SettingsModalSheet(
                                         )
                                     },
                                 )
+                                IosGroupedNavigationRow(
+                                    title = "Solo cargando",
+                                    icon = Icons.Rounded.Bolt,
+                                    iconBg = Color(0xFFFF9F0A),
+                                    showChevron = false,
+                                    trailing = {
+                                        IosLiquidSwitch(
+                                            checked = state.autoUpdatesChargingOnly,
+                                            onCheckedChange = { onToggleAutoUpdatesChargingOnly() },
+                                        )
+                                    },
+                                )
                                 Text(
                                     text = str.autoUpdatesHelp,
                                     color = ForkixColors.InkSecondary,
@@ -423,7 +446,11 @@ fun SettingsModalSheet(
                                 )
                                 IosGroupedNavigationRow(
                                     title = str.clearDownloadedApks,
-                                    valueText = if (state.leftoverApkCount > 0) "${state.leftoverApkCount} APK" else str.cleanLabel,
+                                    valueText = when {
+                                        state.lastCleanupLabel.isNotBlank() -> "Liberado ${state.lastCleanupLabel}"
+                                        state.leftoverApkCount > 0 -> "${state.leftoverApkCount} APK"
+                                        else -> str.cleanLabel
+                                    },
                                     valueColor = if (state.leftoverApkCount > 0) ForkixColors.AccentBlue else ForkixColors.InkSecondary,
                                     icon = Icons.Rounded.CleaningServices,
                                     iconBg = Color(0xFF8E8E93),
@@ -431,6 +458,25 @@ fun SettingsModalSheet(
                                     onClick = onCleanApks,
                                 )
                             }
+                            Spacer(Modifier.height(22.dp))
+                        }
+
+                        item("sec_110") {
+                            IosSectionTitle("Copia, deseos y repositorios")
+                            IosGroupedCard {
+                                IosGroupedNavigationRow(title = "Exportar copia de seguridad", icon = Icons.Rounded.UploadFile, iconBg = Color(0xFF0A84FF), onClick = onExportBackup)
+                                IosGroupedNavigationRow(title = "Restaurar copia de seguridad", icon = Icons.Rounded.Download, iconBg = Color(0xFF30D158), onClick = onImportBackup)
+                                IosGroupedNavigationRow(title = "Mis deseos", icon = Icons.Rounded.Favorite, iconBg = Color(0xFFFF375F), onClick = onOpenWishlist)
+                                IosGroupedNavigationRow(title = "Descubrir", icon = Icons.Rounded.Search, iconBg = Color(0xFF059669), onClick = onOpenDiscover)
+                                IosGroupedNavigationRow(title = "Escanear apps fuera de FORKIX", icon = Icons.Rounded.Security, iconBg = Color(0xFF0891B2), showDivider = false, onClick = onOpenExternalScan)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            FdroidReposPanel(
+                                repos = state.fdroidRepos,
+                                onAdd = onAddFdroidRepo,
+                                onToggle = onToggleFdroidRepo,
+                                onRemove = onRemoveFdroidRepo,
+                            )
                             Spacer(Modifier.height(22.dp))
                         }
 

@@ -13,8 +13,8 @@ android {
         applicationId = "com.forkix.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.0.15"
+        versionCode = 17
+        versionName = "1.1.0"
 
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
@@ -144,6 +144,8 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)

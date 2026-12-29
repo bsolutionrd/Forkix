@@ -99,7 +99,8 @@ class UpdateCheckWorker(
                 satisfiedUpdates = satisfied,
             )
         }
-        val pendingMatches = matches.filter { it.hasUpdate && !it.isPendingBuild }
+        val ignoreRules = prefs.getUpdateRules()
+        val pendingMatches = UpdateIgnorePolicy.filterMatches(matches, ignoreRules).filter { it.hasUpdate && !it.isPendingBuild }
         val pendingAlerts = pendingMatches.map { match ->
             CatalogUpdateAlert(
                 packageName = match.app.packageName,
@@ -118,7 +119,13 @@ class UpdateCheckWorker(
         val useShizuku = prefs.useShizukuFlow.first()
         val shizukuAuthorized = useShizuku && ShizukuInstaller.hasPermission()
         val wifiOnly = prefs.autoUpdatesWifiOnlyFlow.first()
-        val downloadsAllowed = autoUpdates && (!wifiOnly || !isActiveNetworkMetered())
+        val chargingOnly = prefs.autoUpdatesChargingOnlyFlow.first()
+        applicationContext.getSharedPreferences("forkix_worker_flags", Context.MODE_PRIVATE).edit()
+            .putBoolean("wifi_only", wifiOnly)
+            .putBoolean("charging_only", chargingOnly)
+            .apply()
+        val chargingOk = !chargingOnly || isCharging()
+        val downloadsAllowed = autoUpdates && (!wifiOnly || !isActiveNetworkMetered()) && chargingOk
 
         var notifiedUpdates = emptyList<CatalogUpdateAlert>()
         if (freshUpdates.isNotEmpty() && canAlert && !inForeground) {
@@ -141,6 +148,17 @@ class UpdateCheckWorker(
                 ),
             ),
         )
+
+        runCatching {
+            val wishes = db.dao().getBookmarks().map { it.appId }.toSet()
+            pendingMatches.filter { it.app.id in wishes }.forEach { match ->
+                CatalogAlertNotifier.postWishlistUpdate(
+                    applicationContext,
+                    match.app.name.removeSuffix("*"),
+                    match.app.id,
+                )
+            }
+        }
 
         if (pendingMatches.isEmpty() || !downloadsAllowed) {
             return Result.success()
@@ -177,6 +195,14 @@ class UpdateCheckWorker(
             )
             val apk = downloaded.getOrNull()
             if (apk == null || !apk.exists()) {
+                notifiedCount++
+                continue
+            }
+            val incomingPerms = InstalledAppInspector.catalogPermissions(applicationContext, apk)
+            val installedPerms = InstalledAppInspector.installedPermissions(applicationContext, app.packageName)
+            val permDiff = PermissionDiff.compare(installedPerms, incomingPerms)
+            if (permDiff.hasNewSensitive) {
+                CatalogAlertNotifier.postPermissionPause(applicationContext, app.name.removeSuffix("*"), permDiff.newSensitive)
                 notifiedCount++
                 continue
             }
@@ -239,6 +265,13 @@ class UpdateCheckWorker(
         val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
         return cm.isActiveNetworkMetered
+    }
+
+    private fun isCharging(): Boolean {
+        val intent = applicationContext.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val status = intent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+        return status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == android.os.BatteryManager.BATTERY_STATUS_FULL
     }
 
     private suspend fun installSilentlyAndAwait(
@@ -389,9 +422,7 @@ class UpdateCheckWorker(
             context: Context,
             replace: Boolean = false,
         ) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
+            val constraints = constraintsFromPrefs(context)
 
             val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(CHECK_INTERVAL_HOURS, TimeUnit.HOURS)
                 .setConstraints(constraints)
@@ -407,9 +438,7 @@ class UpdateCheckWorker(
         }
 
         fun enqueueImmediateCheck(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
+            val constraints = constraintsFromPrefs(context)
             val request = OneTimeWorkRequestBuilder<UpdateCheckWorker>()
                 .setConstraints(constraints)
                 .setInitialDelay(20, TimeUnit.SECONDS)
@@ -424,6 +453,17 @@ class UpdateCheckWorker(
         fun scheduleAndKickoff(context: Context, replacePeriodic: Boolean) {
             schedulePeriodic(context, replace = replacePeriodic)
             enqueueImmediateCheck(context)
+        }
+
+        private fun constraintsFromPrefs(context: Context): Constraints {
+            val prefs = context.getSharedPreferences("forkix_worker_flags", Context.MODE_PRIVATE)
+            // DataStore is async; WorkManager constraints are refined again inside doWork.
+            val wifiOnly = prefs.getBoolean("wifi_only", true)
+            val chargingOnly = prefs.getBoolean("charging_only", false)
+            return Constraints.Builder()
+                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiresCharging(chargingOnly)
+                .build()
         }
     }
 }

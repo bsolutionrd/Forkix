@@ -58,6 +58,12 @@ object PrefKeys {
     val KNOWN_CATALOG_IDS = stringPreferencesKey("known_catalog_ids")
     val KNOWN_FEATURED_IDS = stringPreferencesKey("known_featured_ids")
     val NOTIFIED_UPDATE_KEYS = stringPreferencesKey("notified_update_keys")
+    val AUTO_UPDATES_CHARGING_ONLY = booleanPreferencesKey("auto_updates_charging_only")
+    val LAST_SEEN_WHATS_NEW_VERSION = stringPreferencesKey("last_seen_whats_new_version")
+    val UPDATE_RULES_JSON = stringPreferencesKey("update_rules_json")
+    val DEVICE_REVIEW_ID = stringPreferencesKey("device_review_id")
+    val AUTO_CLEAN_APK_CACHE = booleanPreferencesKey("auto_clean_apk_cache")
+    val LAST_CATALOG_SYNC_OK = booleanPreferencesKey("last_catalog_sync_ok")
 }
 
 class UserPreferences(private val context: Context) {
@@ -149,6 +155,18 @@ class UserPreferences(private val context: Context) {
         prefs[PrefKeys.AUTO_UPDATES_WIFI_ONLY] ?: true
     }
 
+    val autoUpdatesChargingOnlyFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.AUTO_UPDATES_CHARGING_ONLY] ?: false
+    }
+
+    val autoCleanApkCacheFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.AUTO_CLEAN_APK_CACHE] ?: true
+    }
+
+    val lastCatalogSyncOkFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PrefKeys.LAST_CATALOG_SYNC_OK] ?: true
+    }
+
     val catalogAlertsEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[PrefKeys.CATALOG_ALERTS_ENABLED] ?: true
     }
@@ -201,6 +219,65 @@ class UserPreferences(private val context: Context) {
     suspend fun setAutoUpdatesWifiOnly(enabled: Boolean) {
         context.dataStore.edit { it[PrefKeys.AUTO_UPDATES_WIFI_ONLY] = enabled }
     }
+
+    suspend fun setAutoUpdatesChargingOnly(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.AUTO_UPDATES_CHARGING_ONLY] = enabled }
+    }
+
+    suspend fun setAutoCleanApkCache(enabled: Boolean) {
+        context.dataStore.edit { it[PrefKeys.AUTO_CLEAN_APK_CACHE] = enabled }
+    }
+
+    suspend fun setLastCatalogSyncOk(ok: Boolean) {
+        context.dataStore.edit { it[PrefKeys.LAST_CATALOG_SYNC_OK] = ok }
+    }
+
+    suspend fun getLastSeenWhatsNewVersion(): String =
+        context.dataStore.data.map { it[PrefKeys.LAST_SEEN_WHATS_NEW_VERSION].orEmpty() }.first()
+
+    suspend fun markWhatsNewSeen(version: String) {
+        context.dataStore.edit { it[PrefKeys.LAST_SEEN_WHATS_NEW_VERSION] = version.trim() }
+    }
+
+    suspend fun getOrCreateDeviceReviewId(): String {
+        val existing = context.dataStore.data.map { it[PrefKeys.DEVICE_REVIEW_ID].orEmpty() }.first()
+        if (existing.isNotBlank()) return existing
+        val created = java.util.UUID.randomUUID().toString()
+        context.dataStore.edit { it[PrefKeys.DEVICE_REVIEW_ID] = created }
+        return created
+    }
+
+    suspend fun getUpdateRules(): Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule> {
+        val raw = context.dataStore.data.map { it[PrefKeys.UPDATE_RULES_JSON].orEmpty() }.first()
+        return decodeUpdateRules(raw)
+    }
+
+    val updateRulesFlow: Flow<Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule>> =
+        context.dataStore.data.map { decodeUpdateRules(it[PrefKeys.UPDATE_RULES_JSON].orEmpty()) }
+
+    suspend fun setUpdateRule(rule: com.forkix.app.engine.UpdateIgnorePolicy.Rule) {
+        context.dataStore.edit { prefs ->
+            val current = decodeUpdateRules(prefs[PrefKeys.UPDATE_RULES_JSON].orEmpty()).toMutableMap()
+            if (!rule.frozen && rule.skippedVersion.isBlank()) current.remove(rule.packageName)
+            else current[rule.packageName] = rule
+            prefs[PrefKeys.UPDATE_RULES_JSON] = encodeUpdateRules(current)
+        }
+    }
+
+    private fun decodeUpdateRules(raw: String): Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule> {
+        if (raw.isBlank()) return emptyMap()
+        return raw.lineSequence().mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size < 3) return@mapNotNull null
+            val pkg = parts[0]
+            val frozen = parts[1] == "1"
+            val skipped = parts[2]
+            pkg to com.forkix.app.engine.UpdateIgnorePolicy.Rule(pkg, frozen, skipped)
+        }.toMap()
+    }
+
+    private fun encodeUpdateRules(map: Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule>): String =
+        map.values.joinToString("\n") { "${it.packageName}|${if (it.frozen) 1 else 0}|${it.skippedVersion.replace('\n', ' ')}" }
 
     suspend fun setCatalogAlertsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[PrefKeys.CATALOG_ALERTS_ENABLED] = enabled }
@@ -395,6 +472,16 @@ data class CartridgeEntity(
     val lastSyncedAt: Long = 0L,
 )
 
+@Entity(tableName = "fdroid_repos")
+data class FdroidRepoEntity(
+    @PrimaryKey val url: String,
+    val name: String,
+    val fingerprint: String = "",
+    val enabled: Boolean = true,
+    val appCount: Int = 0,
+    val lastSyncedAt: Long = 0L,
+)
+
 @Entity(tableName = "radar_repos")
 data class RadarRepoEntity(
     @PrimaryKey val id: String,
@@ -511,6 +598,24 @@ interface ForkixDao {
 
     @Query("DELETE FROM radar_repos WHERE id = :id")
     suspend fun deleteRadarRepo(id: String)
+
+    @Query("SELECT * FROM fdroid_repos ORDER BY name ASC")
+    fun observeFdroidRepos(): Flow<List<FdroidRepoEntity>>
+
+    @Query("SELECT * FROM fdroid_repos")
+    suspend fun getFdroidRepos(): List<FdroidRepoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFdroidRepo(repo: FdroidRepoEntity)
+
+    @Query("DELETE FROM fdroid_repos WHERE url = :url")
+    suspend fun deleteFdroidRepo(url: String)
+
+    @Query("SELECT * FROM bookmarks")
+    suspend fun getBookmarks(): List<BookmarkEntity>
+
+    @Query("SELECT * FROM plan_items")
+    suspend fun getPlanItems(): List<PlanItemEntity>
 }
 
 @Database(
@@ -520,8 +625,9 @@ interface ForkixDao {
         BookmarkEntity::class,
         CartridgeEntity::class,
         RadarRepoEntity::class,
+        FdroidRepoEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class ForkixDatabase : RoomDatabase() {
@@ -573,6 +679,23 @@ abstract class ForkixDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `fdroid_repos` (
+                        `url` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `fingerprint` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `appCount` INTEGER NOT NULL,
+                        `lastSyncedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun get(context: Context): ForkixDatabase =
             instance ?: synchronized(this) {
                 instance ?: run {
@@ -581,7 +704,7 @@ abstract class ForkixDatabase : RoomDatabase() {
                         context.applicationContext,
                         ForkixDatabase::class.java,
                         "forkix.db",
-                    ).addMigrations(MIGRATION_3_4)
+                    ).addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                         .fallbackToDestructiveMigration(true)
                         .build()
                         .also { db ->

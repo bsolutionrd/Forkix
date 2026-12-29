@@ -143,6 +143,19 @@ data class AbiPickPrompt(
 )
 
 @Immutable
+data class SharePayload(
+    val title: String,
+    val deepLink: String,
+    val webLink: String,
+)
+
+@Immutable
+data class PermissionWarningPrompt(
+    val app: ForkixAppItem,
+    val permissions: List<String>,
+)
+
+@Immutable
 data class ForkixUiState(
     val activeTab: MainTab = MainTab.HOME,
     val selectedCategory: StoreCategory = StoreCategory.UTILITY,
@@ -208,6 +221,32 @@ data class ForkixUiState(
     val isSyncing: Boolean = false,
     val syncStatusText: String = "Catálogo local listo",
     val toastMessage: String? = null,
+    val autoUpdatesChargingOnly: Boolean = false,
+    val catalogOffline: Boolean = false,
+    val ratings: Map<String, com.forkix.app.data.reviews.ReviewsClient.RatingSummary> = emptyMap(),
+    val privacyGrades: Map<String, String> = emptyMap(),
+    val fdroidRepos: List<com.forkix.app.data.local.FdroidRepoEntity> = emptyList(),
+    val discoverFeed: com.forkix.app.data.discover.DiscoverFeed = com.forkix.app.data.discover.DiscoverCatalog.FALLBACK,
+    val showDiscover: Boolean = false,
+    val showWishlist: Boolean = false,
+    val showExternalScan: Boolean = false,
+    val showWhatsNew: Boolean = false,
+    val whatsNewItems: List<String> = emptyList(),
+    val sharePayload: SharePayload? = null,
+    val versionHistoryApp: ForkixAppItem? = null,
+    val versionHistory: List<com.forkix.app.engine.AppVersionEntry> = emptyList(),
+    val versionHistoryLoading: Boolean = false,
+    val detailReviews: com.forkix.app.data.reviews.ReviewsClient.ReviewsResponse? = null,
+    val reviewsAvailable: Boolean = false,
+    val pendingPermissionWarning: PermissionWarningPrompt? = null,
+    val restoreInstallOffer: List<String> = emptyList(),
+    val batchSelectedIds: Set<String> = emptySet(),
+    val batchQueueVisible: Boolean = false,
+    val externalScanItems: List<Pair<com.forkix.app.engine.InstalledAppPrivacy, ForkixAppItem?>> = emptyList(),
+    val externalScanRunning: Boolean = false,
+    val updateRules: Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule> = emptyMap(),
+    val lastCleanupLabel: String = "",
+    val privacyExplain: String? = null,
 ) {
     val appsById: Map<String, ForkixAppItem> by lazy(LazyThreadSafetyMode.NONE) {
         allApps.associateBy { it.id }
@@ -285,6 +324,30 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val installedPackageNames: Set<String> = emptySet(),
         val installedVersionsByPackage: Map<String, String> = emptyMap(),
         val toastMessage: String? = null,
+        val catalogOffline: Boolean = false,
+        val ratings: Map<String, com.forkix.app.data.reviews.ReviewsClient.RatingSummary> = emptyMap(),
+        val privacyGrades: Map<String, String> = emptyMap(),
+        val discoverFeed: com.forkix.app.data.discover.DiscoverFeed = com.forkix.app.data.discover.DiscoverCatalog.FALLBACK,
+        val showDiscover: Boolean = false,
+        val showWishlist: Boolean = false,
+        val showExternalScan: Boolean = false,
+        val showWhatsNew: Boolean = false,
+        val whatsNewItems: List<String> = emptyList(),
+        val sharePayload: SharePayload? = null,
+        val versionHistoryApp: ForkixAppItem? = null,
+        val versionHistory: List<com.forkix.app.engine.AppVersionEntry> = emptyList(),
+        val versionHistoryLoading: Boolean = false,
+        val detailReviews: com.forkix.app.data.reviews.ReviewsClient.ReviewsResponse? = null,
+        val reviewsAvailable: Boolean = false,
+        val pendingPermissionWarning: PermissionWarningPrompt? = null,
+        val restoreInstallOffer: List<String> = emptyList(),
+        val batchSelectedIds: Set<String> = emptySet(),
+        val batchQueueVisible: Boolean = false,
+        val externalScanItems: List<Pair<com.forkix.app.engine.InstalledAppPrivacy, ForkixAppItem?>> = emptyList(),
+        val externalScanRunning: Boolean = false,
+        val lastCleanupLabel: String = "",
+        val privacyExplain: String? = null,
+        val pendingInstallAfterPermission: ForkixAppItem? = null,
     )
 
     private data class PrefSnapshot(
@@ -302,7 +365,10 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val autoUpdatesEnabled: Boolean = false,
         val autoUpdateMorphe: Boolean = false,
         val autoUpdatesWifiOnly: Boolean = true,
+        val autoUpdatesChargingOnly: Boolean = false,
         val catalogAlertsEnabled: Boolean = true,
+        val updateRules: Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule> = emptyMap(),
+        val fdroidRepos: List<com.forkix.app.data.local.FdroidRepoEntity> = emptyList(),
         val vtApiKey: String = "",
         val morpheRepoSlug: String = CatalogRepository.DEFAULT_MORPHE_BUILDS_REPO,
         val themeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
@@ -333,6 +399,9 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         prefs.autoUpdateMorpheFlow,
         prefs.autoUpdatesWifiOnlyFlow,
         prefs.catalogAlertsEnabledFlow,
+        prefs.autoUpdatesChargingOnlyFlow,
+        prefs.updateRulesFlow,
+        dao.observeFdroidRepos(),
     ) { arr ->
         PrefSnapshot(
             currency = arr[0] as String,
@@ -356,6 +425,9 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             autoUpdateMorphe = arr[18] as Boolean,
             autoUpdatesWifiOnly = arr[19] as Boolean,
             catalogAlertsEnabled = arr[20] as Boolean,
+            autoUpdatesChargingOnly = arr[21] as Boolean,
+            updateRules = @Suppress("UNCHECKED_CAST") (arr[22] as Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule>),
+            fdroidRepos = @Suppress("UNCHECKED_CAST") (arr[23] as List<com.forkix.app.data.local.FdroidRepoEntity>),
         )
     }
 
@@ -484,7 +556,33 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             autoUpdatesEnabled = pref.autoUpdatesEnabled,
             autoUpdateMorphe = pref.autoUpdateMorphe,
             autoUpdatesWifiOnly = pref.autoUpdatesWifiOnly,
+            autoUpdatesChargingOnly = pref.autoUpdatesChargingOnly,
             catalogAlertsEnabled = pref.catalogAlertsEnabled,
+            catalogOffline = nav.catalogOffline,
+            ratings = nav.ratings,
+            privacyGrades = nav.privacyGrades,
+            fdroidRepos = pref.fdroidRepos,
+            discoverFeed = nav.discoverFeed,
+            showDiscover = nav.showDiscover,
+            showWishlist = nav.showWishlist,
+            showExternalScan = nav.showExternalScan,
+            showWhatsNew = nav.showWhatsNew,
+            whatsNewItems = nav.whatsNewItems,
+            sharePayload = nav.sharePayload,
+            versionHistoryApp = nav.versionHistoryApp,
+            versionHistory = nav.versionHistory,
+            versionHistoryLoading = nav.versionHistoryLoading,
+            detailReviews = nav.detailReviews,
+            reviewsAvailable = nav.reviewsAvailable,
+            pendingPermissionWarning = nav.pendingPermissionWarning,
+            restoreInstallOffer = nav.restoreInstallOffer,
+            batchSelectedIds = nav.batchSelectedIds,
+            batchQueueVisible = nav.batchQueueVisible,
+            externalScanItems = nav.externalScanItems,
+            externalScanRunning = nav.externalScanRunning,
+            updateRules = pref.updateRules,
+            lastCleanupLabel = nav.lastCleanupLabel,
+            privacyExplain = nav.privacyExplain,
             themeStyle = pref.themeStyle,
             colorMode = pref.colorMode,
             dynamicColor = pref.dynamicColor,
@@ -530,6 +628,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         refreshLocalDeviceState()
         syncCatalog()
         checkLaunchPrompts()
+        prepareWhatsNewIfNeeded()
         viewModelScope.launch {
             InstallEvents.events.collect { ev ->
                 when (ev) {
@@ -663,11 +762,14 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                 baseApps + repo.selfStoreFallbackItem()
             }
             val satisfied = prefs.getSatisfiedUpdates()
-            val matches = DeviceScannerEngine.matchInstalledCatalogApps(
-                context = getApplication(),
-                catalogApps = apps,
-                latestVersions = lastLatestVersions,
-                satisfiedUpdates = satisfied,
+            val matches = com.forkix.app.engine.UpdateIgnorePolicy.filterMatches(
+                DeviceScannerEngine.matchInstalledCatalogApps(
+                    context = getApplication(),
+                    catalogApps = apps,
+                    latestVersions = lastLatestVersions,
+                    satisfiedUpdates = satisfied,
+                ),
+                prefs.getUpdateRules(),
             )
             val appsById = apps.associateBy { it.id }
             uiState.value.planItems.forEach { entity ->
@@ -692,12 +794,15 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             navState.update { it.copy(isSyncing = true, syncStatusText = "Sincronizando ${CatalogSource.label}…") }
             val res = repo.syncCatalogData(fullCatalog = true)
             res.onSuccess { count ->
-                navState.update { it.copy(isSyncing = false, syncStatusText = "$count apps sincronizadas · ${CatalogSource.label}") }
+                navState.update { it.copy(isSyncing = false, catalogOffline = false, syncStatusText = "$count apps sincronizadas · ${CatalogSource.label}") }
+                prefs.setLastCatalogSyncOk(true)
                 rememberCatalogSeenForAlerts()
                 refreshLocalDeviceState()
                 checkUpdates()
+                refreshRatingsAndDiscover()
             }.onFailure {
-                navState.update { it.copy(isSyncing = false, syncStatusText = "Modo sin conexión · catálogo incluido") }
+                navState.update { it.copy(isSyncing = false, catalogOffline = true, syncStatusText = "Sin conexión · catálogo en caché") }
+                prefs.setLastCatalogSyncOk(false)
                 rememberCatalogSeenForAlerts()
                 checkUpdates()
             }
@@ -719,11 +824,14 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                 lastLatestVersions = versions
             }
             val satisfied = prefs.getSatisfiedUpdates()
-            val matches = DeviceScannerEngine.matchInstalledCatalogApps(
-                context = getApplication(),
-                catalogApps = apps,
-                latestVersions = versions.ifEmpty { lastLatestVersions },
-                satisfiedUpdates = satisfied,
+            val matches = com.forkix.app.engine.UpdateIgnorePolicy.filterMatches(
+                DeviceScannerEngine.matchInstalledCatalogApps(
+                    context = getApplication(),
+                    catalogApps = apps,
+                    latestVersions = versions.ifEmpty { lastLatestVersions },
+                    satisfiedUpdates = satisfied,
+                ),
+                prefs.getUpdateRules(),
             )
             navState.update {
                 it.copy(
@@ -755,7 +863,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openDetail(app: ForkixAppItem, origin: String = "dir") {
         sounds.tap()
-        navState.update { it.copy(detailApp = app, detailOrigin = origin, detailRemote = null) }
+        navState.update { it.copy(detailApp = app, detailOrigin = origin, detailRemote = null, detailReviews = null, reviewsAvailable = false) }
         viewModelScope.launch {
             val detail = repo.fetchAppDetail(app.id)
             if (detail != null) {
@@ -763,6 +871,13 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                     if (it.detailApp?.id == app.id) it.copy(detailRemote = detail) else it
                 }
             }
+            val reviews = com.forkix.app.data.reviews.ReviewsClient.fetchReviews(app.id)
+            navState.update {
+                if (it.detailApp?.id == app.id) {
+                    it.copy(detailReviews = reviews, reviewsAvailable = reviews != null)
+                } else it
+            }
+            refreshPrivacyGrade(app)
         }
     }
 
@@ -1238,11 +1353,12 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         navState.update { it.copy(pendingAbiPick = null) }
     }
 
-    fun requestInstall(app: ForkixAppItem, preferSystemUi: Boolean = false) {
+    fun requestInstall(app: ForkixAppItem, preferSystemUi: Boolean = false, skipPermissionCheck: Boolean = false) {
         if (app.trustTier == TrustTier.UNOFFICIAL && !uiState.value.unofficialAck) {
             navState.update { it.copy(pendingUnofficialApp = app) }
             return
         }
+        if (!skipPermissionCheck && maybeWarnNewPermissions(app)) return
         val matchedUpdate = uiState.value.installedMatches.firstOrNull {
             it.app.id == app.id && it.hasUpdate && !it.isPendingBuild
         }
@@ -1524,6 +1640,14 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                     selectTab(MainTab.UPDATES)
                 }
             }
+            "app" -> {
+                val id = data.lastPathSegment.orEmpty()
+                openSharedAppId(id)
+            }
+            "list" -> {
+                val ids = com.forkix.app.data.share.ShareLinks.parseListIds(data.toString())
+                ids.firstOrNull()?.let { openSharedAppId(it) }
+            }
         }
     }
 
@@ -1575,29 +1699,10 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         return Json.encodeToString(ObtainiumExport(entries))
     }
 
-    fun exportLocalBackupJson(): String {
-        val st = uiState.value
-        val payload = LocalBackupPayload(
-            bookmarks = st.bookmarks.toList(),
-            planAppIds = st.planItems.map { it.appId },
-            completedAppIds = st.planItems.filter { it.completed }.map { it.appId },
-        )
-        return Json.encodeToString(payload)
-    }
+    fun exportLocalBackupJson(): String = buildBackupPayloadJson()
 
     fun importLocalBackupJson(raw: String) {
-        viewModelScope.launch {
-            runCatching {
-                val payload = com.forkix.app.data.network.HttpClientProvider.json.decodeFromString<LocalBackupPayload>(raw)
-                payload.bookmarks.forEach { dao.addBookmark(BookmarkEntity(it)) }
-                dao.insertPlanItems(payload.planAppIds.map { id ->
-                    PlanItemEntity(appId = id, completed = id in payload.completedAppIds)
-                })
-                showToast("Copia local restaurada")
-            }.onFailure {
-                showToast("JSON de copia no válido")
-            }
-        }
+        restoreBackupJson(raw)
     }
 
     fun showToast(msg: String) {
@@ -2118,5 +2223,397 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         sounds.release()
         super.onCleared()
+    }
+
+    fun openDiscover() { navState.update { it.copy(showDiscover = true) } }
+    fun closeDiscover() { navState.update { it.copy(showDiscover = false) } }
+    fun openWishlist() { navState.update { it.copy(showWishlist = true) } }
+    fun closeWishlist() { navState.update { it.copy(showWishlist = false) } }
+    fun openExternalScan() {
+        navState.update { it.copy(showExternalScan = true) }
+        runExternalScan()
+    }
+    fun closeExternalScan() { navState.update { it.copy(showExternalScan = false) } }
+    fun dismissWhatsNew() {
+        navState.update { it.copy(showWhatsNew = false) }
+        viewModelScope.launch { prefs.markWhatsNewSeen(BuildConfig.VERSION_NAME) }
+    }
+    fun dismissShare() { navState.update { it.copy(sharePayload = null) } }
+    fun dismissVersionHistory() { navState.update { it.copy(versionHistoryApp = null, versionHistory = emptyList()) } }
+    fun dismissPrivacyExplain() { navState.update { it.copy(privacyExplain = null) } }
+    fun dismissRestoreOffer() { navState.update { it.copy(restoreInstallOffer = emptyList()) } }
+    fun dismissPermissionWarning() { navState.update { it.copy(pendingPermissionWarning = null, pendingInstallAfterPermission = null) } }
+
+    fun confirmPermissionWarning() {
+        val app = navState.value.pendingInstallAfterPermission ?: navState.value.pendingPermissionWarning?.app
+        navState.update { it.copy(pendingPermissionWarning = null, pendingInstallAfterPermission = null) }
+        if (app != null) requestInstall(app, skipPermissionCheck = true)
+    }
+
+    fun shareApp(app: ForkixAppItem) {
+        navState.update {
+            it.copy(
+                sharePayload = SharePayload(
+                    title = app.name.removeSuffix("*"),
+                    deepLink = com.forkix.app.data.share.ShareLinks.appDeepLink(app.id),
+                    webLink = com.forkix.app.data.share.ShareLinks.appWebLink(app.id),
+                ),
+            )
+        }
+    }
+
+    fun shareWishlist() {
+        val ids = uiState.value.bookmarks.toList()
+        navState.update {
+            it.copy(
+                sharePayload = SharePayload(
+                    title = "Mis deseos",
+                    deepLink = com.forkix.app.data.share.ShareLinks.listDeepLink(ids),
+                    webLink = com.forkix.app.data.share.ShareLinks.listWebLink(ids),
+                ),
+            )
+        }
+    }
+
+    fun openVersionHistory(app: ForkixAppItem) {
+        navState.update { it.copy(versionHistoryApp = app, versionHistoryLoading = true, versionHistory = emptyList()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val versions = com.forkix.app.engine.VersionHistory.load(app)
+            navState.update { it.copy(versionHistory = versions, versionHistoryLoading = false) }
+        }
+    }
+
+    fun installOlderVersion(entry: com.forkix.app.engine.AppVersionEntry) {
+        val app = navState.value.versionHistoryApp ?: return
+        showToast("Si Android no deja bajar de versión, puede pedir desinstalar ${app.name.removeSuffix("*")}.")
+        val older = app.copy(version = entry.versionTag, downloadUrl = entry.downloadUrl)
+        navState.update { it.copy(versionHistoryApp = null) }
+        requestInstall(older, preferSystemUi = true, skipPermissionCheck = true)
+    }
+
+    fun toggleBatchSelect(appId: String) {
+        navState.update {
+            val next = it.batchSelectedIds.toMutableSet()
+            if (!next.add(appId)) next.remove(appId)
+            it.copy(batchSelectedIds = next, batchQueueVisible = next.isNotEmpty())
+        }
+    }
+
+    fun clearBatchSelection() { navState.update { it.copy(batchSelectedIds = emptySet(), batchQueueVisible = false) } }
+
+    fun installBatchSelected() {
+        val apps = uiState.value.batchSelectedIds.mapNotNull { uiState.value.appsById[it] }
+        if (apps.isEmpty()) return
+        navState.update { it.copy(batchQueueVisible = true) }
+        viewModelScope.launch {
+            installSequentially(apps)
+            showToast("Cola de instalación terminada")
+        }
+    }
+
+    fun installRestoredApps() {
+        val apps = navState.value.restoreInstallOffer.mapNotNull { uiState.value.appsById[it] }
+        navState.update { it.copy(restoreInstallOffer = emptyList()) }
+        if (apps.isEmpty()) return
+        viewModelScope.launch { installSequentially(apps) }
+    }
+
+    fun freezeAppUpdates(packageName: String) {
+        viewModelScope.launch {
+            prefs.setUpdateRule(com.forkix.app.engine.UpdateIgnorePolicy.Rule(packageName, frozen = true))
+            refreshLocalDeviceState()
+            showToast("Actualizaciones congeladas para esta app")
+        }
+    }
+
+    fun skipAppVersion(packageName: String, version: String) {
+        viewModelScope.launch {
+            prefs.setUpdateRule(com.forkix.app.engine.UpdateIgnorePolicy.Rule(packageName, skippedVersion = version))
+            refreshLocalDeviceState()
+            showToast("Se saltará la versión $version")
+        }
+    }
+
+    fun unfreezeAppUpdates(packageName: String) {
+        viewModelScope.launch {
+            prefs.setUpdateRule(com.forkix.app.engine.UpdateIgnorePolicy.Rule(packageName))
+            refreshLocalDeviceState()
+            showToast("La app volverá a recibir actualizaciones")
+        }
+    }
+
+    fun toggleChargingOnly() {
+        val next = !uiState.value.autoUpdatesChargingOnly
+        viewModelScope.launch {
+            prefs.setAutoUpdatesChargingOnly(next)
+            UpdateCheckWorker.scheduleFromPreferences(getApplication(), replace = true)
+            showToast(if (next) "Las actualizaciones automáticas solo correrán con el teléfono cargando" else "Las actualizaciones automáticas ya no exigen carga")
+        }
+    }
+
+    fun addFdroidRepo(url: String, fingerprint: String) {
+        val clean = url.trim().trimEnd('/')
+        if (clean.isBlank()) {
+            showToast("Escribe la URL del repositorio")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val entity = com.forkix.app.data.local.FdroidRepoEntity(
+                url = clean,
+                name = clean.substringAfterLast('/').ifBlank { clean },
+                fingerprint = fingerprint.trim(),
+                enabled = true,
+            )
+            dao.upsertFdroidRepo(entity)
+            val result = com.forkix.app.data.fdroid.FdroidRepoSync.sync(dao, entity)
+            result.onSuccess { showToast("Repositorio agregado ($it apps)") }
+                .onFailure { showToast(it.message ?: "No se pudo leer el repositorio") }
+        }
+    }
+
+    fun toggleFdroidRepo(repo: com.forkix.app.data.local.FdroidRepoEntity) {
+        viewModelScope.launch { dao.upsertFdroidRepo(repo.copy(enabled = !repo.enabled)) }
+    }
+
+    fun removeFdroidRepo(repo: com.forkix.app.data.local.FdroidRepoEntity) {
+        viewModelScope.launch {
+            dao.clearCartridgeApps(repo.name)
+            dao.deleteFdroidRepo(repo.url)
+        }
+    }
+
+    fun submitReview(stars: Int, comment: String) {
+        val app = uiState.value.detailApp ?: return
+        viewModelScope.launch {
+            val deviceId = prefs.getOrCreateDeviceReviewId()
+            val ok = com.forkix.app.data.reviews.ReviewsClient.submit(app.id, stars, comment, deviceId)
+            if (ok) {
+                showToast("Reseña publicada")
+                val reviews = com.forkix.app.data.reviews.ReviewsClient.fetchReviews(app.id)
+                navState.update { it.copy(detailReviews = reviews, reviewsAvailable = reviews != null) }
+            } else {
+                showToast("No se pudo publicar la reseña")
+            }
+        }
+    }
+
+    fun explainPrivacy(app: ForkixAppItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val info = if (app.packageName.isNotBlank()) {
+                com.forkix.app.engine.InstalledAppInspector.inspectInstalled(getApplication(), app.packageName)
+            } else null
+            val result = info?.privacy ?: com.forkix.app.engine.PrivacyScore.evaluate(0, emptyList())
+            navState.update { it.copy(privacyExplain = com.forkix.app.engine.PrivacyScore.explanation(result), privacyGrades = it.privacyGrades + (app.id to result.label)) }
+        }
+    }
+
+    fun runExternalScan() {
+        navState.update { it.copy(externalScanRunning = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val catalog = uiState.value.allApps
+            val catalogPkgs = catalog.map { it.packageName }.filter { it.isNotBlank() }.toSet()
+            val scanned = com.forkix.app.engine.InstalledAppInspector.scanUserApps(getApplication(), catalogPkgs)
+                .filter { !it.fromForkix }
+            val mapped = scanned.map { info ->
+                val alt = catalog.firstOrNull { app ->
+                    app.replaces.any { it.equals(info.packageName, true) } ||
+                        app.replacesLabel.contains(info.label, true)
+                }
+                info to alt
+            }
+            navState.update { it.copy(externalScanItems = mapped, externalScanRunning = false) }
+        }
+    }
+
+    fun buildBackupPayloadJson(): String {
+        val st = uiState.value
+        val installed = st.installedMatches.map {
+            com.forkix.app.data.backup.ForkixBackup.InstalledApp(
+                appId = it.app.id,
+                packageName = it.app.packageName,
+                name = it.app.name,
+                version = it.installedVersion,
+            )
+        }
+        val payload = com.forkix.app.data.backup.ForkixBackup.Payload(
+            exportedAt = System.currentTimeMillis(),
+            installedApps = installed,
+            bookmarks = st.bookmarks.toList(),
+            wishlist = st.bookmarks.toList(),
+            planAppIds = st.planItems.map { it.appId },
+            completedAppIds = st.planItems.filter { it.completed }.map { it.appId },
+            settings = com.forkix.app.data.backup.ForkixBackup.Settings(
+                currency = st.currency,
+                languageTag = st.languageTag,
+                themeStyle = st.themeStyle.id,
+                colorMode = st.colorMode.id,
+                dynamicColor = st.dynamicColor,
+                reducedMotion = st.reducedMotion,
+                soundEffects = st.soundEffects,
+                soundVolume = st.soundVolume,
+                useShizuku = st.useShizuku,
+                autoUpdatesEnabled = st.autoUpdatesEnabled,
+                autoUpdateMorphe = st.autoUpdateMorphe,
+                autoUpdatesWifiOnly = st.autoUpdatesWifiOnly,
+                autoUpdatesChargingOnly = st.autoUpdatesChargingOnly,
+                catalogAlertsEnabled = st.catalogAlertsEnabled,
+                includeUnofficial = st.includeUnofficialInTotal,
+                abiPreference = st.abiPreference.id,
+            ),
+        )
+        return com.forkix.app.data.backup.ForkixBackup.encode(payload)
+    }
+
+    fun restoreBackupJson(raw: String) {
+        viewModelScope.launch {
+            runCatching {
+                val payload = runCatching { com.forkix.app.data.backup.ForkixBackup.decode(raw) }.getOrElse {
+                    val legacy = com.forkix.app.data.network.HttpClientProvider.json.decodeFromString<LocalBackupPayload>(raw)
+                    com.forkix.app.data.backup.ForkixBackup.Payload(
+                        bookmarks = legacy.bookmarks,
+                        planAppIds = legacy.planAppIds,
+                        completedAppIds = legacy.completedAppIds,
+                    )
+                }
+                payload.bookmarks.forEach { dao.addBookmark(BookmarkEntity(it)) }
+                payload.wishlist.forEach { dao.addBookmark(BookmarkEntity(it)) }
+                dao.insertPlanItems(payload.planAppIds.map { id ->
+                    PlanItemEntity(appId = id, completed = id in payload.completedAppIds)
+                })
+                val s = payload.settings
+                if (s.languageTag.isNotBlank()) prefs.setLanguage(s.languageTag)
+                if (s.currency.isNotBlank()) prefs.setCurrency(s.currency)
+                prefs.setThemeStyle(s.themeStyle)
+                prefs.setColorMode(s.colorMode)
+                prefs.setDynamicColor(s.dynamicColor)
+                prefs.setReducedMotion(s.reducedMotion)
+                prefs.setSoundEffects(s.soundEffects)
+                prefs.setSoundVolume(s.soundVolume)
+                prefs.setUseShizuku(s.useShizuku)
+                prefs.setAutoUpdatesEnabled(s.autoUpdatesEnabled)
+                prefs.setAutoUpdateMorphe(s.autoUpdateMorphe)
+                prefs.setAutoUpdatesWifiOnly(s.autoUpdatesWifiOnly)
+                prefs.setAutoUpdatesChargingOnly(s.autoUpdatesChargingOnly)
+                prefs.setCatalogAlertsEnabled(s.catalogAlertsEnabled)
+                prefs.setIncludeUnofficial(s.includeUnofficial)
+                prefs.setAbiPreference(s.abiPreference)
+                val missing = payload.installedApps.map { it.appId }.filter { id ->
+                    val app = uiState.value.appsById[id]
+                    app != null && app.packageName !in uiState.value.installedPackageNames
+                }
+                navState.update { it.copy(restoreInstallOffer = missing) }
+                showToast("Copia restaurada")
+            }.onFailure {
+                showToast("JSON de copia no válido")
+            }
+        }
+    }
+
+    private fun requestInstallUnchecked(app: ForkixAppItem, preferSystemUi: Boolean = false) {
+        requestInstall(app, preferSystemUi)
+    }
+
+    private fun maybeWarnNewPermissions(app: ForkixAppItem): Boolean {
+        val cached = downloader.findCachedApk(app.id) ?: return false
+        if (app.packageName.isBlank() || app.packageName !in uiState.value.installedPackageNames) return false
+        val incoming = com.forkix.app.engine.InstalledAppInspector.catalogPermissions(getApplication(), cached)
+        val installed = com.forkix.app.engine.InstalledAppInspector.installedPermissions(getApplication(), app.packageName)
+        val diff = com.forkix.app.engine.PermissionDiff.compare(installed, incoming)
+        if (!diff.hasNewSensitive) return false
+        navState.update {
+            it.copy(
+                pendingPermissionWarning = PermissionWarningPrompt(app, diff.newSensitive),
+                pendingInstallAfterPermission = app,
+            )
+        }
+        return true
+    }
+
+    private fun openSharedAppId(id: String) {
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            val app = uiState.value.allApps.firstOrNull { it.id == id }
+                ?: repo.observeAllApps().first().firstOrNull { it.id == id }
+            if (app != null) {
+                selectTab(MainTab.HOME)
+                openDetail(app, "deeplink")
+            } else {
+                showToast("Esa app no está en el catálogo")
+            }
+        }
+    }
+
+    private fun refreshRatingsAndDiscover() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ids = uiState.value.allApps.take(80).map { it.id }
+            val ratings = com.forkix.app.data.reviews.ReviewsClient.fetchRatings(ids)
+            val remote = runCatching {
+                val bytes = com.forkix.app.data.network.HttpClientProvider.fetchWithFailover(
+                    com.forkix.app.data.network.HttpClientProvider.DATA_MIRRORS,
+                    "discover.json",
+                )
+                com.forkix.app.data.network.HttpClientProvider.json.decodeFromString<com.forkix.app.data.discover.DiscoverFeed>(bytes.decodeToString())
+            }.getOrNull()
+            val local = runCatching {
+                val text = getApplication<Application>().assets.open("discover.json").bufferedReader().use { it.readText() }
+                com.forkix.app.data.network.HttpClientProvider.json.decodeFromString<com.forkix.app.data.discover.DiscoverFeed>(text)
+            }.getOrDefault(com.forkix.app.data.discover.DiscoverCatalog.FALLBACK)
+            navState.update { it.copy(ratings = ratings, discoverFeed = remote ?: local) }
+        }
+    }
+
+    private fun refreshPrivacyGrade(app: ForkixAppItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val info = if (app.packageName.isNotBlank() && app.packageName in uiState.value.installedPackageNames) {
+                com.forkix.app.engine.InstalledAppInspector.inspectInstalled(getApplication(), app.packageName)
+            } else null
+            val grade = info?.privacy?.label ?: com.forkix.app.engine.PrivacyScore.evaluate(0, emptyList()).label
+            navState.update { it.copy(privacyGrades = it.privacyGrades + (app.id to grade)) }
+        }
+    }
+
+    fun prepareWhatsNewIfNeeded() {
+        viewModelScope.launch {
+            val seen = prefs.getLastSeenWhatsNewVersion()
+            if (com.forkix.app.engine.WhatsNewPolicy.shouldShow(BuildConfig.VERSION_NAME, seen)) {
+                val items = loadWhatsNewItems()
+                navState.update { it.copy(showWhatsNew = true, whatsNewItems = items) }
+            }
+            refreshRatingsAndDiscover()
+            autoCleanCacheIfNeeded()
+        }
+    }
+
+    private fun loadWhatsNewItems(): List<String> = listOf(
+        "Copia de seguridad y restauración de apps y ajustes.",
+        "Reseñas y estrellas por app.",
+        "Widget de actualizaciones pendientes.",
+        "Historial de versiones y volver atrás.",
+        "Repositorios externos F-Droid.",
+        "Wi-Fi, carga y catálogo sin conexión.",
+        "Puntaje de privacidad A-F.",
+        "Alerta de permisos nuevos.",
+        "Escaneo de apps instaladas fuera de FORKIX.",
+        "Lista de deseos con aviso de versión nueva.",
+        "Ignorar o congelar actualizaciones.",
+        "Instalación en lote con cola visible.",
+        "Compartir por QR o enlace.",
+        "Verificación de integridad y sello Verificada.",
+        "Limpieza de APK y caché.",
+        "Pantalla Descubrir con colecciones temáticas.",
+    )
+
+    private suspend fun autoCleanCacheIfNeeded() {
+        val dir = java.io.File(getApplication<Application>().cacheDir, "apks")
+        val files = dir.listFiles()?.toList().orEmpty()
+        val stale = com.forkix.app.engine.ApkCacheCleaner.collectDeletable(
+            files = files,
+            nowMs = System.currentTimeMillis(),
+            maxAgeMs = 7L * 24 * 60 * 60 * 1000,
+        )
+        if (stale.isNotEmpty()) {
+            val result = com.forkix.app.engine.ApkCacheCleaner.delete(stale)
+            navState.update { it.copy(lastCleanupLabel = result.freedLabel) }
+        }
     }
 }

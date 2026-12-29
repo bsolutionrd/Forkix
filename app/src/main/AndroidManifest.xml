@@ -44,6 +44,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="forkix" android:host="plan" />
                 <data android:scheme="forkix" android:host="repo" />
+                <data android:scheme="forkix" android:host="app" />
+                <data android:scheme="forkix" android:host="list" />
             </intent-filter>
         </activity>
 
@@ -64,6 +66,17 @@
         <receiver
             android:name=".engine.AutoUpdateInstallReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".widget.ForkixUpdatesWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/forkix_updates_widget_info" />
+        </receiver>
 
         <receiver
             android:name=".engine.UpdateScheduleReceiver"
