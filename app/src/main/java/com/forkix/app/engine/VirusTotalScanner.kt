@@ -22,7 +22,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
-import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -152,7 +151,12 @@ object VirusTotalScanner {
                     val out = File(vtDir, "${System.currentTimeMillis()}_$safeName")
                     tempFile = out
                     onStep("Descargando ${resolved.assetName} para el análisis...", 0.14f)
-                    downloadToFile(resolved.downloadUrl, out) { frac ->
+                    ApkHttpDownloader.download(resolved.downloadUrl, out, resolved.sizeBytes) { progress ->
+                        val frac = if (progress.totalBytes > 0L) {
+                            (progress.downloadedBytes.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
                         onStep("Descargando APK (${(frac * 100).toInt()}%)...", 0.14f + frac * 0.28f)
                     }
                     out
@@ -178,31 +182,6 @@ object VirusTotalScanner {
             result
         } finally {
             runCatching { tempFile?.delete() }
-        }
-    }
-
-    private fun downloadToFile(url: String, dest: File, onProgress: (Float) -> Unit) {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "FORKIX-Android/1.0")
-            .build()
-        vtClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("La descarga falló (HTTP ${resp.code})")
-            val body = resp.body ?: error("La descarga llegó vacía")
-            val total = body.contentLength()
-            var written = 0L
-            val buf = ByteArray(64 * 1024)
-            body.byteStream().use { input ->
-                FileOutputStream(dest).use { out ->
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read < 0) break
-                        out.write(buf, 0, read)
-                        written += read
-                        if (total > 0L) onProgress((written.toFloat() / total.toFloat()).coerceIn(0f, 1f))
-                    }
-                }
-            }
         }
     }
 

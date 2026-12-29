@@ -512,6 +512,7 @@ private fun ForkixRoot(
                                         onSelectCurrency = vm::setCurrency,
                                         onSelectThemeStyle = vm::setThemeStyle,
                                         onSelectAbiPreference = vm::setAbiPreference,
+                                        onCycleConcurrentDownloads = vm::cycleMaxConcurrentDownloads,
                                         onToggleSound = vm::toggleSoundEffects,
                                         onToggleReducedMotion = { vm.setReducedMotion(!state.reducedMotion) },
                                         onToggleShizuku = vm::toggleUseShizuku,
@@ -569,6 +570,7 @@ private fun ForkixRoot(
                                         onSaveVirusTotalApiKey = vm::saveVirusTotalApiKey,
                                         onOpenLanguageCurrency = { showLocaleSetupModal = true },
                                         onOpenSettings = vm::openSettings,
+                                        onCycleConcurrentDownloads = vm::cycleMaxConcurrentDownloads,
                                     )
                                 }
                             }
@@ -904,6 +906,7 @@ private fun ForkixRoot(
         onSelectCurrency = vm::setCurrency,
         onSelectThemeStyle = vm::setThemeStyle,
         onSelectAbiPreference = vm::setAbiPreference,
+        onCycleConcurrentDownloads = vm::cycleMaxConcurrentDownloads,
         onToggleSound = vm::toggleSoundEffects,
         onToggleReducedMotion = { vm.setReducedMotion(!state.reducedMotion) },
         onToggleShizuku = vm::toggleUseShizuku,

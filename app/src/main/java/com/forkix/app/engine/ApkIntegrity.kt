@@ -48,8 +48,8 @@ object ApkIntegrity {
         return a == e
     }
 
-    fun verifyHash(file: File, expectedSha256: String?): HashCheck {
-        val actual = sha256Hex(file)
+    fun verifyHash(file: File, expectedSha256: String?, knownSha256: String = ""): HashCheck {
+        val actual = knownSha256.trim().ifBlank { sha256Hex(file) }
         val expected = expectedSha256.orEmpty().trim()
         if (expected.isBlank()) {
             return HashCheck(actualSha256 = actual, expectedSha256 = "", matched = true, skipped = true)

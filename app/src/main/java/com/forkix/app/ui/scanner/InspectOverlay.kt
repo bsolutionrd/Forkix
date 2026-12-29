@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.forkix.app.data.model.ForkixAppItem
-import com.forkix.app.data.network.HttpClientProvider
 import com.forkix.app.data.repo.CatalogRepository
 import com.forkix.app.engine.ApkDownloadManager
 import com.forkix.app.engine.ApkInsights
@@ -60,15 +59,9 @@ import com.forkix.app.ui.theme.ForkixIcon
 import com.forkix.app.ui.theme.ForkixType
 import com.forkix.app.ui.theme.LocalForkixSounds
 import com.forkix.app.ui.theme.NavIconKind
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.contentLength
-import io.ktor.http.isSuccess
-import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
 
 private object InspectReportCache {
@@ -132,20 +125,15 @@ fun InspectOverlay(
                 val safeName = resolved.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                 val dest = File(apkDir, "${ApkDownloadManager.cacheKey(app.id)}_$safeName")
                 statusText = "Descargando el APK para inspeccionarlo…"
-                HttpClientProvider.downloadClient.prepareGet(resolved.downloadUrl).execute { resp ->
-                    if (!resp.status.isSuccess()) error("HTTP ${resp.status.value}")
-                    val total = resp.contentLength() ?: resolved.sizeBytes
-                    val ch = resp.bodyAsChannel()
-                    val buf = ByteArray(16 * 1024)
-                    var got = 0L
-                    FileOutputStream(dest).use { out ->
-                        while (!ch.isClosedForRead) {
-                            val n = ch.readAvailable(buf, 0, buf.size)
-                            if (n <= 0) break
-                            out.write(buf, 0, n)
-                            got += n
-                            if (total > 0L) progress = (got.toFloat() / total).coerceIn(0f, 1f)
-                        }
+                com.forkix.app.engine.ApkHttpDownloader.download(
+                    url = resolved.downloadUrl,
+                    dest = dest,
+                    knownSize = resolved.sizeBytes,
+                ) { snapshot ->
+                    progress = if (snapshot.totalBytes > 0L) {
+                        (snapshot.downloadedBytes.toFloat() / snapshot.totalBytes.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
                     }
                 }
                 downloader.refreshLeftoverApkCount()

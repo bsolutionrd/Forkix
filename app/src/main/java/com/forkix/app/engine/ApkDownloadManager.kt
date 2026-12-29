@@ -5,39 +5,35 @@ import com.forkix.app.data.model.AbiChoice
 import com.forkix.app.data.model.ForkixAppItem
 import com.forkix.app.data.model.ResolvedReleaseAsset
 import com.forkix.app.data.model.TrustTier
-import com.forkix.app.data.network.FallbackDns
-import com.forkix.app.data.network.HttpClientProvider
 import com.forkix.app.data.repo.CatalogRepository
-import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.Request
-import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FileOutputStream
-import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed interface AppInstallProgress {
     data object Idle : AppInstallProgress
     data object Resolving : AppInstallProgress
-    data class Downloading(val downloadedBytes: Long, val totalBytes: Long) : AppInstallProgress {
+    data class Downloading(
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val bytesPerSecond: Long = 0L,
+        val etaSeconds: Long = -1L,
+    ) : AppInstallProgress {
         val fraction: Float
             get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
     }
@@ -150,6 +146,15 @@ class ApkDownloadManager(
     @Volatile
     var useShizuku: Boolean = false
 
+    @Volatile
+    var maxConcurrentDownloads: Int = ApkHttpDownloader.DEFAULT_MAX_CONCURRENT_DOWNLOADS
+        set(value) {
+            field = value.coerceIn(1, 4)
+        }
+
+    private val inFlightDownloads = AtomicInteger(0)
+    private val downloadSlotLock = Any()
+
     fun findCachedApk(
         appId: String,
         expectedVersion: String = "",
@@ -261,16 +266,15 @@ class ApkDownloadManager(
 
         val primary = activeEntries.firstOrNull { it.value is AppInstallProgress.Downloading } ?: activeEntries.first()
         val appName = activeAppNames[primary.key] ?: primary.key
-        val (done, total) = when (val st = primary.value) {
-            is AppInstallProgress.Downloading -> st.downloadedBytes to st.totalBytes
-            else -> 0L to 0L
-        }
+        val downloading = primary.value as? AppInstallProgress.Downloading
         DownloadForegroundService.updateProgress(
             context = context,
             appName = appName,
-            downloadedBytes = done,
-            totalBytes = total,
+            downloadedBytes = downloading?.downloadedBytes ?: 0L,
+            totalBytes = downloading?.totalBytes ?: 0L,
             activeCount = activeEntries.size,
+            bytesPerSecond = downloading?.bytesPerSecond ?: 0L,
+            etaSeconds = downloading?.etaSeconds ?: -1L,
         )
     }
 
@@ -349,17 +353,25 @@ class ApkDownloadManager(
                     partFile = File(apkDir, "$finalName.part")
                     activeFiles[app.id] = partFile
 
+                    var streamedSha256 = ""
                     suspend fun streamWithThrottledUi(url: String, dest: File, sizeHint: Long) {
-                        val lastUiMs = longArrayOf(0L)
-                        downloadStreaming(url, dest, sizeHint) { done, total ->
-                            coroutineContext.ensureActive()
-                            val now = System.currentTimeMillis()
-                            val atEnd = total > 0L && done >= total
-                            if (atEnd || now - lastUiMs[0] >= 150L) {
-                                lastUiMs[0] = now
-                                setState(app.id, AppInstallProgress.Downloading(done, total))
+                        acquireDownloadSlot()
+                        try {
+                            val downloaded = ApkHttpDownloader.download(url, dest, sizeHint) { progress ->
+                                setState(
+                                    app.id,
+                                    AppInstallProgress.Downloading(
+                                        downloadedBytes = progress.downloadedBytes,
+                                        totalBytes = progress.totalBytes,
+                                        bytesPerSecond = progress.bytesPerSecond,
+                                        etaSeconds = progress.etaSeconds,
+                                    ),
+                                )
                                 syncForegroundNotification(force = false)
                             }
+                            streamedSha256 = downloaded.sha256
+                        } finally {
+                            releaseDownloadSlot()
                         }
                     }
 
@@ -384,7 +396,9 @@ class ApkDownloadManager(
 
                         if (!triedFallback) {
                             // Self-heal stale 404/403 URLs (common when Tier 3 or catalog.json tag was rotated upstream)
-                            val canHeal = preResolved != null || !preferFreshRelease || primaryErr is HttpDownloadStatusException
+                            val canHeal = preResolved != null || !preferFreshRelease ||
+                                primaryErr is HttpDownloadStatusException ||
+                                primaryErr is ApkHttpDownloader.HttpStatusException
                             if (!canHeal) throw primaryErr
 
                             setState(app.id, AppInstallProgress.Resolving)
@@ -435,7 +449,7 @@ class ApkDownloadManager(
                         }
                     }
                     val expectedHash = app.sha256.ifBlank { null }
-                    val hashCheck = ApkIntegrity.verifyHash(completedPart, expectedHash)
+                    val hashCheck = ApkIntegrity.verifyHash(completedPart, expectedHash, streamedSha256)
                     if (!hashCheck.skipped && !hashCheck.matched) {
                         error("El SHA-256 del APK no coincide con el del catálogo.")
                     }
@@ -646,234 +660,21 @@ class ApkDownloadManager(
         }
     }
 
+    private suspend fun acquireDownloadSlot() {
+        while (true) {
+            synchronized(downloadSlotLock) {
+                if (inFlightDownloads.get() < maxConcurrentDownloads) {
+                    inFlightDownloads.incrementAndGet()
+                    return
+                }
+            }
+            delay(80L)
+        }
+    }
+
+    private fun releaseDownloadSlot() {
+        inFlightDownloads.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+    }
+
     private class HttpDownloadStatusException(val statusCode: Int, message: String) : IllegalStateException(message)
-
-    private fun isRetryableDownloadFailure(t: Throwable): Boolean = when (t) {
-        is CancellationException -> false
-        is HttpDownloadStatusException -> t.statusCode == 408 || t.statusCode == 429 || t.statusCode >= 500
-        else -> true
-    }
-
-    private suspend fun downloadStreaming(
-        url: String,
-        dest: File,
-        knownSize: Long,
-        onProgress: (Long, Long) -> Unit,
-    ) {
-        val maxAttempts = 3
-        var lastError: Throwable? = null
-        for (attempt in 1..maxAttempts) {
-            coroutineContext.ensureActive()
-            if (attempt > 1) {
-                FallbackDns.clearCache()
-                delay(1_200L)
-            }
-            try {
-                downloadAttempt(url, dest, knownSize, onProgress)
-                return
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                lastError = t
-                if (attempt >= maxAttempts || !isRetryableDownloadFailure(t)) {
-                    throw t
-                }
-            }
-        }
-        throw lastError ?: IllegalStateException("La descarga falló")
-    }
-
-    private suspend fun downloadAttempt(
-        url: String,
-        dest: File,
-        knownSize: Long,
-        onProgress: (Long, Long) -> Unit,
-    ) {
-        val existingBytes = if (dest.exists()) dest.length() else 0L
-        if (knownSize > 0L && existingBytes == knownSize) {
-            onProgress(existingBytes, knownSize)
-            return
-        }
-        val requestOffset = if (existingBytes > 0L && (knownSize <= 0L || existingBytes < knownSize)) {
-            existingBytes
-        } else {
-            if (existingBytes > 0L) dest.delete()
-            0L
-        }
-
-        // Parallel 4-stream range transfer on fresh downloads >= 3 MB when server supports byte ranges.
-        if (requestOffset == 0L && (knownSize == 0L || knownSize >= 3L * 1024L * 1024L)) {
-            val probe = probeRangeSupport(url)
-            if (probe != null && probe.acceptsRanges && probe.totalLength >= 3L * 1024L * 1024L) {
-                val multiRes = runCatching {
-                    downloadMultiSegment(
-                        url = probe.finalUrl,
-                        dest = dest,
-                        totalLength = probe.totalLength,
-                        segments = 4,
-                        onProgress = onProgress,
-                    )
-                }
-                if (multiRes.isSuccess) return
-                val err = multiRes.exceptionOrNull()
-                if (err is CancellationException) throw err
-                dest.delete()
-            }
-        }
-
-        downloadSingleStream(
-            url = url,
-            dest = dest,
-            knownSize = knownSize,
-            requestOffset = requestOffset,
-            onProgress = onProgress,
-        )
-    }
-
-    private data class RangeProbe(
-        val finalUrl: String,
-        val totalLength: Long,
-        val acceptsRanges: Boolean,
-    )
-
-    private fun probeRangeSupport(url: String): RangeProbe? = runCatching {
-        val req = Request.Builder()
-            .url(url)
-            .head()
-            .header("User-Agent", "FORKIX/1.0")
-            .header("Accept-Encoding", "identity")
-            .build()
-        HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
-            if (resp.code == 403 || resp.code == 404 || resp.code == 410) {
-                throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} al descargar el APK")
-            }
-            if (!resp.isSuccessful) return@use null
-            val len = resp.header("Content-Length")?.toLongOrNull() ?: 0L
-            val ranges = resp.header("Accept-Ranges")?.equals("bytes", ignoreCase = true) == true
-            RangeProbe(resp.request.url.toString(), len, ranges)
-        }
-    }.getOrElse { err ->
-        if (err is HttpDownloadStatusException) throw err
-        null
-    }
-
-    private suspend fun downloadMultiSegment(
-        url: String,
-        dest: File,
-        totalLength: Long,
-        segments: Int,
-        onProgress: (Long, Long) -> Unit,
-    ) = coroutineScope {
-        dest.parentFile?.mkdirs()
-        if (dest.exists()) dest.delete()
-        RandomAccessFile(dest, "rw").use { it.setLength(totalLength) }
-
-        val chunkSize = totalLength / segments
-        val progressCounter = AtomicLong(0L)
-        val bufferPoolSize = 128 * 1024
-
-        val tasks = (0 until segments).map { index ->
-            val start = index * chunkSize
-            val end = if (index == segments - 1) totalLength - 1L else ((index + 1) * chunkSize) - 1L
-            async(Dispatchers.IO) {
-                val req = Request.Builder()
-                    .url(url)
-                    .header("User-Agent", "FORKIX/1.0")
-                    .header("Accept-Encoding", "identity")
-                    .header("Range", "bytes=$start-$end")
-                    .build()
-                HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
-                    if (resp.code == 403 || resp.code == 404 || resp.code == 410) {
-                        throw HttpDownloadStatusException(resp.code, "HTTP ${resp.code} al descargar el APK")
-                    }
-                    if (resp.code != 206) {
-                        error("El servidor no respetó la descarga por rangos (HTTP ${resp.code})")
-                    }
-                    val expectedLen = (end - start) + 1L
-                    val body = resp.body ?: error("La respuesta llegó vacía")
-                    val buf = ByteArray(bufferPoolSize)
-                    var written = 0L
-                    RandomAccessFile(dest, "rw").use { raf ->
-                        raf.seek(start)
-                        body.byteStream().use { input ->
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                val read = input.read(buf)
-                                if (read <= 0) break
-                                raf.write(buf, 0, read)
-                                written += read
-                                val totalDone = progressCounter.addAndGet(read.toLong())
-                                onProgress(totalDone, totalLength)
-                            }
-                        }
-                    }
-                    if (written != expectedLen) {
-                        error("Segmento incompleto $index ($written / $expectedLen)")
-                    }
-                }
-            }
-        }
-        tasks.awaitAll()
-        onProgress(totalLength, totalLength)
-    }
-
-    private suspend fun downloadSingleStream(
-        url: String,
-        dest: File,
-        knownSize: Long,
-        requestOffset: Long,
-        onProgress: (Long, Long) -> Unit,
-    ) {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "FORKIX/1.0")
-            .header("Accept-Encoding", "identity")
-            .apply {
-                if (requestOffset > 0L) {
-                    header("Range", "bytes=$requestOffset-")
-                }
-            }
-            .build()
-
-        HttpClientProvider.downloadOkHttpClient.newCall(req).execute().use { resp ->
-            if (resp.code == 416) {
-                dest.delete()
-                throw HttpDownloadStatusException(416, "Hay que reiniciar la descarga por rangos (HTTP 416)")
-            }
-            if (!resp.isSuccessful) {
-                throw HttpDownloadStatusException(
-                    resp.code,
-                    "HTTP ${resp.code} al descargar el APK",
-                )
-            }
-            val resuming = resp.code == 206 && requestOffset > 0L
-            val startBytes = if (resuming) requestOffset else 0L
-            val remainingLength = resp.body?.contentLength()?.takeIf { it > 0L } ?: 0L
-            val total = when {
-                resuming && remainingLength > 0L -> startBytes + remainingLength
-                !resuming && remainingLength > 0L -> remainingLength
-                else -> knownSize
-            }
-            val body = resp.body ?: error("La respuesta llegó vacía")
-            val buffer = ByteArray(256 * 1024)
-            var downloaded = startBytes
-            if (downloaded > 0L) {
-                onProgress(downloaded, total)
-            }
-            BufferedOutputStream(FileOutputStream(dest, resuming), 256 * 1024).use { out ->
-                body.byteStream().use { input ->
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        out.write(buffer, 0, read)
-                        downloaded += read
-                        onProgress(downloaded, total)
-                    }
-                    out.flush()
-                }
-            }
-            onProgress(downloaded, total)
-        }
-    }
 }

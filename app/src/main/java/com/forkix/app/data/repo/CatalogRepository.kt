@@ -870,8 +870,8 @@ class CatalogRepository(
             scansMorphePrereleases(repo)
         if (!isMorpheCatalogApp || keyword.isBlank()) return primary
 
-        var best = primary
-        var bestVersion = best?.let { extractAssetVersion(it.assetName, it.versionTag) }.orEmpty()
+        val candidates = ArrayList<ResolvedReleaseAsset>()
+        if (primary != null) candidates += primary
         val mirrors = (listOf(DEFAULT_MORPHE_BUILDS_REPO) + SECONDARY_MORPHE_REPOS)
             .distinct()
             .filterNot { it.equals(repo, ignoreCase = true) }
@@ -880,15 +880,18 @@ class CatalogRepository(
             SECONDARY_MORPHE_REPOS.any { it.equals(repo, ignoreCase = true) }
         ) {
             for (mirror in mirrors) {
-                val candidate = resolveFromGithubRepo(mirror, keyword, abiOverride) ?: continue
-                val candidateVersion = extractAssetVersion(candidate.assetName, candidate.versionTag)
-                if (best == null || assetVersionSortKey(candidateVersion) > assetVersionSortKey(bestVersion)) {
-                    best = candidate
-                    bestVersion = candidateVersion
-                }
+                resolveFromGithubRepo(mirror, keyword, abiOverride)?.let { candidates += it }
             }
         }
-        return best
+        if (candidates.isEmpty()) return primary
+        val bestVersion = candidates.maxOf { assetVersionSortKey(extractAssetVersion(it.assetName, it.versionTag)) }
+        val newest = candidates.filter {
+            assetVersionSortKey(extractAssetVersion(it.assetName, it.versionTag)) == bestVersion
+        }
+        if (newest.size == 1) return newest.first()
+        return newest.maxByOrNull { candidate ->
+            com.forkix.app.engine.ApkHttpDownloader.probeThroughputBytesPerSec(candidate.downloadUrl)
+        } ?: newest.first()
     }
 
     private suspend fun resolveFromGithubRepo(
@@ -1769,8 +1772,8 @@ class CatalogRepository(
 
         internal fun extractAssetVersion(assetName: String, fallbackTag: String = ""): String {
             val stem = assetName.substringBefore('?').substringAfterLast('/').replace(Regex("""\.apk$""", RegexOption.IGNORE_CASE), "")
-            Regex("""[vV](\d+(?:\.\d+)+(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)""").find(stem)?.groupValues?.get(1)?.let { return it.trimEnd('.', '-') }
-            Regex("""(\d+\.\d+(?:\.\d+)*(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)""").find(stem)?.groupValues?.get(1)?.let { return it.trimEnd('.', '-') }
+            Regex("""[vV](\d+(?:\.\d+)+(?:-(?:dev|alpha|beta|rc|prod)(?:\.\d+)*)?)""").find(stem)?.groupValues?.get(1)?.let { return it.trimEnd('.', '-') }
+            Regex("""(\d+\.\d+(?:\.\d+)*(?:-(?:dev|alpha|beta|rc|prod)(?:\.\d+)*)?)""").find(stem)?.groupValues?.get(1)?.let { return it.trimEnd('.', '-') }
             return fallbackTag.trim().removePrefix("v").removePrefix("V")
         }
 

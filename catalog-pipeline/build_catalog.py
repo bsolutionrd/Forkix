@@ -313,13 +313,13 @@ def _keyword_matches(asset_name: str, keyword: str) -> bool:
 def extract_asset_version(asset_name: str) -> str:
     stem = re.sub(r"\.apk$", "", asset_name or "", flags=re.IGNORECASE)
     match = re.search(
-        r"[vV](\d+(?:\.\d+)+(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)",
+        r"[vV](\d+(?:\.\d+)+(?:-(?:dev|alpha|beta|rc|prod)(?:\.\d+)*)?)",
         stem,
     )
     if match:
         return match.group(1).rstrip(".-")
     match = re.search(
-        r"(\d+\.\d+(?:\.\d+)*(?:-(?:dev|alpha|beta|rc|prod)(?:[.-][A-Za-z0-9]+)*)?)",
+        r"(\d+\.\d+(?:\.\d+)*(?:-(?:dev|alpha|beta|rc|prod)(?:\.\d+)*)?)",
         stem,
     )
     return match.group(1).rstrip(".-") if match else ""
@@ -410,9 +410,12 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
 def normalize_version(tag: str, asset_name: str) -> str:
     tag = (tag or "").strip()
     stem = re.sub(r"\.apk$", "", asset_name or "", flags=re.IGNORECASE)
-    # Community Morphe builders publish daily tags; the patched app version lives in the APK name.
-    if "morphe" in stem.lower() or tag.lower().startswith("morphe-apps") or "morphe" in tag.lower():
-        asset_version = extract_asset_version(asset_name)
+    asset_version = extract_asset_version(asset_name)
+    # Prefer the versionName embedded in the APK file name. Community builders
+    # (Morphe, Piko, clones) publish numeric or date tags that are not the app version.
+    if asset_version and "." in asset_version:
+        return asset_version
+    if "morphe" in stem.lower() or "piko" in stem.lower() or tag.lower().startswith("morphe-apps") or "morphe" in tag.lower():
         if asset_version:
             return asset_version
         m_date = re.search(r"(\d{4}\.\d{2}\.\d{2})$", stem)
@@ -544,10 +547,8 @@ class Resolver:
         include_prerelease: bool = False,
     ) -> tuple[str, list[dict]]:
         include_prerelease = self._include_prerelease(repo, include_prerelease)
-        if not tag_prefix and not include_prerelease:
-            tag, assets = self.releases(kind, repo)
-            if pick_asset(assets, keyword) is not None or kind != "github":
-                return tag, assets
+        # GitHub /releases/latest can lag, point at an iPhone build, or hide a newer
+        # Android APK. Always scan recent releases and keep the highest versionName.
         if kind != "github":
             return self.releases(kind, repo)
         key = ("github_list", repo.lower())
@@ -557,7 +558,7 @@ class Resolver:
             releases_list = cached[1]
         else:
             releases_list = self.fetcher.json(
-                f"https://api.github.com/repos/{repo}/releases?per_page=20",
+                f"https://api.github.com/repos/{repo}/releases?per_page=30",
                 f"github-list-{repo}",
             )
             with self._lock:
@@ -1025,6 +1026,13 @@ def self_test() -> int:
     assert not is_ios_release_tag("v1.2.0")
     assert normalize_version("v1.2.0", "TodoConvierte-1.2.0.apk") == "1.2.0"
     assert normalize_version("v1.0.5", "KlarityHD-1.0.5.apk") == "1.0.5"
+    assert normalize_version("v1.0.7", "KlarityHD-1.0.7.apk") == "1.0.7"
+    assert normalize_version("v2.8.1", "Baterion-2.8.1.apk") == "2.8.1"
+    assert normalize_version("260874", "instagram-piko-clone-v458.0.0.58.163-arm64-v8a.apk") == "458.0.0.58.163"
+    assert normalize_version("260874", "instagram-piko-v458.0.0.58.163-arm64-v8a.apk") == "458.0.0.58.163"
+    assert extract_asset_version("instagram-piko-clone-v458.0.0.58.163-arm64-v8a.apk") == "458.0.0.58.163"
+    assert version_sort_key("1.0.7") > version_sort_key("1.0.5")
+    assert version_sort_key("2.8.1") > version_sort_key("2.7.6")
     official = "https://perezsystems.com/blackblockads/"
     assert repo_url("direct", "", "com.blackblockads.app", official) == official
     assert repo_url("direct", "", "com.blackblockads.app") == ""

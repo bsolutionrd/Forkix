@@ -157,7 +157,13 @@ fun SelfUpdateSheet(
                             trackColor = colors.surfaceContainerHighest,
                         )
                         val sizeLabel = if (progress.totalBytes > 0L) {
-                            String.format(Locale.US, "%d%% · %.1f / %.1f MB", percent, downloadedMb, totalMb)
+                            val speed = com.forkix.app.engine.ApkHttpDownloader.formatSpeed(progress.bytesPerSecond)
+                            val eta = com.forkix.app.engine.ApkHttpDownloader.formatEta(progress.etaSeconds)
+                            buildString {
+                                append(String.format(Locale.US, "%d%% · %.1f / %.1f MB", percent, downloadedMb, totalMb))
+                                if (speed.isNotBlank()) append(" · ").append(speed)
+                                if (eta.isNotBlank()) append(" · ").append(eta)
+                            }
                         } else {
                             String.format(Locale.US, "%.1f MB descargados", downloadedMb)
                         }

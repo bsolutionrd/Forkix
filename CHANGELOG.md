@@ -1,5 +1,16 @@
 # Historial de cambios
 
+## 1.1.2 — FORKIX
+
+- Las descargas de todas las apps (catálogo, Perez Systems, Morphe, F-Droid externo, lote, automáticas, historial y la propia FORKIX) usan un solo motor: hasta 4 conexiones por rangos, búfer grande, reanudación, SHA-256 durante la descarga y un máximo configurable de descargas simultáneas (2 por defecto).
+- La notificación y la fila muestran la velocidad y el tiempo restante. Si un espejo Morphe va lento, FORKIX elige el más rápido entre los que tienen la versión más nueva.
+- El estado compara versionCode cuando existe y, si no, versiones con sufijos `-dev.N`. Si lo instalado es más nuevo, no aparece una flecha hacia atrás.
+- Las apps con firma distinta quedan en «Instalada desde otra fuente», no en Al día. MicroG-RE con versión nueva sale en actualizaciones disponibles.
+- El catálogo toma el versionName real del APK (Instagram Morphe y el resto de compilaciones Piko/Morphe) y la última versión Android de Baterion y KlarityHD.
+- Refresh catalog corre al cambiar el pipeline o el overlay, y cada 6 horas.
+- La pantalla Actualizaciones cabe en 360 dp: título sin corte, pestaña Pendientes y botón Actualizar todo en una línea.
+- Versión `1.1.2` (`versionCode` 19).
+
 ## 1.1.1 — FORKIX
 
 - Las apps instaladas fuera de FORKIX se actualizan cuando la firma coincide, aunque vengan de Play Store u otra tienda. Android pide confirmación si otra tienda es dueña de las actualizaciones.

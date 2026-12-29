@@ -13,7 +13,7 @@ Construye los archivos JSON y binarios del catálogo que la app Android lee desd
    - `detail/<aa>/<bb>.json`
    - `releases/<aa>/<bb>.json`
    - `catalog-manifest.json`
-3. `.github/workflows/catalog.yml` puede ejecutarse a mano (`workflow_dispatch`) para publicar el resultado en la rama `data`, que la app carga por jsDelivr y raw.githubusercontent.com.
+3. `.github/workflows/catalog.yml` se ejecuta a mano (`workflow_dispatch`), al cambiar `catalog-pipeline/**` o el overlay, y cada 6 horas, para publicar el resultado en la rama `data`, que la app carga por jsDelivr y raw.githubusercontent.com.
 
 ## Ejecución local
 
