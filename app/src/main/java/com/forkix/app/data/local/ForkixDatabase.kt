@@ -64,6 +64,7 @@ object PrefKeys {
     val DEVICE_REVIEW_ID = stringPreferencesKey("device_review_id")
     val AUTO_CLEAN_APK_CACHE = booleanPreferencesKey("auto_clean_apk_cache")
     val LAST_CATALOG_SYNC_OK = booleanPreferencesKey("last_catalog_sync_ok")
+    val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
 }
 
 class UserPreferences(private val context: Context) {
@@ -143,6 +144,10 @@ class UserPreferences(private val context: Context) {
         prefs[PrefKeys.ABI_PREFERENCE] ?: "auto"
     }
 
+    val maxConcurrentDownloadsFlow: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[PrefKeys.MAX_CONCURRENT_DOWNLOADS] ?: 2).coerceIn(1, 4)
+    }
+
     val autoUpdatesEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[PrefKeys.AUTO_UPDATES_ENABLED] ?: false
     }
@@ -206,6 +211,10 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setAbiPreference(abiId: String) {
         context.dataStore.edit { it[PrefKeys.ABI_PREFERENCE] = abiId }
+    }
+
+    suspend fun setMaxConcurrentDownloads(count: Int) {
+        context.dataStore.edit { it[PrefKeys.MAX_CONCURRENT_DOWNLOADS] = count.coerceIn(1, 4) }
     }
 
     suspend fun setAutoUpdatesEnabled(enabled: Boolean) {

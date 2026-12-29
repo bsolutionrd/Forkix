@@ -13,6 +13,10 @@ object InstalledCatalogLookup {
     fun candidatePackages(app: ForkixAppItem): List<String> {
         val pkgs = LinkedHashSet<String>()
         if (app.packageName.isNotBlank()) pkgs += app.packageName
+        if (app.id.equals("microG-re", true) || app.packageName == "app.revanced.android.gms") {
+            pkgs += "app.revanced.android.gms"
+            pkgs += "app.morphe.android.gms"
+        }
         val morpheOrUnofficial = app.trustTier == TrustTier.UNOFFICIAL ||
             MorpheCatalog.isStoreMorpheFilterMatch(app)
         if (morpheOrUnofficial) {

@@ -122,6 +122,7 @@ fun SettingsModalSheet(
     onOpenUpdates: (() -> Unit)? = null,
     onOpenMorphe: (() -> Unit)? = null,
     onSelectAbiPreference: (AbiChoice) -> Unit,
+    onCycleConcurrentDownloads: () -> Unit = {},
     onToggleSound: () -> Unit,
     onToggleReducedMotion: () -> Unit,
     onToggleShizuku: () -> Unit,
@@ -282,6 +283,13 @@ fun SettingsModalSheet(
                             val recommendedAbi = remember { AbiChoice.recommendedForDevice() }
                             IosSectionTitle(str.installerSafetySection)
                             IosGroupedCard {
+                                IosGroupedNavigationRow(
+                                    title = str.concurrentDownloadsLabel,
+                                    valueText = "${state.maxConcurrentDownloads}",
+                                    icon = Icons.Rounded.Download,
+                                    iconBg = Color(0xFF30D158),
+                                    onClick = onCycleConcurrentDownloads,
+                                )
                                 IosGroupedNavigationRow(
                                     title = str.abiPreferenceLabel,
                                     valueText = if (state.abiPreference == AbiChoice.AUTO) {

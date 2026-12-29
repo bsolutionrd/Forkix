@@ -149,6 +149,8 @@ class DownloadForegroundService : Service() {
             downloadedBytes: Long,
             totalBytes: Long,
             activeCount: Int,
+            bytesPerSecond: Long = 0L,
+            etaSeconds: Long = -1L,
         ) {
             ensureChannels(context)
             val pct = if (totalBytes > 0L) {
@@ -161,11 +163,17 @@ class DownloadForegroundService : Service() {
             } else {
                 "Descargando $appName"
             }
+            val speed = ApkHttpDownloader.formatSpeed(bytesPerSecond)
+            val eta = ApkHttpDownloader.formatEta(etaSeconds)
             val subtitle = when {
                 pct >= 0 && totalBytes > 0L -> {
                     val doneMb = downloadedBytes / (1024f * 1024f)
                     val totalMb = totalBytes / (1024f * 1024f)
-                    String.format(java.util.Locale.US, "%d%% · %.1f / %.1f MB", pct, doneMb, totalMb)
+                    buildString {
+                        append(String.format(java.util.Locale.US, "%d%% · %.1f / %.1f MB", pct, doneMb, totalMb))
+                        if (speed.isNotBlank()) append(" · ").append(speed)
+                        if (eta.isNotBlank()) append(" · ").append(eta)
+                    }
                 }
                 downloadedBytes > 0L -> String.format(java.util.Locale.US, "%.1f MB descargados", downloadedBytes / (1024f * 1024f))
                 else -> "Buscando la versión…"
@@ -278,6 +286,9 @@ class DownloadForegroundService : Service() {
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openAppIntent)
                 .setProgress(100, progressPct.coerceIn(0, 100), progressPct < 0)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .addAction(0, "Detener", stopIntent)
                 .build()
         }

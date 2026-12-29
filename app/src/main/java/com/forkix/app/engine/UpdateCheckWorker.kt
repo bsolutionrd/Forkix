@@ -170,6 +170,7 @@ class UpdateCheckWorker(
 
         val downloader = ApkDownloadManager(applicationContext, repo).apply {
             this.useShizuku = shizukuAuthorized
+            this.maxConcurrentDownloads = prefs.maxConcurrentDownloadsFlow.first()
         }
 
         var silentCount = 0

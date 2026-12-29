@@ -13,11 +13,10 @@ on:
     branches:
       - main
     paths:
-      - "catalog-pipeline/sources.json"
-      - "catalog-pipeline/build_catalog.py"
-      - "catalog-pipeline/feedback.json"
+      - "catalog-pipeline/**"
+      - "app/src/main/assets/forkix_overlay.json"
   schedule:
-    - cron: "0 4 * * *"
+    - cron: "0 */6 * * *"
 
 permissions:
   contents: write

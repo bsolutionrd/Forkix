@@ -327,6 +327,11 @@ object DeviceScannerEngine {
         val normLatest = latestVersion.trim().removePrefix("v").removePrefix("V")
         val normInst = installedVersion.trim().removePrefix("v").removePrefix("V")
         if (normLatest.equals(normInst, ignoreCase = true)) return false to false
+        // Un entero largo (etiqueta de release o versionCode) no es un versionName comparable
+        // con una versión punteada instalada, p. ej. Instagram 260874 frente a 460.0.0.45.74.
+        if (VersionLabels.looksLikeBuildTag(normLatest) && VersionLabels.looksLikeDottedVersion(normInst)) {
+            return false to false
+        }
 
         val latestNums = parseNumericParts(normLatest)
         val instNums = parseNumericParts(normInst)

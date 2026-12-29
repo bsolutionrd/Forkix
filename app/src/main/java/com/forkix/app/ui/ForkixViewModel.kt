@@ -191,6 +191,7 @@ data class ForkixUiState(
     val colorMode: AppColorMode = AppColorMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val abiPreference: AbiChoice = AbiChoice.AUTO,
+    val maxConcurrentDownloads: Int = 2,
     val virusTotalApiKey: String = "",
     val vtApp: ForkixAppItem? = null,
     val inspectApp: ForkixAppItem? = null,
@@ -383,6 +384,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val colorMode: AppColorMode = AppColorMode.SYSTEM,
         val dynamicColor: Boolean = false,
         val abiPreference: AbiChoice = AbiChoice.AUTO,
+        val maxConcurrentDownloads: Int = 2,
     )
 
     private val prefFlow = combine<Any?, PrefSnapshot>(
@@ -410,6 +412,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         prefs.autoUpdatesChargingOnlyFlow,
         prefs.updateRulesFlow,
         dao.observeFdroidRepos(),
+        prefs.maxConcurrentDownloadsFlow,
     ) { arr ->
         PrefSnapshot(
             currency = arr[0] as String,
@@ -436,6 +439,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             autoUpdatesChargingOnly = arr[21] as Boolean,
             updateRules = @Suppress("UNCHECKED_CAST") (arr[22] as Map<String, com.forkix.app.engine.UpdateIgnorePolicy.Rule>),
             fdroidRepos = @Suppress("UNCHECKED_CAST") (arr[23] as List<com.forkix.app.data.local.FdroidRepoEntity>),
+            maxConcurrentDownloads = arr[24] as Int,
         )
     }
 
@@ -465,6 +469,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         sounds.respectSilent = pref.soundRespectSilent
         sounds.scrollTicksEnabled = pref.soundScrollTicks
         downloader.useShizuku = pref.useShizuku
+        downloader.maxConcurrentDownloads = pref.maxConcurrentDownloads
         repo.morpheRepoSlug = pref.morpheRepoSlug
         repo.abiPreference = pref.abiPreference
 
@@ -595,6 +600,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             colorMode = pref.colorMode,
             dynamicColor = pref.dynamicColor,
             abiPreference = pref.abiPreference,
+            maxConcurrentDownloads = pref.maxConcurrentDownloads,
             virusTotalApiKey = pref.vtApiKey,
             vtApp = nav.vtApp,
             inspectApp = nav.inspectApp,
@@ -1360,6 +1366,21 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             prefs.setAbiPreference(abi.id)
             showToast("ABI del instalador: ${abi.label}")
+        }
+    }
+
+    fun cycleMaxConcurrentDownloads() {
+        val next = when (uiState.value.maxConcurrentDownloads) {
+            1 -> 2
+            2 -> 3
+            3 -> 4
+            else -> 1
+        }
+        sounds.tap()
+        downloader.maxConcurrentDownloads = next
+        viewModelScope.launch {
+            prefs.setMaxConcurrentDownloads(next)
+            showToast("Descargas simultáneas: $next")
         }
     }
 

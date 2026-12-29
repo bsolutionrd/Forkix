@@ -740,10 +740,12 @@ fun AppDetailScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     val versionDisplay = when {
-                        isInstalled && !installedVersion.isNullOrBlank() && app.version.isNotBlank() && installedVersion != app.version ->
-                            "$installedVersion -> ${app.version}"
                         isInstalled && !installedVersion.isNullOrBlank() ->
-                            "${str.installedBadge} ($installedVersion)"
+                            com.forkix.app.engine.VersionLabels.displayLine(
+                                installedVersion = installedVersion,
+                                catalogVersion = app.version,
+                                hasUpdate = hasUpdate,
+                            )
                         else -> app.version.ifBlank { "Latest" }
                     }
                     IosGroupedCard(cornerRadius = 18.dp) {

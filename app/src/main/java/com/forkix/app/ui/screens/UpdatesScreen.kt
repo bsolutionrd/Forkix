@@ -127,6 +127,7 @@ fun UpdatesScreen(
     onSaveVirusTotalApiKey: (String) -> Unit,
     onOpenLanguageCurrency: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onCycleConcurrentDownloads: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sounds = LocalForkixSounds.current
@@ -148,8 +149,11 @@ fun UpdatesScreen(
     val pendingBuilds = remember(state.installedMatches) {
         state.installedMatches.filter { it.isPendingBuild }
     }
+    val otherSourceInstalled = remember(state.installedMatches) {
+        state.installedMatches.filter { it.signatureMismatch && !it.isPendingBuild }
+    }
     val upToDateInstalled = remember(state.installedMatches) {
-        state.installedMatches.filter { !it.hasUpdate && !it.isPendingBuild }
+        state.installedMatches.filter { !it.hasUpdate && !it.isPendingBuild && !it.signatureMismatch }
     }
     val bookmarkedApps = remember(state.bookmarks, state.appsById) {
         state.bookmarks.mapNotNull { state.appsById[it] }
@@ -216,8 +220,8 @@ fun UpdatesScreen(
                     )
                     IosSegmentedControl(
                         options = listOf(
-                            "${str.updatesTab} ($totalReadyCount)",
-                            "${str.savedTab} (${bookmarkedApps.size})",
+                            "${str.pendingTab} ($totalReadyCount)",
+                            str.savedTab,
                             str.toolsTab,
                         ),
                         selectedIndex = subTab,
@@ -265,7 +269,11 @@ fun UpdatesScreen(
                                                 maxLines = 1,
                                             )
                                             Text(
-                                                text = "${selfUpdateMatch.installedVersion} → ${selfUpdateMatch.latestVersion}",
+                                                text = com.forkix.app.engine.VersionLabels.displayLine(
+                                                    installedVersion = selfUpdateMatch.installedVersion,
+                                                    catalogVersion = selfUpdateMatch.latestVersion,
+                                                    hasUpdate = selfUpdateMatch.hasUpdate,
+                                                ),
                                                 color = Color.White.copy(alpha = 0.80f),
                                                 fontSize = 13.sp,
                                             )
@@ -286,30 +294,40 @@ fun UpdatesScreen(
 
                         if (readyUpdates.isNotEmpty()) {
                             item("ready_hdr") {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         text = str.availableUpdatesTitle,
                                         color = Color.White,
-                                        fontSize = 22.sp,
+                                        fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = (-0.4).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
-                                        text = if (state.isUpdatingAll) str.stopUpdates else "${str.updateAll} ($totalReadyCount)",
-                                        color = if (state.isUpdatingAll) ForkixColors.DangerLocked else ForkixColors.AccentBlue,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.clickable {
-                                            if (state.isUpdatingAll) onCancelUpdateAll()
-                                            else onUpdateAll(readyUpdates)
-                                        },
-                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (state.isUpdatingAll) ForkixColors.DangerLocked.copy(alpha = 0.18f) else ForkixColors.AccentBlue.copy(alpha = 0.18f))
+                                            .clickable {
+                                                if (state.isUpdatingAll) onCancelUpdateAll()
+                                                else onUpdateAll(readyUpdates)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    ) {
+                                        Text(
+                                            text = if (state.isUpdatingAll) str.stopUpdates else "${str.updateAll} ($totalReadyCount)",
+                                            color = if (state.isUpdatingAll) ForkixColors.DangerLocked else ForkixColors.AccentBlue,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
                             }
                             updateLedgerRows(
@@ -369,6 +387,34 @@ fun UpdatesScreen(
                             }
                             updateLedgerRows(
                                 matches = pendingBuilds,
+                                state = state,
+                                onOpenDetail = onOpenDetail,
+                                onInstall = onInstall,
+                                onOpenApp = onOpenApp,
+                                onCancelDownload = onCancelDownload,
+                            )
+                        }
+
+                        if (otherSourceInstalled.isNotEmpty()) {
+                            item("othersource_hdr") {
+                                Spacer(Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = str.otherSourceTitle,
+                                        color = Color.White,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text("${otherSourceInstalled.size}", color = ForkixColors.InkSecondary, fontSize = 14.sp)
+                                }
+                            }
+                            updateLedgerRows(
+                                matches = otherSourceInstalled,
                                 state = state,
                                 onOpenDetail = onOpenDetail,
                                 onInstall = onInstall,
@@ -561,6 +607,13 @@ fun UpdatesScreen(
                                 }
                                 IosGroupedCard {
                                     val recommendedAbi = remember { AbiChoice.recommendedForDevice() }
+                                    IosGroupedNavigationRow(
+                                        title = str.concurrentDownloadsLabel,
+                                        valueText = "${state.maxConcurrentDownloads}",
+                                        icon = Icons.Rounded.CloudDownload,
+                                        iconBg = Color(0xFF30D158),
+                                        onClick = onCycleConcurrentDownloads,
+                                    )
                                     IosGroupedNavigationRow(
                                         title = str.abiPreferenceLabel,
                                         valueText = if (state.abiPreference == AbiChoice.AUTO) {
@@ -809,10 +862,24 @@ private fun LazyListScope.updateLedgerRows(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val downloading = progress as? AppInstallProgress.Downloading
                 Text(
                     text = when {
-                        match.isPendingBuild -> "${match.installedVersion} → Pending build"
-                        else -> "${match.installedVersion} → ${match.latestVersion}"
+                        downloading != null -> {
+                            val speed = com.forkix.app.engine.ApkHttpDownloader.formatSpeed(downloading.bytesPerSecond)
+                            val eta = com.forkix.app.engine.ApkHttpDownloader.formatEta(downloading.etaSeconds)
+                            listOfNotNull(
+                                "${(downloading.fraction * 100).toInt()}%",
+                                speed.takeIf { it.isNotBlank() },
+                                eta.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ")
+                        }
+                        else -> com.forkix.app.engine.VersionLabels.displayLine(
+                            installedVersion = match.installedVersion,
+                            catalogVersion = match.latestVersion,
+                            hasUpdate = match.hasUpdate,
+                            pendingBuild = match.isPendingBuild,
+                        )
                     },
                     color = if (match.hasUpdate && !match.isPendingBuild) ForkixColors.AccentBlue else ForkixColors.InkSecondary,
                     fontSize = 13.sp,

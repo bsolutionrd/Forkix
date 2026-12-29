@@ -275,16 +275,23 @@ fun LargeScreenHeader(
             }
         } else {
             Column(modifier = Modifier.weight(1f)) {
+                val titleSize = when {
+                    title.length >= 14 -> 26.sp
+                    title.length >= 11 -> 30.sp
+                    else -> 34.sp
+                }
                 Text(
                     text = title,
                     style = ForkixType.HeroTotal.copy(
-                        fontSize = 34.sp,
-                        lineHeight = 40.sp,
+                        fontSize = titleSize,
+                        lineHeight = (titleSize.value + 6f).sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
                     ),
                     color = ForkixColors.InkPrimary,
                     maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    softWrap = false,
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
