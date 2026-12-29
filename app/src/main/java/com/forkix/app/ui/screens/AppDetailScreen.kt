@@ -67,6 +67,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -144,6 +145,18 @@ fun AppDetailScreen(
     onOpenInspect: () -> Unit,
     onTrackRadar: (() -> Unit)? = null,
     onToast: (String) -> Unit,
+    privacyGrade: String? = null,
+    verified: Boolean = false,
+    reviewsAvailable: Boolean = false,
+    reviews: com.forkix.app.data.reviews.ReviewsClient.ReviewsResponse? = null,
+    ratingAverage: Double? = null,
+    onToggleWish: () -> Unit = onToggleBookmark,
+    onShareQr: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
+    onExplainPrivacy: () -> Unit = {},
+    onFreezeUpdates: () -> Unit = {},
+    onSkipVersion: () -> Unit = {},
+    onSubmitReview: (Int, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val sounds = LocalForkixSounds.current
@@ -286,6 +299,18 @@ fun AppDetailScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    privacyGrade?.let { PrivacyBadge(it, onClick = onExplainPrivacy) }
+                                    if (verified) {
+                                        Text("Verificada", color = Color(0xFF30D158), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    ratingAverage?.let {
+                                        Text("★ ${"%.1f".format(it)}", color = Color(0xFFFFD60A), fontSize = 12.sp)
+                                    }
+                                    if (app.sourceLabel.isNotBlank()) {
+                                        Text(app.sourceLabel, color = ForkixColors.InkSecondary, fontSize = 12.sp)
+                                    }
+                                }
                             }
 
                             Row(
@@ -339,7 +364,7 @@ fun AppDetailScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .clickable(onClick = shareApp),
+                                        .clickable(onClick = onShareQr),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -753,6 +778,20 @@ fun AppDetailScreen(
                             showDivider = false,
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onToggleWish) { Text(if (bookmarked) "Quitar de deseos" else "Agregar a deseos") }
+                        TextButton(onClick = onOpenHistory) { Text("Versiones") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onFreezeUpdates) { Text("Congelar versión") }
+                        TextButton(onClick = onSkipVersion) { Text("Saltar esta versión") }
+                    }
+                    ReviewsSection(
+                        available = reviewsAvailable,
+                        summary = reviews,
+                        onSubmit = onSubmitReview,
+                    )
                 }
             }
         }

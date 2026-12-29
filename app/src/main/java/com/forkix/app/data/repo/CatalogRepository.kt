@@ -130,8 +130,9 @@ class CatalogRepository(
     }
 
     fun observeAllApps(): Flow<List<ForkixAppItem>> {
-        return combine(dao.observeCachedApps(), dao.observeCartridges()) { cached, cartridges ->
+        return combine(dao.observeCachedApps(), dao.observeCartridges(), dao.observeFdroidRepos()) { cached, cartridges, fdroidRepos ->
             val enabledCartridges = cartridges.filter { it.enabled }.map { it.title }.toSet()
+            val enabledFdroid = fdroidRepos.filter { it.enabled }.map { it.name }.toSet()
             val merged = LinkedHashMap<String, ForkixAppItem>()
 
             // 1. Seed curated overlays so featured replacements work offline
@@ -149,7 +150,10 @@ class CatalogRepository(
 
             // 3. Overlay cached Room entries and enabled feeds
             for (row in cached) {
-                if (row.cartridgeName != null && row.cartridgeName !in enabledCartridges) continue
+                if (row.cartridgeName != null &&
+                    row.cartridgeName !in enabledCartridges &&
+                    row.cartridgeName !in enabledFdroid
+                ) continue
                 if (isLegacyUpstreamRow(row) || row.id in EXCLUDED_APP_IDS) continue
                 val ov = overlayById[row.id] ?: overlayByPackage[row.packageName]
                 val canonicalId = canonicalCatalogId(row, ov)
@@ -262,6 +266,7 @@ class CatalogRepository(
             isCurated = ov != null,
             isRecommended = row.id in RECOMMENDED_IDS ||
                 (dynSwap != null && (row.name.contains("Morphe", true) || row.name.contains("Piko", true) || row.name.contains("Revanced", true))),
+            sourceLabel = row.cartridgeName.orEmpty(),
         )
     }
 

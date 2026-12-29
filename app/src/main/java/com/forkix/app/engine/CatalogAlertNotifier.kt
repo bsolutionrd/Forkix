@@ -123,6 +123,35 @@ object CatalogAlertNotifier {
         )
     }
 
+    fun postPermissionPause(context: Context, appName: String, permissions: List<String>) {
+        if (!canNotify(context)) return
+        ensureChannels(context)
+        val names = permissions.joinToString(", ") { it.substringAfterLast('.') }
+        notify(
+            context = context,
+            channelId = CHANNEL_UPDATES,
+            notifyId = 1051,
+            title = "Actualización pausada: $appName",
+            text = "Pide permisos sensibles nuevos: $names. Ábrela en FORKIX para revisarla.",
+            intent = launchIntent(context).apply { putExtra(MainActivity.EXTRA_OPEN_UPDATES, true) },
+            highPriority = true,
+        )
+    }
+
+    fun postWishlistUpdate(context: Context, appName: String, appId: String) {
+        if (!canNotify(context)) return
+        ensureChannels(context)
+        notify(
+            context = context,
+            channelId = CHANNEL_UPDATES,
+            notifyId = 1052,
+            title = "Nueva versión en Mis deseos",
+            text = "$appName tiene una versión nueva.",
+            intent = launchIntent(context).apply { putExtra(MainActivity.EXTRA_OPEN_APP_ID, appId) },
+            highPriority = false,
+        )
+    }
+
     fun postSelfUpdate(context: Context, version: String, releaseNotes: String) {
         if (!canNotify(context)) return
         ensureChannels(context)

@@ -1,0 +1,14 @@
+name = "forkix-reviews"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+MAX_COMMENT_LENGTH = "280"
+RATE_LIMIT_WINDOW_SEC = "60"
+RATE_LIMIT_MAX_HITS = "8"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "forkix-reviews"
+database_id = "REEMPLAZA_CON_EL_ID_DE_D1"

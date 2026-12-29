@@ -150,6 +150,10 @@ fun HomeScreen(
     onOpenSettings: () -> Unit = {},
     onOpenReceipt: () -> Unit = {},
     onOpenUpdates: () -> Unit = {},
+    onOpenDiscover: () -> Unit = {},
+    onOpenWishlist: () -> Unit = {},
+    onToggleWish: (String) -> Unit = {},
+    onToggleBatch: (String) -> Unit = {},
 ) {
     val str = LocalStrings.current
     val sounds = LocalForkixSounds.current
@@ -306,6 +310,24 @@ fun HomeScreen(
                     ),
                 contentPadding = PaddingValues(bottom = 128.dp),
             ) {
+                if (state.catalogOffline) {
+                    item("offline_banner") {
+                        Text(
+                            "Sin conexión · mostrando el catálogo guardado",
+                            color = Color(0xFFFF9F0A),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                item("discover_wish_row") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Descubrir", color = ForkixColors.AccentBlue, modifier = Modifier.clickable(onClick = onOpenDiscover))
+                        Text("Mis deseos", color = ForkixColors.AccentBlue, modifier = Modifier.clickable(onClick = onOpenWishlist))
+                    }
+                }
                 // 1. Single Apple-Store Style Header
                 item("header") {
                     LargeScreenHeader(
@@ -1174,7 +1196,10 @@ private fun CleanAppStoreRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = humanPayoffSubtitle(app),
+                text = buildString {
+                    append(humanPayoffSubtitle(app))
+                    if (app.sourceLabel.isNotBlank()) append(" · ${app.sourceLabel}")
+                },
                 color = ForkixColors.InkSecondary,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,

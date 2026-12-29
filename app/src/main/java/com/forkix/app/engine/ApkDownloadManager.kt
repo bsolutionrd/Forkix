@@ -430,6 +430,22 @@ class ApkDownloadManager(
                         if (sig.actualSha256 == "UNREADABLE") {
                             error("No se pudo leer la firma del APK; se canceló por seguridad.")
                         }
+                        if (sig.hasExpectedPin && !sig.matchesExpected) {
+                            error("La firma del APK no coincide con la huella esperada.")
+                        }
+                    }
+                    val expectedHash = app.sha256.ifBlank { null }
+                    val hashCheck = ApkIntegrity.verifyHash(completedPart, expectedHash)
+                    if (!hashCheck.skipped && !hashCheck.matched) {
+                        error("El SHA-256 del APK no coincide con el del catálogo.")
+                    }
+                    val apkCert = SignatureVerifier.extractApkSha256(context, completedPart)
+                    val installedCert = if (app.packageName.isNotBlank()) {
+                        InstalledAppInspector.installedCertSha256(context, app.packageName)
+                    } else null
+                    val installedCheck = ApkIntegrity.verifyInstalledSignature(apkCert, installedCert)
+                    if (installedCheck.blocked) {
+                        error(installedCheck.reason)
                     }
 
                     // Remove older cached APK versions for this appId once the new file is complete & verified.

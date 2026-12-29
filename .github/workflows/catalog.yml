@@ -45,6 +45,9 @@ jobs:
           if [ -f catalog-pipeline/feedback.json ]; then
             cp catalog-pipeline/feedback.json dist/feedback.json
           fi
+          if [ -f catalog-pipeline/discover.json ]; then
+            cp catalog-pipeline/discover.json dist/discover.json
+          fi
           python3 - << 'PY'
           import json, os, urllib.request
           repo = os.environ["FORKIX_REPO"]

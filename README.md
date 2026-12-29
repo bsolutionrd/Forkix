@@ -48,7 +48,13 @@ Con FORKIX puedes:
 - Generar un recibo de ahorro con el estimado anual y los rastreadores evitados.
 - Seguir repositorios de GitHub, GitLab, Codeberg o F-Droid desde Radar.
 - Revisar actualizaciones, apps guardadas y la instalación con Shizuku.
+- Descubrir colecciones temáticas, guardar deseos, leer reseñas y ver el puntaje de privacidad A-F.
+- Exportar o restaurar una copia de seguridad, instalar en lote y compartir apps por QR o enlace.
+- Agregar repositorios F-Droid externos y navegar el catálogo sin conexión.
+- Verificar SHA-256 y firma antes de instalar, y limpiar APK viejos desde Ajustes.
 - Apoyar el desarrollo de FORKIX desde Ajustes → **Donar proyecto**, que abre [GitHub Sponsors](https://github.com/sponsors/bsolutionrd).
+
+Los permisos y su justificación están en [docs/permisos.md](docs/permisos.md). El Worker de reseñas se documenta en [backend/reviews-worker/README.md](backend/reviews-worker/README.md); no se despliega desde este repositorio de forma automática.
 
 Las descargas van directo a la URL oficial de cada desarrollador o a espejos comunitarios. FORKIX no aloja ni modifica APK de terceros.
 

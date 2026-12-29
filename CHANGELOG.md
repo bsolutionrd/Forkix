@@ -1,5 +1,25 @@
 # Historial de cambios
 
+## 1.1.0 — FORKIX
+
+- Copia de seguridad y restauración de las apps instaladas desde FORKIX y de tus ajustes, con instalación en lote al recuperar.
+- Reseñas y estrellas por app, con promedio en la ficha y en la lista.
+- Widget en la pantalla de inicio con las actualizaciones pendientes y el botón Actualizar todo.
+- Historial de versiones para volver a una versión anterior, con aviso si Android pide desinstalar.
+- Repositorios externos F-Droid: agrégalos, quítalos o actívalos y encuéntralos en la búsqueda.
+- Actualizaciones automáticas solo con Wi-Fi o solo cargando, y catálogo guardado para navegar sin conexión.
+- Puntaje de privacidad A-F según rastreadores y permisos sensibles, con explicación al tocarlo.
+- Alerta de permisos nuevos antes de actualizar; en automático esa app se pausa y te avisa.
+- Escaneo de apps instaladas fuera de FORKIX, con rastreadores, permisos y alternativas libres.
+- Lista de deseos con corazón, pantalla Mis deseos y aviso cuando hay versión nueva.
+- Ignora o congela actualizaciones: fija una app o salta una versión concreta.
+- Instalación en lote con selección múltiple y cola visible de descarga e instalación.
+- Comparte una app o una lista por QR o enlace `forkix://app/<id>`.
+- Verificación de SHA-256 y de la firma antes de instalar, con sello Verificada.
+- Limpieza automática de APK viejos y botón en Ajustes que muestra el espacio liberado.
+- Pantalla Descubrir con colecciones de Privacidad, Música, Productividad, Morphe, Apps de Perez Systems y Recién llegadas.
+- Versión `1.1.0` (`versionCode` 17).
+
 ## 1.0.15 — FORKIX
 
 - Se incorporan **TodoConvierte** y **KlarityHD** al catálogo y a la sección destacada **Apps de Perez Systems**, con sus logos oficiales.

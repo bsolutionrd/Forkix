@@ -157,6 +157,15 @@ import com.forkix.app.ui.screens.MorpheScreen
 import com.forkix.app.ui.screens.PlanScreen
 import com.forkix.app.ui.screens.RadarScreen
 import com.forkix.app.ui.screens.SelfUpdateSheet
+import com.forkix.app.ui.screens.DiscoverScreen
+import com.forkix.app.ui.screens.WishlistScreen
+import com.forkix.app.ui.screens.ExternalScanScreen
+import com.forkix.app.ui.screens.WhatsNewSheet
+import com.forkix.app.ui.screens.ShareQrSheet
+import com.forkix.app.ui.screens.VersionHistorySheet
+import com.forkix.app.ui.screens.PermissionWarningDialog
+import com.forkix.app.ui.screens.RestoreBatchDialog
+import com.forkix.app.ui.screens.BatchQueueBar
 import com.forkix.app.ui.screens.UpdatesScreen
 import com.forkix.app.ui.screens.UpgradeScreen
 import com.forkix.app.ui.theme.ForkixColors
@@ -277,6 +286,28 @@ private fun ForkixRoot(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) vm.setCatalogAlertsEnabled(true)
+    }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(vm.buildBackupPayloadJson().toByteArray())
+                }
+                vm.showToast("Copia exportada")
+            }.onFailure { vm.showToast("No se pudo exportar la copia") }
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val raw = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (!raw.isNullOrBlank()) vm.restoreBackupJson(raw) else vm.showToast("No se pudo leer el archivo")
+        }
     }
     var askedNotifications by rememberSaveable { mutableStateOf(false) }
     var showNotificationRationale by rememberSaveable { mutableStateOf(false) }
@@ -412,6 +443,10 @@ private fun ForkixRoot(
                                         onOpenSettings = vm::openSettings,
                                         onOpenReceipt = vm::reopenLastReceipt,
                                         onOpenUpdates = { vm.selectTab(MainTab.UPDATES) },
+                                        onOpenDiscover = vm::openDiscover,
+                                        onOpenWishlist = vm::openWishlist,
+                                        onToggleWish = vm::toggleBookmark,
+                                        onToggleBatch = vm::toggleBatchSelect,
                                     )
                                     MainTab.MORPHE -> MorpheScreen(
                                         state = state,
@@ -483,7 +518,16 @@ private fun ForkixRoot(
                                         onToggleAutoUpdates = vm::toggleAutoUpdates,
                                         onToggleAutoUpdateMorphe = vm::toggleAutoUpdateMorphe,
                                         onToggleAutoUpdatesWifiOnly = vm::toggleAutoUpdatesWifiOnly,
+                                        onToggleAutoUpdatesChargingOnly = vm::toggleChargingOnly,
                                         onToggleCatalogAlerts = vm::toggleCatalogAlerts,
+                                        onExportBackup = { exportBackupLauncher.launch("forkix-copia.json") },
+                                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
+                                        onOpenExternalScan = vm::openExternalScan,
+                                        onOpenWishlist = vm::openWishlist,
+                                        onOpenDiscover = vm::openDiscover,
+                                        onAddFdroidRepo = vm::addFdroidRepo,
+                                        onToggleFdroidRepo = vm::toggleFdroidRepo,
+                                        onRemoveFdroidRepo = vm::removeFdroidRepo,
                                         onOpenNotificationSettings = { requestNotificationAccess() },
                                         onOpenBatterySettings = {
                                             com.forkix.app.engine.ForkixNotificationAccess.openBatteryOptimizationSettings(context)
@@ -580,6 +624,18 @@ private fun ForkixRoot(
                         onOpenInspect = { vm.openInspect(app) },
                         onTrackRadar = trackAction,
                         onToast = vm::showToast,
+                        privacyGrade = state.privacyGrades[app.id],
+                        verified = app.signingFingerprint.isNotBlank() || app.sha256.isNotBlank(),
+                        reviewsAvailable = state.reviewsAvailable,
+                        reviews = state.detailReviews,
+                        ratingAverage = state.ratings[app.id]?.average,
+                        onToggleWish = { vm.toggleBookmark(app.id) },
+                        onShareQr = { vm.shareApp(app) },
+                        onOpenHistory = { vm.openVersionHistory(app) },
+                        onExplainPrivacy = { vm.explainPrivacy(app) },
+                        onFreezeUpdates = { vm.freezeAppUpdates(app.packageName) },
+                        onSkipVersion = { vm.skipAppVersion(app.packageName, app.version) },
+                        onSubmitReview = vm::submitReview,
                     )
                 }
 
@@ -1308,6 +1364,83 @@ private fun ForkixRoot(
             },
         )
     }
+
+    if (state.showDiscover) {
+        DiscoverScreen(
+            state = state,
+            feed = state.discoverFeed,
+            onBack = vm::closeDiscover,
+            onOpenDetail = { vm.openDetail(it, "discover") },
+        )
+    }
+    if (state.showWishlist) {
+        WishlistScreen(
+            state = state,
+            onBack = vm::closeWishlist,
+            onOpenDetail = { vm.openDetail(it, "wishlist") },
+            onToggleWish = vm::toggleBookmark,
+        )
+    }
+    if (state.showExternalScan) {
+        ExternalScanScreen(
+            items = state.externalScanItems,
+            scanning = state.externalScanRunning,
+            onBack = vm::closeExternalScan,
+            onScan = vm::runExternalScan,
+            onOpenDetail = { vm.openDetail(it, "external_scan") },
+            onAddPlan = { vm.togglePlan(it.id) },
+        )
+    }
+    if (state.showWhatsNew && state.selfUpdatePrompt == null) {
+        WhatsNewSheet(
+            version = com.forkix.app.BuildConfig.VERSION_NAME,
+            items = state.whatsNewItems,
+            onDismiss = vm::dismissWhatsNew,
+        )
+    }
+    state.sharePayload?.let { share ->
+        ShareQrSheet(share.title, share.deepLink, share.webLink, vm::dismissShare)
+    }
+    state.versionHistoryApp?.let { app ->
+        VersionHistorySheet(
+            appName = app.name.removeSuffix("*"),
+            versions = state.versionHistory,
+            loading = state.versionHistoryLoading,
+            onInstall = vm::installOlderVersion,
+            onDismiss = vm::dismissVersionHistory,
+        )
+    }
+    state.pendingPermissionWarning?.let { warn ->
+        PermissionWarningDialog(
+            appName = warn.app.name.removeSuffix("*"),
+            permissions = warn.permissions,
+            onConfirm = vm::confirmPermissionWarning,
+            onDismiss = vm::dismissPermissionWarning,
+        )
+    }
+    if (state.restoreInstallOffer.isNotEmpty()) {
+        RestoreBatchDialog(
+            count = state.restoreInstallOffer.size,
+            onInstall = vm::installRestoredApps,
+            onDismiss = vm::dismissRestoreOffer,
+        )
+    }
+    state.privacyExplain?.let { text ->
+        AlertDialog(
+            onDismissRequest = vm::dismissPrivacyExplain,
+            title = { Text("Puntaje de privacidad") },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = vm::dismissPrivacyExplain) { Text("Entendido") } },
+        )
+    }
+    BatchQueueBar(
+        selectedCount = state.batchSelectedIds.size,
+        queue = state.batchSelectedIds.map { id ->
+            (state.appsById[id]?.name ?: id) to (state.downloadStates[id] ?: AppInstallProgress.Idle)
+        },
+        onInstallSelected = vm::installBatchSelected,
+        onClear = vm::clearBatchSelection,
+    )
 
     // Immediate Self-Update Prompt on launch or from the system notification
     state.selfUpdatePrompt?.let { upd ->
