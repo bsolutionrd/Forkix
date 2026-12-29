@@ -106,6 +106,7 @@ fun UpdatesScreen(
     onCheckUpdates: () -> Unit,
     onSyncCatalog: () -> Unit,
     onInstall: (ForkixAppItem) -> Unit,
+    onOpenApp: (String) -> Unit = {},
     onUpdateAll: (List<InstalledAppMatch>) -> Unit,
     onCancelUpdateAll: () -> Unit,
     onCancelDownload: (String) -> Unit,
@@ -316,6 +317,7 @@ fun UpdatesScreen(
                                 state = state,
                                 onOpenDetail = onOpenDetail,
                                 onInstall = onInstall,
+                                onOpenApp = onOpenApp,
                                 onCancelDownload = onCancelDownload,
                             )
                         } else if (state.installedMatches.isEmpty()) {
@@ -370,6 +372,7 @@ fun UpdatesScreen(
                                 state = state,
                                 onOpenDetail = onOpenDetail,
                                 onInstall = onInstall,
+                                onOpenApp = onOpenApp,
                                 onCancelDownload = onCancelDownload,
                             )
                         }
@@ -397,6 +400,7 @@ fun UpdatesScreen(
                                 state = state,
                                 onOpenDetail = onOpenDetail,
                                 onInstall = onInstall,
+                                onOpenApp = onOpenApp,
                                 onCancelDownload = onCancelDownload,
                             )
                         }
@@ -761,6 +765,7 @@ private fun LazyListScope.updateLedgerRows(
     state: ForkixUiState,
     onOpenDetail: (ForkixAppItem) -> Unit,
     onInstall: (ForkixAppItem) -> Unit,
+    onOpenApp: (String) -> Unit,
     onCancelDownload: (String) -> Unit,
 ) {
     itemsIndexed(matches, key = { _, it -> "upd:${it.app.id}" }) { idx, match ->
@@ -869,10 +874,28 @@ private fun LazyListScope.updateLedgerRows(
                     )
                 }
                 else -> {
+                    val action = com.forkix.app.engine.AppUpdateActionResolver.resolve(
+                        installed = true,
+                        hasUpdate = match.hasUpdate,
+                        signatureMismatch = match.signatureMismatch,
+                    )
                     IosAppActionPill(
-                        label = if (match.hasUpdate) str.btnUpdate else "REINSTALL",
-                        variant = if (match.hasUpdate) ActionPillVariant.PRIMARY_BLUE else ActionPillVariant.SECONDARY_GRAY,
-                        onClick = { onInstall(match.app) },
+                        label = when (action) {
+                            com.forkix.app.engine.AppUpdateAction.UPDATE -> str.btnUpdate
+                            com.forkix.app.engine.AppUpdateAction.SWITCH_TO_FORKIX -> "Cambiar"
+                            else -> str.btnOpen
+                        },
+                        variant = if (action == com.forkix.app.engine.AppUpdateAction.OPEN) {
+                            ActionPillVariant.SECONDARY_GRAY
+                        } else {
+                            ActionPillVariant.PRIMARY_BLUE
+                        },
+                        onClick = {
+                            when (action) {
+                                com.forkix.app.engine.AppUpdateAction.OPEN -> onOpenApp(match.app.packageName)
+                                else -> onInstall(match.app)
+                            }
+                        },
                     )
                 }
             }

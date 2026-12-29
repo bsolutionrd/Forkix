@@ -19,7 +19,15 @@ data class InstalledAppMatch(
     val latestVersion: String,
     val hasUpdate: Boolean,
     val isPendingBuild: Boolean = false,
-)
+    val installedVersionCode: Long = 0L,
+    val latestVersionCode: Long = 0L,
+    val signatureMismatch: Boolean = false,
+    val installedPackageName: String = "",
+    val packageAlias: Boolean = false,
+) {
+    val devicePackageName: String
+        get() = installedPackageName.ifBlank { app.packageName }
+}
 
 data class DeviceScanReport(
     val oemKey: String,
@@ -306,8 +314,16 @@ object DeviceScannerEngine {
     }
 
     /** Returns Pair(hasUpdate, isPendingBuild). Never marks unresolved builds or older cached tags as updatable. */
-    fun computeUpdateState(latestVersion: String, installedVersion: String): Pair<Boolean, Boolean> {
+    fun computeUpdateState(
+        latestVersion: String,
+        installedVersion: String,
+        latestVersionCode: Long = 0L,
+        installedVersionCode: Long = 0L,
+    ): Pair<Boolean, Boolean> {
         if (isPendingBuildVersion(latestVersion)) return false to true
+        if (latestVersionCode > 0L && installedVersionCode > 0L) {
+            return (latestVersionCode > installedVersionCode) to false
+        }
         val normLatest = latestVersion.trim().removePrefix("v").removePrefix("V")
         val normInst = installedVersion.trim().removePrefix("v").removePrefix("V")
         if (normLatest.equals(normInst, ignoreCase = true)) return false to false
@@ -400,6 +416,7 @@ object DeviceScannerEngine {
         catalogApps: List<ForkixAppItem>,
         latestVersions: Map<String, String>,
         satisfiedUpdates: Map<String, String> = emptyMap(),
+        latestVersionCodes: Map<String, Long> = emptyMap(),
     ): List<InstalledAppMatch> {
         val pm = context.packageManager
         val allInfos = getInstalledPackagesInfo(context)
@@ -407,29 +424,75 @@ object DeviceScannerEngine {
             .associateBy { it.packageName }
 
         return catalogApps.mapNotNull { item ->
-            val info = allInfos[item.packageName] ?: return@mapNotNull null
+            val resolvedPkg = InstalledCatalogLookup.candidatePackages(item).firstOrNull { pkg ->
+                val candidate = allInfos[pkg] ?: return@firstOrNull false
+                if (item.trustTier == TrustTier.UNOFFICIAL || pkg != item.packageName) {
+                    val isSys = ((candidate.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+                    val installer = getInstallerPkg(pm, pkg)
+                    val cert = InstalledAppInspector.installedCertSha256(context, pkg)
+                        ?: getInstalledCertSha256(pm, pkg)
+                    if (isStockAppCollisionForMod(
+                            trustTier = if (item.trustTier == TrustTier.UNOFFICIAL) item.trustTier else TrustTier.UNOFFICIAL,
+                            isSystemApp = isSys,
+                            installerPackage = installer,
+                            certSha256 = cert,
+                            pinnedSha256 = item.signingFingerprint,
+                        )
+                    ) {
+                        return@firstOrNull false
+                    }
+                }
+                true
+            } ?: return@mapNotNull null
+            val info = allInfos[resolvedPkg] ?: return@mapNotNull null
             val instVer = info.versionName ?: ""
+            val instCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            val installedCerts = InstalledAppInspector.installedCerts(context, resolvedPkg)
+            val installedHashes = installedCerts?.allSha256.orEmpty()
             if (item.trustTier == TrustTier.UNOFFICIAL) {
                 val isSys = ((info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
-                val installer = getInstallerPkg(pm, item.packageName)
-                val cert = getInstalledCertSha256(pm, item.packageName)
+                val installer = getInstallerPkg(pm, resolvedPkg)
+                val cert = installedHashes.firstOrNull() ?: getInstalledCertSha256(pm, resolvedPkg)
                 if (isStockAppCollisionForMod(item.trustTier, isSys, installer, cert, item.signingFingerprint)) {
                     return@mapNotNull null
                 }
             }
             val rawLatest = latestVersions[item.id]?.ifBlank { item.version } ?: item.version
-            val (rawHasUpdate, pendingBuild) = computeUpdateState(rawLatest, instVer)
+            val latestCode = latestVersionCodes[item.id] ?: item.versionCode
+            val (rawHasUpdate, pendingBuild) = computeUpdateState(
+                latestVersion = rawLatest,
+                installedVersion = instVer,
+                latestVersionCode = latestCode,
+                installedVersionCode = instCode,
+            )
             val satisfiedTag = satisfiedUpdates[item.packageName]
             val alreadySatisfied = !satisfiedTag.isNullOrBlank() &&
                 satisfiedTag.trim().removePrefix("v").removePrefix("V")
                     .equals(rawLatest.trim().removePrefix("v").removePrefix("V"), ignoreCase = true)
-            val hasUpdate = rawHasUpdate && !alreadySatisfied
+            val pin = item.signingFingerprint
+            val pinMismatch = pin.isNotBlank() &&
+                SigningCertMatch.normalize(pin).length >= 64 &&
+                installedHashes.isNotEmpty() &&
+                !SigningCertMatch.pinMatches(installedHashes, pin)
+            val packageAlias = resolvedPkg != item.packageName
+            val signatureMismatch = pinMismatch || packageAlias
+            val hasUpdate = rawHasUpdate && !alreadySatisfied && !signatureMismatch
             InstalledAppMatch(
                 app = item,
                 installedVersion = instVer.ifBlank { "installed" },
                 latestVersion = if (pendingBuild) "Building" else rawLatest,
                 hasUpdate = hasUpdate,
                 isPendingBuild = pendingBuild,
+                installedVersionCode = instCode,
+                latestVersionCode = latestCode,
+                signatureMismatch = signatureMismatch,
+                installedPackageName = resolvedPkg,
+                packageAlias = packageAlias,
             )
         }
     }

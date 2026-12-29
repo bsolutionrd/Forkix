@@ -82,7 +82,9 @@ class UpdateCheckWorker(
         }
 
         val installedPkgs = DeviceScannerEngine.getInstalledPackagesMap(applicationContext)
-        val matchingIds = apps.filter { it.packageName in installedPkgs }.map { it.id }
+        val matchingIds = apps.filter { app ->
+            InstalledCatalogLookup.candidatePackages(app).any { it in installedPkgs }
+        }.map { it.id }
         val versions = if (matchingIds.isEmpty()) {
             emptyMap()
         } else {

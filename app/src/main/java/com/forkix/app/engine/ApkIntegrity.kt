@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * Verificación de integridad: SHA-256 del APK y coincidencia de certificado
- * con la app ya instalada.
+ * con la app ya instalada, incluida la rotación de claves.
  */
 object ApkIntegrity {
 
@@ -84,10 +84,20 @@ object ApkIntegrity {
     fun verifyInstalledSignature(
         apkCertSha256: String?,
         installedCertSha256: String?,
+    ): SignatureCheck = verifyInstalledSignature(
+        apkCurrent = listOfNotNull(apkCertSha256?.takeIf { it.isNotBlank() }),
+        installedCurrent = listOfNotNull(installedCertSha256?.takeIf { it.isNotBlank() }),
+    )
+
+    fun verifyInstalledSignature(
+        apkCurrent: Collection<String>,
+        installedCurrent: Collection<String>,
+        apkHistory: Collection<String> = emptyList(),
+        installedHistory: Collection<String> = emptyList(),
     ): SignatureCheck {
-        val apk = normalizeHash(apkCertSha256.orEmpty())
-        val installed = normalizeHash(installedCertSha256.orEmpty())
-        if (installed.isBlank()) {
+        val apk = apkCurrent.map(::normalizeHash).firstOrNull { it.isNotBlank() }.orEmpty()
+        val installed = installedCurrent.map(::normalizeHash).firstOrNull { it.isNotBlank() }.orEmpty()
+        if (installedCurrent.none { normalizeHash(it).isNotBlank() }) {
             return SignatureCheck(
                 apkCertSha256 = apk,
                 installedCertSha256 = installed,
@@ -96,7 +106,7 @@ object ApkIntegrity {
                 reason = "La app no está instalada; no hay firma previa que comparar.",
             )
         }
-        if (apk.isBlank()) {
+        if (apkCurrent.none { normalizeHash(it).isNotBlank() }) {
             return SignatureCheck(
                 apkCertSha256 = apk,
                 installedCertSha256 = installed,
@@ -105,7 +115,12 @@ object ApkIntegrity {
                 reason = "No se pudo leer el certificado del APK.",
             )
         }
-        val matched = apk == installed
+        val matched = SigningCertMatch.canUpdate(
+            apkCurrent = apkCurrent,
+            installedCurrent = installedCurrent,
+            apkHistory = apkHistory,
+            installedHistory = installedHistory,
+        )
         return SignatureCheck(
             apkCertSha256 = apk,
             installedCertSha256 = installed,
@@ -114,7 +129,7 @@ object ApkIntegrity {
             reason = if (matched) {
                 "La firma coincide con la app instalada."
             } else {
-                "La firma del APK no coincide con la de la app instalada. FORKIX bloqueó la instalación."
+                "Instalada desde otra fuente: la firma no coincide con la versión de FORKIX."
             },
         )
     }

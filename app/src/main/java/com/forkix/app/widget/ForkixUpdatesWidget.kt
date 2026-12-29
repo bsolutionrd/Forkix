@@ -27,6 +27,7 @@ import com.forkix.app.data.local.ForkixDatabase
 import com.forkix.app.data.local.UserPreferences
 import com.forkix.app.data.repo.CatalogRepository
 import com.forkix.app.engine.DeviceScannerEngine
+import com.forkix.app.engine.InstalledCatalogLookup
 import com.forkix.app.engine.UpdateIgnorePolicy
 import kotlinx.coroutines.flow.first
 
@@ -45,7 +46,9 @@ class ForkixUpdatesWidget : GlanceAppWidget() {
             val prefs = UserPreferences(context)
             val apps = repo.observeAllApps().first()
             val installed = DeviceScannerEngine.getInstalledPackagesMap(context)
-            val ids = apps.filter { it.packageName in installed }.map { it.id }
+            val ids = apps.filter { app ->
+                InstalledCatalogLookup.candidatePackages(app).any { it in installed }
+            }.map { it.id }
             val versions = if (ids.isEmpty()) emptyMap() else repo.checkLatestVersions(ids)
             val matches = DeviceScannerEngine.matchInstalledCatalogApps(
                 context = context,

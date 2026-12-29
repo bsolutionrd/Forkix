@@ -100,28 +100,20 @@ object InstalledAppInspector {
         return pkg?.requestedPermissions?.toList().orEmpty()
     }
 
-    fun installedCertSha256(context: Context, packageName: String): String? {
+    fun installedCertSha256(context: Context, packageName: String): String? =
+        installedCerts(context, packageName)?.primarySha256?.ifBlank { null }
+
+    fun installedCerts(context: Context, packageName: String): SignatureVerifier.ApkCerts? {
         val pm = context.packageManager
         return runCatching {
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
-            } else {
-                @Suppress("DEPRECATION")
-                PackageManager.GET_SIGNATURES
-            }
+            val flags = SignatureVerifier.signingFlags()
             val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
             } else {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(packageName, flags)
             }
-            val bytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                pi.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
-            } else {
-                @Suppress("DEPRECATION")
-                pi.signatures?.firstOrNull()?.toByteArray()
-            } ?: return@runCatching null
-            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            SignatureVerifier.certsFromPackageInfo(pi)
         }.getOrNull()
     }
 }

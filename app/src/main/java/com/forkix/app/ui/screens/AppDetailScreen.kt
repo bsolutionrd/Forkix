@@ -100,6 +100,8 @@ import com.forkix.app.data.model.PriceEntry
 import com.forkix.app.data.model.TrustTier
 import com.forkix.app.data.repo.ReceiptEngine
 import com.forkix.app.engine.AppInstallProgress
+import com.forkix.app.engine.AppUpdateAction
+import com.forkix.app.engine.AppUpdateActionResolver
 import com.forkix.app.ui.components.ActionPillVariant
 import com.forkix.app.ui.components.AppIconWell
 import com.forkix.app.ui.components.IosAppActionPill
@@ -132,12 +134,17 @@ fun AppDetailScreen(
     @Suppress("UNUSED_PARAMETER") bookmarked: Boolean,
     isInstalled: Boolean,
     installedVersion: String? = null,
+    hasUpdate: Boolean = false,
+    signatureMismatch: Boolean = false,
+    morpheLocalPatch: Boolean = false,
     progress: AppInstallProgress,
     onBack: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onToggleBookmark: () -> Unit,
     onTogglePlan: () -> Unit,
     onInstall: () -> Unit,
     onOpenApp: () -> Unit = {},
+    onSwitchToForkix: () -> Unit = onInstall,
+    onIgnoreApp: () -> Unit = {},
     onUninstall: () -> Unit = {},
     onOpenAppInfo: () -> Unit = {},
     onCancelDownload: () -> Unit,
@@ -323,18 +330,28 @@ fun AppDetailScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    val effectivelyInstalled = progress is AppInstallProgress.Installed || isInstalled
+                                    val action = AppUpdateActionResolver.resolve(
+                                        installed = progress is AppInstallProgress.Installed || isInstalled,
+                                        hasUpdate = hasUpdate,
+                                        signatureMismatch = signatureMismatch,
+                                        failed = progress is AppInstallProgress.Failed,
+                                        readyToInstall = progress is AppInstallProgress.ReadyToInstall,
+                                    )
                                     IosAppActionPill(
                                         label = when {
                                             progress is AppInstallProgress.Installing -> "..."
-                                            effectivelyInstalled -> str.btnOpen
-                                            progress is AppInstallProgress.Failed -> str.btnRetry
-                                            else -> str.btnGet
+                                            else -> AppUpdateActionResolver.labelEs(action)
                                         },
-                                        variant = if (effectivelyInstalled) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
+                                        variant = if (action == AppUpdateAction.OPEN) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
                                         progress = progress,
                                         enabled = progress !is AppInstallProgress.Installing,
-                                        onClick = { if (effectivelyInstalled) onOpenApp() else onInstall() },
+                                        onClick = {
+                                            when (action) {
+                                                AppUpdateAction.OPEN -> onOpenApp()
+                                                AppUpdateAction.SWITCH_TO_FORKIX -> onSwitchToForkix()
+                                                else -> onInstall()
+                                            }
+                                        },
                                         onCancel = onCancelDownload,
                                     )
                                     val sideCaption = when {
@@ -783,9 +800,27 @@ fun AppDetailScreen(
                         TextButton(onClick = onToggleWish) { Text(if (bookmarked) "Quitar de deseos" else "Agregar a deseos") }
                         TextButton(onClick = onOpenHistory) { Text("Versiones") }
                     }
+                    if (signatureMismatch) {
+                        Text(
+                            text = if (morpheLocalPatch) {
+                                "Instalada desde otra fuente. Esta copia de Morphe está firmada con la clave local de Morphe Manager, distinta de la del catálogo de FORKIX. Puedes actualizarla volviendo a parchear desde Morphe Manager, o cambiar a la versión de FORKIX. Para cambiar hay que desinstalar la actual y puedes perder sus datos."
+                            } else {
+                                "Instalada desde otra fuente. La firma no coincide con la versión de FORKIX, así que Android no puede actualizarla encima."
+                            },
+                            color = ForkixColors.SignalOrange,
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onFreezeUpdates) { Text("Congelar versión") }
                         TextButton(onClick = onSkipVersion) { Text("Saltar esta versión") }
+                    }
+                    if (signatureMismatch) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = onSwitchToForkix) { Text("Cambiar a la versión de FORKIX") }
+                            TextButton(onClick = onIgnoreApp) { Text("Ignorar esta app") }
+                        }
                     }
                     ReviewsSection(
                         available = reviewsAvailable,
@@ -855,18 +890,28 @@ fun AppDetailScreen(
                             scaleY = miniScale
                         },
                 ) {
-                    val stickyInstalled = progress is AppInstallProgress.Installed || isInstalled
+                    val stickyAction = AppUpdateActionResolver.resolve(
+                        installed = progress is AppInstallProgress.Installed || isInstalled,
+                        hasUpdate = hasUpdate,
+                        signatureMismatch = signatureMismatch,
+                        failed = progress is AppInstallProgress.Failed,
+                        readyToInstall = progress is AppInstallProgress.ReadyToInstall,
+                    )
                     IosAppActionPill(
                         label = when {
                             progress is AppInstallProgress.Installing -> "..."
-                            stickyInstalled -> str.btnOpen
-                            progress is AppInstallProgress.Failed -> str.btnRetry
-                            else -> str.btnGet
+                            else -> AppUpdateActionResolver.labelEs(stickyAction)
                         },
-                        variant = if (stickyInstalled) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
+                        variant = if (stickyAction == AppUpdateAction.OPEN) ActionPillVariant.SECONDARY_GRAY else ActionPillVariant.PRIMARY_BLUE,
                         progress = progress,
                         enabled = progress !is AppInstallProgress.Installing,
-                        onClick = { if (stickyInstalled) onOpenApp() else onInstall() },
+                        onClick = {
+                            when (stickyAction) {
+                                AppUpdateAction.OPEN -> onOpenApp()
+                                AppUpdateAction.SWITCH_TO_FORKIX -> onSwitchToForkix()
+                                else -> onInstall()
+                            }
+                        },
                         onCancel = onCancelDownload,
                     )
                 }

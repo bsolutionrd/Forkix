@@ -548,6 +548,7 @@ private fun ForkixRoot(
                                         onCheckUpdates = vm::checkUpdates,
                                         onSyncCatalog = vm::syncCatalog,
                                         onInstall = vm::requestInstall,
+                                        onOpenApp = vm::launchApp,
                                         onUpdateAll = vm::updateAllBatch,
                                         onCancelUpdateAll = vm::cancelAllPlanDownloads,
                                         onCancelDownload = vm::cancelDownload,
@@ -609,14 +610,30 @@ private fun ForkixRoot(
                         currency = state.currency,
                         inPlan = state.planItems.any { it.appId == app.id },
                         bookmarked = app.id in state.bookmarks,
-                        isInstalled = app.packageName in state.installedPackageNames,
-                        installedVersion = state.installedVersionsByPackage[app.packageName],
+                        isInstalled = state.installedMatches.any { it.app.id == app.id } ||
+                            app.packageName in state.installedPackageNames,
+                        installedVersion = state.installedMatches.firstOrNull { it.app.id == app.id }?.installedVersion
+                            ?: state.installedVersionsByPackage[app.packageName],
+                        hasUpdate = state.installedMatches.any { it.app.id == app.id && it.hasUpdate && !it.isPendingBuild },
+                        signatureMismatch = state.installedMatches.any { it.app.id == app.id && it.signatureMismatch },
+                        morpheLocalPatch = com.forkix.app.data.model.MorpheCatalog.isStoreMorpheFilterMatch(app) ||
+                            app.trustTier == com.forkix.app.data.model.TrustTier.UNOFFICIAL,
                         progress = state.downloadStates[app.id] ?: AppInstallProgress.Idle,
                         onBack = vm::closeDetail,
                         onToggleBookmark = { vm.toggleBookmark(app.id) },
                         onTogglePlan = { vm.togglePlan(app.id) },
                         onInstall = { vm.requestInstall(app) },
-                        onOpenApp = { vm.launchApp(app.packageName) },
+                        onOpenApp = {
+                            val devicePkg = state.installedMatches.firstOrNull { it.app.id == app.id }?.devicePackageName
+                                ?: app.packageName
+                            vm.launchApp(devicePkg)
+                        },
+                        onSwitchToForkix = { vm.requestInstall(app) },
+                        onIgnoreApp = {
+                            val devicePkg = state.installedMatches.firstOrNull { it.app.id == app.id }?.devicePackageName
+                                ?: app.packageName
+                            vm.ignoreOtherSourceApp(devicePkg)
+                        },
                         onUninstall = { vm.uninstallApp(app.packageName) },
                         onOpenAppInfo = { vm.openAppSettings(app.packageName) },
                         onCancelDownload = { vm.cancelDownload(app.id) },
@@ -1079,6 +1096,49 @@ private fun ForkixRoot(
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+
+    state.pendingSwitchApp?.let { app ->
+        AlertDialog(
+            onDismissRequest = vm::dismissSwitchToForkix,
+            containerColor = ForkixColors.BgSurface,
+            shape = RoundedCornerShape(ForkixDimens.CardRadius),
+            title = {
+                Text(
+                    "Cambiar a la versión de FORKIX",
+                    style = ForkixType.CardTitle,
+                    color = ForkixColors.InkPrimary,
+                )
+            },
+            text = {
+                val morphe = com.forkix.app.data.model.MorpheCatalog.isStoreMorpheFilterMatch(app) ||
+                    app.trustTier == com.forkix.app.data.model.TrustTier.UNOFFICIAL
+                Text(
+                    if (morphe) {
+                        "«${app.name.removeSuffix("*")}» está instalada desde otra fuente (por ejemplo Morphe Manager) y su firma o su paquete no coinciden con el catálogo. Puedes volver a parchearla desde Morphe Manager, o cambiar a la versión de FORKIX. Para cambiar hay que desinstalar la app actual y puedes perder sus datos."
+                    } else {
+                        "«${app.name.removeSuffix("*")}» está instalada desde otra fuente y su firma no coincide. Android no puede actualizarla encima. Hay que desinstalar la app actual y puedes perder sus datos. Después FORKIX instalará su versión."
+                    },
+                    style = ForkixType.BodySmall,
+                    color = ForkixColors.InkSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = vm::confirmSwitchToForkix) {
+                    Text("Desinstalar e instalar", style = ForkixType.Telemetry, color = ForkixColors.SignalOrange)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { vm.ignoreOtherSourceApp(app.packageName) }) {
+                        Text("Ignorar", style = ForkixType.Telemetry, color = ForkixColors.InkSecondary)
+                    }
+                    TextButton(onClick = vm::dismissSwitchToForkix) {
+                        Text("Cancelar", style = ForkixType.Telemetry, color = ForkixColors.InkSecondary)
+                    }
+                }
+            },
+        )
     }
 
     // Actionable Install / Update Error & Signature Conflict Dialog
