@@ -258,6 +258,7 @@ class CatalogRepository(
             },
             trustTier = tier,
             signingFingerprint = ov?.signingFingerprint.orEmpty(),
+            versionCode = 0L,
             savingsKey = ov?.savingsKey ?: DYNAMIC_AHORRO_KEYS[row.id],
             shortCode = ov?.shortCode ?: "",
             license = ov?.license ?: if (tier == TrustTier.UNOFFICIAL) "No oficial" else "FOSS / Pública",

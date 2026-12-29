@@ -1,5 +1,15 @@
 # Historial de cambios
 
+## 1.1.1 — FORKIX
+
+- Las apps instaladas fuera de FORKIX se actualizan cuando la firma coincide, aunque vengan de Play Store u otra tienda. Android pide confirmación si otra tienda es dueña de las actualizaciones.
+- Si la firma no coincide, la app queda como «Instalada desde otra fuente», sale del contador de actualizaciones, del widget y de las automáticas, y la ficha ofrece cambiar a la versión de FORKIX o ignorarla.
+- En YouTube Morphe y otras apps parcheadas, si la firma es la de Morphe Manager o el paquete es distinto, la ficha explica que se puede volver a parchear desde Morphe Manager o cambiar a la versión de FORKIX.
+- El botón de una app ya instalada dice Abrir, Actualizar o Cambiar a FORKIX. Ya no aparece Reinstalar por un formato distinto de versión.
+- Los errores de instalación se muestran en español: firma incompatible, espacio insuficiente, versión más vieja, cancelado o bloqueado por otra tienda.
+- Las huellas del catálogo pasan a ser el SHA-256 real del certificado. BlackBlockADS sigue firmado con clave debug; KlarityHD cambió de clave debug a la clave oficial de Perez Systems entre versiones.
+- Versión `1.1.1` (`versionCode` 18).
+
 ## 1.1.0 — FORKIX
 
 - Copia de seguridad y restauración de las apps instaladas desde FORKIX y de tus ajustes, con instalación en lote al recuperar.

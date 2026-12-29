@@ -439,13 +439,73 @@ class ApkDownloadManager(
                     if (!hashCheck.skipped && !hashCheck.matched) {
                         error("El SHA-256 del APK no coincide con el del catálogo.")
                     }
-                    val apkCert = SignatureVerifier.extractApkSha256(context, completedPart)
-                    val installedCert = if (app.packageName.isNotBlank()) {
-                        InstalledAppInspector.installedCertSha256(context, app.packageName)
-                    } else null
-                    val installedCheck = ApkIntegrity.verifyInstalledSignature(apkCert, installedCert)
+                    val apkCerts = SignatureVerifier.extractApkCerts(context, completedPart)
+                    val installedPkgForCerts = InstalledCatalogLookup.candidatePackages(app).firstOrNull { pkg ->
+                        InstalledAppInspector.installedCerts(context, pkg) != null
+                    }
+                    val installedCerts = installedPkgForCerts?.let {
+                        InstalledAppInspector.installedCerts(context, it)
+                    }
+                    val installedCheck = ApkIntegrity.verifyInstalledSignature(
+                        apkCurrent = apkCerts?.currentSha256.orEmpty(),
+                        installedCurrent = installedCerts?.currentSha256.orEmpty(),
+                        apkHistory = apkCerts?.historySha256.orEmpty(),
+                        installedHistory = installedCerts?.historySha256.orEmpty(),
+                    )
                     if (installedCheck.blocked) {
-                        error(installedCheck.reason)
+                        error(InstallFailureMessages.OTHER_SOURCE)
+                    }
+                    if (app.packageName.isNotBlank()) {
+                        val installedPkg = InstalledCatalogLookup.candidatePackages(app).firstOrNull { pkg ->
+                            runCatching {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    context.packageManager.getPackageInfo(
+                                        pkg,
+                                        android.content.pm.PackageManager.PackageInfoFlags.of(0),
+                                    )
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    context.packageManager.getPackageInfo(pkg, 0)
+                                }
+                                true
+                            }.getOrDefault(false)
+                        }
+                        if (installedPkg != null && installedPkg != app.packageName) {
+                            error(InstallFailureMessages.OTHER_SOURCE)
+                        }
+                    }
+                    val archiveInfo = SignatureVerifier.readArchive(context, completedPart)
+                    val apkCode = if (archiveInfo != null) {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                            archiveInfo.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            archiveInfo.versionCode.toLong()
+                        }
+                    } else {
+                        0L
+                    }
+                    if (app.packageName.isNotBlank() && apkCode > 0L) {
+                        val installedCode = runCatching {
+                            val pi = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                context.packageManager.getPackageInfo(
+                                    app.packageName,
+                                    android.content.pm.PackageManager.PackageInfoFlags.of(0),
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                context.packageManager.getPackageInfo(app.packageName, 0)
+                            }
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                                pi.longVersionCode
+                            } else {
+                                @Suppress("DEPRECATION")
+                                pi.versionCode.toLong()
+                            }
+                        }.getOrDefault(0L)
+                        if (installedCode > 0L && apkCode < installedCode) {
+                            error(InstallFailureMessages.DOWNGRADE)
+                        }
                     }
 
                     // Remove older cached APK versions for this appId once the new file is complete & verified.

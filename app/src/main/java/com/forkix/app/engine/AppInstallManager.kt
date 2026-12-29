@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -34,11 +35,8 @@ sealed interface InstallEvent {
         val statusCode: Int = PackageInstaller.STATUS_FAILURE,
     ) : InstallEvent {
         val isSignatureConflict: Boolean
-            get() = statusCode == PackageInstaller.STATUS_FAILURE_CONFLICT ||
-                message.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", ignoreCase = true) ||
-                message.contains("INSTALL_FAILED_VERSION_DOWNGRADE", ignoreCase = true) ||
-                message.contains("signatures do not match", ignoreCase = true) ||
-                message.contains("already exists", ignoreCase = true)
+            get() = InstallFailureMessages.isSignatureConflict(message, statusCode) ||
+                message.contains("INSTALL_FAILED_VERSION_DOWNGRADE", ignoreCase = true)
     }
 }
 
@@ -85,7 +83,15 @@ class InstallResultReceiver : BroadcastReceiver() {
                             context.startActivity(confirmIntent)
                         }.isSuccess
                     }
-                    if (!opened && confirmIntent != null) {
+                    if (opened) {
+                        InstallEvents.emit(
+                            InstallEvent.PendingUserAction(
+                                packageName = pkg,
+                                appId = appId,
+                                backgroundNotificationPosted = false,
+                            ),
+                        )
+                    } else if (confirmIntent != null) {
                         DownloadForegroundService.showReadyToInstallNotification(
                             context = context,
                             appId = appId.ifBlank { pkg },
@@ -100,7 +106,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                                 backgroundNotificationPosted = true,
                             ),
                         )
-                    } else if (!opened) {
+                    } else {
                         InstallEvents.emit(
                             InstallEvent.Failure(
                                 pkg,
@@ -131,37 +137,8 @@ class InstallResultReceiver : BroadcastReceiver() {
  * Supports single APKs, split bundles (XAPK / APKM / APKS / ZIP via Bundles), and optional
  * silent Shizuku installs with clean fallback to system PackageInstaller sessions.
  */
-internal fun localizedInstallFailure(raw: String, status: Int): String {
-    val low = raw.lowercase()
-    if (low.contains("install_failed_update_incompatible") ||
-        low.contains("signatures do not match") ||
-        status == PackageInstaller.STATUS_FAILURE_CONFLICT
-    ) {
-        return "La firma de la versión nueva no coincide con la app instalada. Desinstala la copia anterior y vuelve a instalar."
-    }
-    if (low.contains("install_failed_version_downgrade")) {
-        return "La versión descargada es anterior a la instalada."
-    }
-    if (raw.isNotBlank() && raw.any { it.code > 127 }) return raw
-    if (raw.isNotBlank() && !low.contains("install_failed") && !low.contains("signatures do not match")) {
-        return raw
-    }
-    return when (status) {
-        PackageInstaller.STATUS_FAILURE_CONFLICT ->
-            "Hay un conflicto de firma con la app instalada (Play Store u otro origen). Desinstala la copia anterior y vuelve a instalar."
-        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-            "Este APK no es compatible con tu versión de Android o la ABI del procesador. Prueba otra ABI en Ajustes."
-        PackageInstaller.STATUS_FAILURE_STORAGE ->
-            "No hay suficiente espacio libre para instalar."
-        PackageInstaller.STATUS_FAILURE_ABORTED ->
-            "La instalación se canceló."
-        else -> if (raw.isNotBlank()) {
-            "La instalación se canceló o falló."
-        } else {
-            "La instalación se canceló o falló ($status)"
-        }
-    }
-}
+internal fun localizedInstallFailure(raw: String, status: Int): String =
+    InstallFailureMessages.localize(raw, status)
 
 object AppInstallManager {
     const val EXTRA_APP_ID = "com.forkix.app.extra.APP_ID"
@@ -171,15 +148,45 @@ object AppInstallManager {
     fun isInstalledByThisStore(context: Context, packageName: String): Boolean {
         if (packageName.isBlank()) return false
         return runCatching {
-            val pm = context.packageManager
-            val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val source = installSource(context, packageName)
+            source.installerPackage == context.packageName ||
+                source.updateOwnerPackage == context.packageName
+        }.getOrDefault(false)
+    }
+
+    data class InstallSource(
+        val installerPackage: String?,
+        val updateOwnerPackage: String?,
+        val installed: Boolean,
+    )
+
+    fun installSource(context: Context, packageName: String): InstallSource {
+        if (packageName.isBlank()) return InstallSource(null, null, false)
+        val pm = context.packageManager
+        val installed = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, 0)
+            }
+            true
+        }.getOrDefault(false)
+        if (!installed) return InstallSource(null, null, false)
+        val installer = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 pm.getInstallSourceInfo(packageName).installingPackageName
             } else {
                 @Suppress("DEPRECATION")
                 pm.getInstallerPackageName(packageName)
             }
-            installer == context.packageName
-        }.getOrDefault(false)
+        }.getOrNull()
+        val owner = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { pm.getInstallSourceInfo(packageName).updateOwnerPackageName }.getOrNull()
+        } else {
+            null
+        }
+        return InstallSource(installer, owner, true)
     }
 
     /**
@@ -230,10 +237,19 @@ object AppInstallManager {
 
             val pi = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            val source = installSource(context, expectedPackage)
+            val isSelfUpdate = expectedPackage == context.packageName
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val selfOwned = isInstalledByThisStore(context, expectedPackage)
+                val silent = InstallUserActionPolicy.canRequestSilentUpdate(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    alreadyInstalled = source.installed,
+                    installerPackage = source.installerPackage,
+                    updateOwnerPackage = source.updateOwnerPackage,
+                    selfPackage = context.packageName,
+                    isSelfUpdate = isSelfUpdate,
+                )
                 params.setRequireUserAction(
-                    if (selfOwned) {
+                    if (silent) {
                         PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
                     } else {
                         PackageInstaller.SessionParams.USER_ACTION_REQUIRED
@@ -243,6 +259,7 @@ object AppInstallManager {
             if (expectedPackage.isNotBlank()) {
                 params.setAppPackageName(expectedPackage)
             }
+            runCatching { params.setInstallerPackageName(context.packageName) }
             params.setSize(parts.sumOf { it.length() })
 
             val sessionId = pi.createSession(params)

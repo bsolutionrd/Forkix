@@ -1,0 +1,83 @@
+package com.forkix.app.engine
+
+/**
+ * Mensajes en español para fallos de PackageInstaller.
+ * Los códigos coinciden con [android.content.pm.PackageInstaller] para poder probarlos en JVM.
+ */
+object InstallFailureMessages {
+    const val STATUS_FAILURE = 1
+    const val STATUS_FAILURE_BLOCKED = 2
+    const val STATUS_FAILURE_ABORTED = 3
+    const val STATUS_FAILURE_INVALID = 4
+    const val STATUS_FAILURE_CONFLICT = 5
+    const val STATUS_FAILURE_STORAGE = 6
+    const val STATUS_FAILURE_INCOMPATIBLE = 7
+    const val STATUS_FAILURE_TIMEOUT = 8
+
+    const val SIGNATURE_MISMATCH =
+        "La firma de la versión nueva no coincide con la app instalada. Android no permite actualizarla encima."
+    const val OTHER_SOURCE =
+        "Instalada desde otra fuente. Para usar la versión de FORKIX hay que desinstalar la actual; puedes perder sus datos."
+    const val DOWNGRADE =
+        "La versión descargada es anterior a la instalada."
+    const val STORAGE =
+        "No hay suficiente espacio libre para instalar."
+    const val ABORTED =
+        "La instalación se canceló."
+    const val BLOCKED =
+        "Otra tienda es dueña de las actualizaciones de esta app. Confirma el aviso de Android para continuar."
+    const val INCOMPATIBLE =
+        "Este APK no es compatible con tu versión de Android o la ABI del procesador. Prueba otra ABI en Ajustes."
+    const val INVALID =
+        "El APK no es válido o está incompleto."
+    const val GENERIC =
+        "La instalación se canceló o falló."
+
+    fun localize(raw: String, status: Int): String {
+        val low = raw.lowercase()
+        if (low.contains("install_failed_update_incompatible") ||
+            low.contains("signatures do not match") ||
+            low.contains("install_failed_shared_user_incompatible") ||
+            (status == STATUS_FAILURE_CONFLICT && (low.contains("signature") || low.contains("firma") || raw.isBlank()))
+        ) {
+            return SIGNATURE_MISMATCH
+        }
+        if (low.contains("install_failed_version_downgrade") || low.contains("downgrade")) {
+            return DOWNGRADE
+        }
+        if (low.contains("install_failed_insufficient_storage") || low.contains("enospc")) {
+            return STORAGE
+        }
+        if (low.contains("install_failed_aborted") || low.contains("user rejected") || low.contains("cancelled")) {
+            return ABORTED
+        }
+        if (low.contains("update ownership") ||
+            low.contains("installer of record") ||
+            low.contains("not the update owner") ||
+            status == STATUS_FAILURE_BLOCKED
+        ) {
+            return BLOCKED
+        }
+        if (raw.isNotBlank() && raw.any { it.code > 127 } && !low.contains("install_failed")) {
+            return raw
+        }
+        return when (status) {
+            STATUS_FAILURE_CONFLICT -> SIGNATURE_MISMATCH
+            STATUS_FAILURE_INCOMPATIBLE -> INCOMPATIBLE
+            STATUS_FAILURE_STORAGE -> STORAGE
+            STATUS_FAILURE_ABORTED -> ABORTED
+            STATUS_FAILURE_BLOCKED -> BLOCKED
+            STATUS_FAILURE_INVALID -> INVALID
+            else -> if (raw.isNotBlank() && !low.contains("install_failed")) raw else GENERIC
+        }
+    }
+
+    fun isSignatureConflict(raw: String, status: Int): Boolean {
+        val low = raw.lowercase()
+        return status == STATUS_FAILURE_CONFLICT ||
+            low.contains("install_failed_update_incompatible") ||
+            low.contains("signatures do not match") ||
+            low.contains("otra fuente") ||
+            low.contains("firma")
+    }
+}

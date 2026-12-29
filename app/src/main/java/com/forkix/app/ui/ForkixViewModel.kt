@@ -50,6 +50,7 @@ import com.forkix.app.engine.DownloadForegroundService
 import com.forkix.app.engine.InstallEvent
 import com.forkix.app.engine.InstallEvents
 import com.forkix.app.engine.InstalledAppMatch
+import com.forkix.app.engine.InstalledCatalogLookup
 import com.forkix.app.engine.SelfUpdateSupport
 import com.forkix.app.engine.ShizukuInstaller
 import com.forkix.app.engine.UpdateCheckWorker
@@ -210,6 +211,7 @@ data class ForkixUiState(
     val pendingApkCleanup: ApkCleanupPrompt? = null,
     val installIssuePrompt: InstallIssuePrompt? = null,
     val pendingAbiPick: AbiPickPrompt? = null,
+    val pendingSwitchApp: ForkixAppItem? = null,
     val leftoverApkCount: Int = 0,
     val sharedPlanPreview: List<ForkixAppItem>? = null,
     val selfUpdatePrompt: SelfUpdatePrompt? = null,
@@ -285,6 +287,10 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
     private var updateAllJob: Job? = null
     @Volatile
     private var lastLatestVersions: Map<String, String> = emptyMap()
+    @Volatile
+    private var lastLatestVersionCodes: Map<String, Long> = emptyMap()
+    @Volatile
+    private var awaitingSwitchInstall: ForkixAppItem? = null
 
     private data class NavAndModalState(
         val activeTab: MainTab = MainTab.HOME,
@@ -311,6 +317,8 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val pendingApkCleanup: ApkCleanupPrompt? = null,
         val installIssuePrompt: InstallIssuePrompt? = null,
         val pendingAbiPick: AbiPickPrompt? = null,
+        val pendingSwitchApp: ForkixAppItem? = null,
+        val signatureMismatchIds: Set<String> = emptySet(),
         val sharedPlanPreview: List<ForkixAppItem>? = null,
         val selfUpdatePrompt: SelfUpdatePrompt? = null,
         val selfUpdateChecking: Boolean = false,
@@ -607,6 +615,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             pendingApkCleanup = nav.pendingApkCleanup,
             installIssuePrompt = nav.installIssuePrompt,
             pendingAbiPick = nav.pendingAbiPick,
+            pendingSwitchApp = nav.pendingSwitchApp,
             leftoverApkCount = leftoverApks,
             sharedPlanPreview = nav.sharedPlanPreview,
             selfUpdatePrompt = nav.selfUpdatePrompt,
@@ -629,6 +638,22 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         syncCatalog()
         checkLaunchPrompts()
         prepareWhatsNewIfNeeded()
+        viewModelScope.launch {
+            downloader.states.collect { states ->
+                val mismatched = states.mapNotNull { (id, progress) ->
+                    val reason = (progress as? AppInstallProgress.Failed)?.reason.orEmpty()
+                    if (reason.contains("otra fuente", ignoreCase = true)) id else null
+                }
+                if (mismatched.isNotEmpty()) {
+                    val before = navState.value.signatureMismatchIds
+                    val after = before + mismatched
+                    if (after != before) {
+                        navState.update { it.copy(signatureMismatchIds = after) }
+                        refreshLocalDeviceState()
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             InstallEvents.events.collect { ev ->
                 when (ev) {
@@ -762,15 +787,30 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                 baseApps + repo.selfStoreFallbackItem()
             }
             val satisfied = prefs.getSatisfiedUpdates()
+            val discovered = navState.value.signatureMismatchIds
             val matches = com.forkix.app.engine.UpdateIgnorePolicy.filterMatches(
                 DeviceScannerEngine.matchInstalledCatalogApps(
                     context = getApplication(),
                     catalogApps = apps,
                     latestVersions = lastLatestVersions,
                     satisfiedUpdates = satisfied,
-                ),
+                    latestVersionCodes = lastLatestVersionCodes,
+                ).map { match ->
+                    if (match.app.id in discovered && !match.signatureMismatch) {
+                        match.copy(signatureMismatch = true, hasUpdate = false)
+                    } else {
+                        match
+                    }
+                },
                 prefs.getUpdateRules(),
             )
+            val pendingSwitch = awaitingSwitchInstall
+            val switchStillInstalled = pendingSwitch != null &&
+                InstalledCatalogLookup.candidatePackages(pendingSwitch).any { it in installedKeys }
+            if (pendingSwitch != null && !switchStillInstalled) {
+                awaitingSwitchInstall = null
+                requestInstall(pendingSwitch, skipPermissionCheck = true)
+            }
             val appsById = apps.associateBy { it.id }
             uiState.value.planItems.forEach { entity ->
                 val pkg = appsById[entity.appId]?.packageName
@@ -818,19 +858,29 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                 baseApps + repo.selfStoreFallbackItem()
             }
             val installedMap = DeviceScannerEngine.getInstalledPackagesMap(getApplication())
-            val installedAppIds = apps.filter { it.packageName in installedMap }.map { it.id }
+            val installedAppIds = apps.filter { app ->
+                com.forkix.app.engine.InstalledCatalogLookup.candidatePackages(app).any { it in installedMap }
+            }.map { it.id }
             val versions = repo.checkLatestVersions(installedAppIds)
             if (versions.isNotEmpty()) {
                 lastLatestVersions = versions
             }
             val satisfied = prefs.getSatisfiedUpdates()
+            val discovered = navState.value.signatureMismatchIds
             val matches = com.forkix.app.engine.UpdateIgnorePolicy.filterMatches(
                 DeviceScannerEngine.matchInstalledCatalogApps(
                     context = getApplication(),
                     catalogApps = apps,
                     latestVersions = versions.ifEmpty { lastLatestVersions },
                     satisfiedUpdates = satisfied,
-                ),
+                    latestVersionCodes = lastLatestVersionCodes,
+                ).map { match ->
+                    if (match.app.id in discovered && !match.signatureMismatch) {
+                        match.copy(signatureMismatch = true, hasUpdate = false)
+                    } else {
+                        match
+                    }
+                },
                 prefs.getUpdateRules(),
             )
             navState.update {
@@ -1359,11 +1409,23 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (!skipPermissionCheck && maybeWarnNewPermissions(app)) return
+        val matched = uiState.value.installedMatches.firstOrNull { it.app.id == app.id }
+        val stillInstalled = matched != null ||
+            (app.packageName.isNotBlank() && app.packageName in uiState.value.installedPackageNames)
+        val failedReason = (uiState.value.downloadStates[app.id] as? AppInstallProgress.Failed)?.reason.orEmpty()
+        if (stillInstalled && (matched?.signatureMismatch == true || failedReason.contains("otra fuente", ignoreCase = true))) {
+            if (failedReason.contains("otra fuente", ignoreCase = true)) {
+                navState.update { it.copy(signatureMismatchIds = it.signatureMismatchIds + app.id) }
+            }
+            navState.update { it.copy(pendingSwitchApp = app) }
+            return
+        }
         val matchedUpdate = uiState.value.installedMatches.firstOrNull {
             it.app.id == app.id && it.hasUpdate && !it.isPendingBuild
         }
         val targetVersion = matchedUpdate?.latestVersion.orEmpty()
-        val isAlreadyInstalled = (app.packageName.isNotBlank() && app.packageName in uiState.value.installedPackageNames) ||
+        val isAlreadyInstalled = matched != null ||
+            (app.packageName.isNotBlank() && app.packageName in uiState.value.installedPackageNames) ||
             matchedUpdate != null
         val isSelfStore = CatalogRepository.isSelfStoreId(app.id) ||
             app.packageName == CatalogRepository.FORKIX_PACKAGE
@@ -2316,6 +2378,27 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         navState.update { it.copy(restoreInstallOffer = emptyList()) }
         if (apps.isEmpty()) return
         viewModelScope.launch { installSequentially(apps) }
+    }
+
+    fun dismissSwitchToForkix() {
+        navState.update { it.copy(pendingSwitchApp = null) }
+    }
+
+    fun confirmSwitchToForkix() {
+        val app = navState.value.pendingSwitchApp ?: return
+        navState.update { it.copy(pendingSwitchApp = null) }
+        awaitingSwitchInstall = app
+        val devicePkg = uiState.value.installedMatches.firstOrNull { it.app.id == app.id }?.devicePackageName
+            ?: app.packageName
+        if (devicePkg.isNotBlank()) {
+            uninstallApp(devicePkg)
+            showToast("Desinstala la app actual. Al terminar, FORKIX instalará su versión.")
+        }
+    }
+
+    fun ignoreOtherSourceApp(packageName: String) {
+        navState.update { it.copy(pendingSwitchApp = null) }
+        freezeAppUpdates(packageName)
     }
 
     fun freezeAppUpdates(packageName: String) {

@@ -330,6 +330,7 @@ data class ForkixAppItem(
     val isRecommended: Boolean = false,
     val sourceLabel: String = "",
     val sha256: String = "",
+    val versionCode: Long = 0L,
 ) {
     val searchBlob: String by lazy(LazyThreadSafetyMode.NONE) {
         "$name $author $summary $packageName $replacesLabel $sourceLabel ${SearchMatcher.semanticTagsFor(this)}".lowercase()

@@ -28,6 +28,7 @@ object FdroidIndexParser {
         val sha256: String,
         val repoLabel: String,
         val downloadUrl: String,
+        val versionCode: Long = 0L,
     )
 
     data class ParsedIndex(
@@ -74,6 +75,7 @@ object FdroidIndexParser {
                 sha256 = hash,
                 repoLabel = repoLabel.ifBlank { repoName },
                 downloadUrl = if (apkName.isBlank()) "" else "$base/$apkName",
+                versionCode = latest["versionCode"]?.jsonPrimitive?.longOrNull ?: 0L,
             )
         }
         return ParsedIndex(repoName = repoName, fingerprint = fingerprint, apps = apps, format = "v1")
@@ -107,6 +109,7 @@ object FdroidIndexParser {
                 sha256 = sha,
                 repoLabel = repoLabel.ifBlank { repoName },
                 downloadUrl = if (apkName.isBlank()) "" else "$base/$apkName",
+                versionCode = versionCodeOf(latest),
             )
         }
         return ParsedIndex(repoName = repoName, fingerprint = fingerprint, apps = apps, format = "v2")
