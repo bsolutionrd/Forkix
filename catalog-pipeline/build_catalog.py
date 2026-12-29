@@ -71,7 +71,7 @@ ABI_SCORE = [
     ("x86_64", 20),
     ("x86", 10),
 ]
-REJECT_TOKENS = (".idsig", ".sha256", ".sig", ".asc", ".zip", "debug")
+REJECT_TOKENS = (".idsig", ".sha256", ".sig", ".asc", ".zip", ".ipa", "sha256sums", "debug")
 
 
 # ---------------------------------------------------------------------------
@@ -344,13 +344,25 @@ def version_sort_key(version: str) -> tuple:
     return (padded, stability, pre_nums)
 
 
+def is_ios_release_tag(tag: str) -> bool:
+    low = (tag or "").strip().lower()
+    return low.startswith("ios-") or low.startswith("ios_") or low == "ios"
+
+
+def is_android_apk_asset(name: str) -> bool:
+    low = (name or "").strip().lower()
+    if not low.endswith(".apk"):
+        return False
+    if any(token in low for token in REJECT_TOKENS):
+        return False
+    return True
+
+
 def pick_asset(assets: list[dict], keyword: str) -> dict | None:
     candidates = []
     for asset in assets:
-        name = (asset.get("name") or "").lower()
-        if not name.endswith(".apk"):
-            continue
-        if any(token in name for token in REJECT_TOKENS):
+        name = asset.get("name") or ""
+        if not is_android_apk_asset(name):
             continue
         candidates.append(asset)
     if not candidates:
@@ -483,6 +495,10 @@ class Resolver:
                 }
                 for a in data.get("assets") or []
             ]
+            # GitHub /releases/latest can point at an iPhone build. Keep scanning
+            # Android tags instead of treating the IPA release as the catalog source.
+            if is_ios_release_tag(tag) or pick_asset(assets, "") is None:
+                assets = []
         elif kind == "gitlab":
             encoded = repo.replace("/", "%2F")
             data = self.fetcher.json(
@@ -553,6 +569,8 @@ class Resolver:
             if rel.get("prerelease") and not include_prerelease:
                 continue
             rtag = rel.get("tag_name") or ""
+            if is_ios_release_tag(rtag):
+                continue
             if tag_prefix and not rtag.startswith(tag_prefix):
                 continue
             rassets = [
@@ -839,7 +857,7 @@ def write_plane(out: Path, apps: list[dict], extras: dict, sources: dict, failur
                         "a": [
                             {"n": asset["name"], "s": asset["size"], "u": asset["url"], "c": 0}
                             for asset in assets
-                            if (asset.get("name") or "").lower().endswith(".apk")
+                            if is_android_apk_asset(asset.get("name") or "")
                         ],
                     }
                 ],
@@ -985,6 +1003,28 @@ def self_test() -> int:
     ]
     assert pick_asset(tiktok_lite_assets, "tiktok-") is None
     assert pick_asset(tiktok_lite_assets, "tiktok_lite-") is not None
+    mixed_release_assets = [
+        {"name": "TodoConvierte-1.2.0.ipa", "size": 991331, "url": "ipa"},
+        {"name": "SHA256SUMS.txt", "size": 86, "url": "sums"},
+        {"name": "TodoConvierte-1.2.0.apk", "size": 65506561, "url": "apk"},
+        {"name": "KlarityHD-1.0.5.apk", "size": 3825973, "url": "klarity"},
+    ]
+    picked_todo = pick_asset(mixed_release_assets, "TodoConvierte")
+    assert picked_todo and picked_todo["name"] == "TodoConvierte-1.2.0.apk", picked_todo
+    picked_klarity = pick_asset(mixed_release_assets, "KlarityHD")
+    assert picked_klarity and picked_klarity["name"] == "KlarityHD-1.0.5.apk", picked_klarity
+    assert pick_asset(
+        [
+            {"name": "TodoConvierte-1.2.0.ipa", "size": 1, "url": "ipa"},
+            {"name": "SHA256SUMS.txt", "size": 1, "url": "sums"},
+        ],
+        "TodoConvierte",
+    ) is None
+    assert is_ios_release_tag("ios-v1.2.0")
+    assert is_ios_release_tag("IOS-v1.0.5")
+    assert not is_ios_release_tag("v1.2.0")
+    assert normalize_version("v1.2.0", "TodoConvierte-1.2.0.apk") == "1.2.0"
+    assert normalize_version("v1.0.5", "KlarityHD-1.0.5.apk") == "1.0.5"
     official = "https://perezsystems.com/blackblockads/"
     assert repo_url("direct", "", "com.blackblockads.app", official) == official
     assert repo_url("direct", "", "com.blackblockads.app") == ""

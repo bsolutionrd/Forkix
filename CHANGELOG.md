@@ -1,5 +1,13 @@
 # Historial de cambios
 
+## 1.0.15 — FORKIX
+
+- Se incorporan **TodoConvierte** y **KlarityHD** al catálogo y a la sección destacada **Apps de Perez Systems**, con sus logos oficiales.
+- TodoConvierte convierte fotos, PDF, audio y video en el teléfono, sin anuncios ni cuenta. FORKIX toma el APK de Android e ignora las compilaciones de iPhone.
+- KlarityHD prepara fotos y videos para publicarlos como estados de WhatsApp sin perder calidad.
+- El resolutor de GitHub elige siempre el APK de Android, ignora `.ipa`, las releases `ios-` y `SHA256SUMS.txt`, y muestra la versión y el tamaño reales.
+- Versión `1.0.15` (`versionCode` 16).
+
 ## 1.0.14 — FORKIX
 
 - FORKIX avisa con la app cerrada o en segundo plano cuando hay actualizaciones de apps instaladas, apps nuevas de Perez Systems y nuevas versiones de FORKIX.

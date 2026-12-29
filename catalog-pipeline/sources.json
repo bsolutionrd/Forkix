@@ -3503,6 +3503,23 @@
       }
     },
     {
+      "id": "klarityhd",
+      "name": "KlarityHD",
+      "package": "com.perezsystems.klarityhd",
+      "category": "media",
+      "author": "bsolutionrd",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/klarityhd.png",
+      "summary": "Prepara fotos y videos para publicarlos como estados de WhatsApp sin perder calidad.",
+      "license": "FOSS",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "bsolutionrd/KlarityHD",
+        "asset_keyword": "KlarityHD"
+      }
+    },
+    {
       "id": "klyx",
       "name": "Klyx",
       "package": "com.klyx",
@@ -7775,6 +7792,24 @@
         "repo": "X-Abhishek-X/Morphe-Automated-Build-Scripts",
         "asset_keyword": "tiktok-",
         "allow_pending": true
+      }
+    },
+    {
+      "id": "todoconvierte",
+      "name": "TodoConvierte",
+      "package": "com.todoconvierte.app",
+      "category": "utility",
+      "author": "bsolutionrd",
+      "icon": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/todoconvierte.png",
+      "summary": "Convertidor de archivos 100% offline para fotos, PDF, audio y video, sin anuncios ni cuenta.",
+      "license": "FOSS",
+      "trust": "VERIFIED_SOURCE",
+      "screenshots": [],
+      "source": {
+        "kind": "github",
+        "repo": "bsolutionrd/TodoConvierte",
+        "asset_keyword": "TodoConvierte",
+        "official_site": "https://todoconvierte.perezsystems.com"
       }
     },
     {

@@ -1847,6 +1847,25 @@
     "officialSite": "https://github.com/keymapperorg/KeyMapper"
   },
   {
+    "id": "klarityhd",
+    "name": "KlarityHD",
+    "description": "Prepara fotos y videos para publicarlos como estados de WhatsApp sin perder calidad.",
+    "icon": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/klarityhd.png",
+    "version": "1.0.5",
+    "latestVersion": "1.0.5",
+    "downloadUrl": "https://github.com/bsolutionrd/KlarityHD/releases/download/v1.0.5/KlarityHD-1.0.5.apk",
+    "repoUrl": "https://github.com/bsolutionrd/KlarityHD",
+    "githubRepo": "bsolutionrd/KlarityHD",
+    "releaseKeyword": "KlarityHD",
+    "packageName": "com.perezsystems.klarityhd",
+    "category": "media",
+    "platform": "Android",
+    "size": "3.6 MB",
+    "author": "bsolutionrd",
+    "screenshots": [],
+    "officialSite": "https://github.com/bsolutionrd/KlarityHD"
+  },
+  {
     "id": "kodi",
     "name": "Kodi",
     "description": "Open-source home theater & local media center",
@@ -4181,6 +4200,25 @@
       "https://play-lh.googleusercontent.com/-2_FsAtFpk05uGYOSFSWIuu6YWn_DP5ymFlP2GdNfX-NkKEA63l07JsYFZiMcGz7cLQ=w526-h296-rw"
     ],
     "officialSite": "https://github.com/X-Abhishek-X/Morphe-Automated-Build-Scripts"
+  },
+  {
+    "id": "todoconvierte",
+    "name": "TodoConvierte",
+    "description": "Convertidor de archivos 100% offline para fotos, PDF, audio y video, sin anuncios ni cuenta.",
+    "icon": "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/todoconvierte.png",
+    "version": "1.2.0",
+    "latestVersion": "1.2.0",
+    "downloadUrl": "https://github.com/bsolutionrd/TodoConvierte/releases/download/v1.2.0/TodoConvierte-1.2.0.apk",
+    "repoUrl": "https://todoconvierte.perezsystems.com",
+    "githubRepo": "bsolutionrd/TodoConvierte",
+    "releaseKeyword": "TodoConvierte",
+    "packageName": "com.todoconvierte.app",
+    "category": "utility",
+    "platform": "Android",
+    "size": "62.5 MB",
+    "author": "bsolutionrd",
+    "screenshots": [],
+    "officialSite": "https://todoconvierte.perezsystems.com"
   },
   {
     "id": "todovisor",

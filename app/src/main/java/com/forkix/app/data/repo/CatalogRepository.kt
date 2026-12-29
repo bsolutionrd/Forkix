@@ -733,7 +733,7 @@ class CatalogRepository(
                 resp.request.url.toString()
             }
             val tag = finalUrl.trimEnd('/').substringAfterLast('/', "")
-            if (tag.isBlank() || tag == "latest" || tag == "releases") return@runCatching null
+            if (tag.isBlank() || tag == "latest" || tag == "releases" || isIosReleaseTag(tag)) return@runCatching null
 
             val expReq = okhttp3.Request.Builder()
                 .url("https://github.com/$repo/releases/expanded_assets/$tag")
@@ -778,22 +778,32 @@ class CatalogRepository(
             val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
             val ghObj = json.decodeFromString<JsonObject>(ghText)
             val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
-            val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
-                val o = el.jsonObject
-                val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
-                CandidateAsset(n, s, u)
-            }.orEmpty()
-            val ranked = rankApkAssets(ghAssets, keyword, AbiChoice.AUTO, deviceAbis)
+            if (!isIosReleaseTag(tag)) {
+                val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                    val o = el.jsonObject
+                    val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                    val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                    val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                    CandidateAsset(n, s, u)
+                }.orEmpty()
+                val ranked = rankApkAssets(ghAssets, keyword, AbiChoice.AUTO, deviceAbis)
+                if (ranked.isNotEmpty()) {
+                    return ranked.map { best ->
+                        ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+                    }
+                }
+            }
+        }
+        // Un-ratelimited HTML fallback when GitHub API hits 403 rate limit or latest is pre-release
+        fetchGithubLatestByHtml(repo)?.let { (tag, assets) ->
+            val ranked = rankApkAssets(assets, keyword, AbiChoice.AUTO, deviceAbis)
             if (ranked.isNotEmpty()) {
                 return ranked.map { best ->
                     ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
                 }
             }
         }
-        // Un-ratelimited HTML fallback when GitHub API hits 403 rate limit or latest is pre-release
-        fetchGithubLatestByHtml(repo)?.let { (tag, assets) ->
+        resolveNewestGithubReleaseAssets(repo, keyword)?.let { (tag, assets) ->
             val ranked = rankApkAssets(assets, keyword, AbiChoice.AUTO, deviceAbis)
             if (ranked.isNotEmpty()) {
                 return ranked.map { best ->
@@ -885,15 +895,17 @@ class CatalogRepository(
                 val ghText = HttpClientProvider.fetchAbsoluteText("https://api.github.com/repos/$repo/releases/latest")
                 val ghObj = json.decodeFromString<JsonObject>(ghText)
                 val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
-                val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
-                    val o = el.jsonObject
-                    val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                    val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                    val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
-                    CandidateAsset(n, s, u)
-                }.orEmpty()
-                pickBestApkAsset(ghAssets, keyword, abiOverride)?.let { best ->
-                    return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+                if (!isIosReleaseTag(tag)) {
+                    val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
+                        val o = el.jsonObject
+                        val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                        val u = o["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                        val s = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                        CandidateAsset(n, s, u)
+                    }.orEmpty()
+                    pickBestApkAsset(ghAssets, keyword, abiOverride)?.let { best ->
+                        return ResolvedReleaseAsset(tag, best.name, best.url, best.size, best.abiLabel, "GitHub Releases")
+                    }
                 }
             }
         }
@@ -938,6 +950,7 @@ class CatalogRepository(
             val ghObj = relEl.jsonObject
             if (ghObj["draft"]?.jsonPrimitive?.booleanOrNull == true) continue
             val tag = ghObj["tag_name"]?.jsonPrimitive?.content ?: "latest"
+            if (isIosReleaseTag(tag)) continue
             val ghAssets = ghObj["assets"]?.jsonArray?.mapNotNull { el ->
                 val o = el.jsonObject
                 val n = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
@@ -1338,6 +1351,7 @@ class CatalogRepository(
             // Código abierto
             "obtainium", "aurora-store", "microG-re", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
             "plavia", "neblixvpn", "baterion", "todovisor", "blackblockads",
+            "todoconvierte", "klarityhd",
             // AI & Trending Gems
             "rikkahub", "imagetoolbox", "book-story", "capyreader", "mpvex", "streamyfin", "vivi-music", "kreate", "pixelplay",
             // Privacy extras
@@ -1629,14 +1643,7 @@ class CatalogRepository(
             abiPreference: AbiChoice,
             deviceAbis: List<String>,
         ): List<CandidateAsset> {
-            val apks = assets.filter { asset ->
-                val lower = asset.name.lowercase(Locale.ROOT)
-                lower.endsWith(".apk") &&
-                    !lower.contains("debug") &&
-                    !lower.contains(".idsig") &&
-                    !lower.contains(".sha256") &&
-                    !lower.contains(".sig")
-            }
+            val apks = assets.filter { asset -> isAndroidApkAsset(asset.name) }
             if (apks.isEmpty()) return emptyList()
 
             val kwFiltered = if (keyword.isNotBlank() && !keyword.equals("apk", ignoreCase = true) && !keyword.equals(".apk", ignoreCase = true)) {
@@ -1736,6 +1743,22 @@ class CatalogRepository(
                 (stem.length >= 4 && low.contains(kw)) ||
                 (normKw.length >= 4 && normAsset.contains(normKw)) ||
                 (normKw.length in 2..3 && Regex("""(?:^|[-_.])${Regex.escape(stem)}(?:[-_.]|$)""").containsMatchIn(low))
+        }
+
+        internal fun isIosReleaseTag(tag: String): Boolean {
+            val low = tag.trim().lowercase(Locale.ROOT)
+            return low.startsWith("ios-") || low.startsWith("ios_") || low == "ios"
+        }
+
+        internal fun isAndroidApkAsset(name: String): Boolean {
+            val lower = name.lowercase(Locale.ROOT)
+            return lower.endsWith(".apk") &&
+                !lower.endsWith(".ipa") &&
+                !lower.contains("debug") &&
+                !lower.contains(".idsig") &&
+                !lower.contains(".sha256") &&
+                !lower.contains("sha256sums") &&
+                !lower.contains(".sig")
         }
 
         internal fun extractAssetVersion(assetName: String, fallbackTag: String = ""): String {

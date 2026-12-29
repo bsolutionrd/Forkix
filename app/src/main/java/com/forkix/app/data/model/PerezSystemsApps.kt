@@ -11,6 +11,8 @@ object PerezSystemsApps {
         "baterion",
         "todovisor",
         "blackblockads",
+        "todoconvierte",
+        "klarityhd",
     )
 
     private val idSet: Set<String> = IDS.toSet()
