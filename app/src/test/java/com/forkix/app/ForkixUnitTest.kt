@@ -352,6 +352,8 @@ class ForkixUnitTest {
         assertTrue(parsed.any { it.id == "baterion" && it.packageName == "com.baterion.app" })
         assertTrue(parsed.any { it.id == "todovisor" && it.packageName == "com.todovisor" })
         assertTrue(parsed.any { it.id == "blackblockads" && it.packageName == "com.blackblockads.app" })
+        assertTrue(parsed.any { it.id == "todoconvierte" && it.packageName == "com.todoconvierte.app" })
+        assertTrue(parsed.any { it.id == "klarityhd" && it.packageName == "com.perezsystems.klarityhd" })
         assertEquals(
             "https://raw.githubusercontent.com/bsolutionrd/Plavia/main/docs/plavia-icon.png",
             parsed.first { it.id == "plavia" }.icon,
@@ -378,6 +380,25 @@ class ForkixUnitTest {
         assertEquals("https://perezsystems.com/blackblockads/", blackBlock.repoUrl)
         assertFalse(blackBlock.officialSite.contains("f-droid.org"))
         assertFalse(blackBlock.repoUrl.contains("f-droid.org"))
+        val todoConvierte = parsed.first { it.id == "todoconvierte" }
+        assertEquals(
+            "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/todoconvierte.png",
+            todoConvierte.icon,
+        )
+        assertEquals("https://todoconvierte.perezsystems.com", todoConvierte.officialSite)
+        assertTrue(todoConvierte.downloadUrl.endsWith(".apk"))
+        assertFalse(todoConvierte.downloadUrl.endsWith(".ipa"))
+        val klarity = parsed.first { it.id == "klarityhd" }
+        assertEquals(
+            "https://raw.githubusercontent.com/bsolutionrd/Forkix/main/assets/icons/klarityhd.png",
+            klarity.icon,
+        )
+        assertTrue(klarity.downloadUrl.endsWith(".apk"))
+        assertFalse(klarity.downloadUrl.contains("SHA256SUMS"))
+        assertEquals(
+            listOf("plavia", "neblixvpn", "baterion", "todovisor", "blackblockads", "todoconvierte", "klarityhd"),
+            com.forkix.app.data.model.PerezSystemsApps.IDS,
+        )
     }
 
     @Test
@@ -652,6 +673,26 @@ class ForkixUnitTest {
         )
         assertEquals("21.50.524", CatalogRepository.extractAssetVersion("youtube-experimental-morphe-v21.50.524-arm64-v8a.apk"))
         assertEquals("2.13.0-dev.1", CatalogRepository.extractAssetVersion("morphe-manager-2.13.0-dev.1.apk", "v2.13.0-dev.1"))
+
+        val mixedOwnAppAssets = listOf(
+            CatalogRepository.CandidateAsset("TodoConvierte-1.2.0.ipa", 991331L, "https://example.com/TodoConvierte-1.2.0.ipa"),
+            CatalogRepository.CandidateAsset("SHA256SUMS.txt", 86L, "https://example.com/SHA256SUMS.txt"),
+            CatalogRepository.CandidateAsset("TodoConvierte-1.2.0.apk", 65506561L, "https://example.com/TodoConvierte-1.2.0.apk"),
+            CatalogRepository.CandidateAsset("KlarityHD-1.0.5.apk", 3825973L, "https://example.com/KlarityHD-1.0.5.apk"),
+        )
+        assertEquals(
+            "TodoConvierte-1.2.0.apk",
+            CatalogRepository.selectBestApkAsset(mixedOwnAppAssets, "TodoConvierte", AbiChoice.AUTO, listOf("arm64-v8a"))?.name,
+        )
+        assertEquals(
+            "KlarityHD-1.0.5.apk",
+            CatalogRepository.selectBestApkAsset(mixedOwnAppAssets, "KlarityHD", AbiChoice.AUTO, listOf("arm64-v8a"))?.name,
+        )
+        assertTrue(CatalogRepository.isIosReleaseTag("ios-v1.2.0"))
+        assertFalse(CatalogRepository.isIosReleaseTag("v1.2.0"))
+        assertFalse(CatalogRepository.isAndroidApkAsset("TodoConvierte-1.2.0.ipa"))
+        assertFalse(CatalogRepository.isAndroidApkAsset("SHA256SUMS.txt"))
+        assertTrue(CatalogRepository.isAndroidApkAsset("TodoConvierte-1.2.0.apk"))
     }
 
     @Test
