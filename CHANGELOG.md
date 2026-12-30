@@ -1,5 +1,13 @@
 # Historial de cambios
 
+## 1.1.3 — FORKIX
+
+- El estado de cada ficha se calcula en vivo desde el teléfono. Si desinstalas una app, desaparece el aviso de «otra fuente» y el botón vuelve a Instalar.
+- Un fallo de instalación muestra su mensaje concreto y Reintentar. El aviso de otra fuente solo sale si esa app sigue instalada con otra firma, con el botón Cambiar a la versión de FORKIX y, en las apps Morphe, la opción de volver a parchear con Morphe Manager.
+- Si el paquete sigue en otro usuario o perfil (Carpeta segura, Dual Messenger), FORKIX lo detecta y explica cómo desinstalarlo para todos los usuarios.
+- Al reintentar, se reutiliza el APK ya descargado cuando el SHA-256 coincide, sin bajar otra vez archivos grandes como YouTube Morphe.
+- Versión `1.1.3` (`versionCode` 20).
+
 ## 1.1.2 — FORKIX
 
 - Las descargas de todas las apps (catálogo, Perez Systems, Morphe, F-Droid externo, lote, automáticas, historial y la propia FORKIX) usan un solo motor: hasta 4 conexiones por rangos, búfer grande, reanudación, SHA-256 durante la descarga y un máximo configurable de descargas simultáneas (2 por defecto).

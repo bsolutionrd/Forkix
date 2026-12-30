@@ -381,10 +381,38 @@ object DeviceScannerEngine {
         if (!installerPackage.isNullOrBlank() && installerPackage in STOCK_STORE_INSTALLERS) return true
         val sig = certSha256?.lowercase(Locale.ROOT)
         if (sig != null && sig in KNOWN_STOCK_PLAY_SIGNATURES) return true
-        if (pinnedSha256.isNotBlank() && sig != null && !sig.equals(pinnedSha256.trim(), ignoreCase = true)) {
-            return true
-        }
         return false
+    }
+
+    /**
+     * Paquete realmente instalado para esta ficha, ignorando la app de fábrica
+     * que el mod reemplaza (p. ej. YouTube de Play frente a YouTube Morphe).
+     */
+    fun liveInstalledPackage(context: Context, item: ForkixAppItem): String? {
+        val pm = context.packageManager
+        val allInfos = getInstalledPackagesInfo(context)
+            .filter { it.applicationInfo?.enabled != false }
+            .associateBy { it.packageName }
+        return InstalledCatalogLookup.candidatePackages(item).firstOrNull { pkg ->
+            val candidate = allInfos[pkg] ?: return@firstOrNull false
+            if (item.trustTier == TrustTier.UNOFFICIAL || pkg != item.packageName) {
+                val isSys = ((candidate.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+                val installer = getInstallerPkg(pm, pkg)
+                val cert = InstalledAppInspector.installedCertSha256(context, pkg)
+                    ?: getInstalledCertSha256(pm, pkg)
+                if (isStockAppCollisionForMod(
+                        trustTier = if (item.trustTier == TrustTier.UNOFFICIAL) item.trustTier else TrustTier.UNOFFICIAL,
+                        isSystemApp = isSys,
+                        installerPackage = installer,
+                        certSha256 = cert,
+                        pinnedSha256 = item.signingFingerprint,
+                    )
+                ) {
+                    return@firstOrNull false
+                }
+            }
+            true
+        }
     }
 
     @Suppress("DEPRECATION")

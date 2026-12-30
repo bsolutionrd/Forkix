@@ -204,6 +204,38 @@ class ApkDownloadManager(
         _states.update { it + (appId to state) }
     }
 
+    fun clearFailed(appId: String) {
+        if (appId.isBlank()) return
+        _states.update { current ->
+            if (current[appId] is AppInstallProgress.Failed) current + (appId to AppInstallProgress.Idle) else current
+        }
+    }
+
+    fun clearStaleInstallFailures(
+        catalogApps: List<ForkixAppItem>,
+        installedMatches: List<com.forkix.app.engine.InstalledAppMatch>,
+        otherUserPackages: Set<String>,
+    ) {
+        val matchesById = installedMatches.associateBy { it.app.id }
+        val appsById = catalogApps.associateBy { it.id }
+        _states.value.forEach { (appId, progress) ->
+            val failed = progress as? AppInstallProgress.Failed ?: return@forEach
+            val app = appsById[appId]
+            val match = matchesById[appId]
+            val installed = match != null
+            val mismatch = match?.signatureMismatch == true
+            val otherUser = app != null &&
+                InstalledCatalogLookup.candidatePackages(app).any { it in otherUserPackages }
+            if (CatalogInstallState.shouldClearFailed(
+                    CatalogInstallState.presence(installed, mismatch, otherUser),
+                    failed.reason,
+                )
+            ) {
+                clearFailed(appId)
+            }
+        }
+    }
+
     private fun updateStateByEvent(appId: String, pkg: String, state: AppInstallProgress) {
         val id = appId.ifBlank { pkgToAppId[pkg] } ?: return
         setState(id, state)
@@ -221,6 +253,32 @@ class ApkDownloadManager(
                 )
             }
             installWatchdogs.remove(appId)
+        }
+    }
+
+    private fun assertLiveInstallCompatible(app: ForkixAppItem, apkFile: File) {
+        val candidates = InstalledCatalogLookup.candidatePackages(app)
+        if (PackagePresence.anyCandidatePresentForOtherUser(context, candidates.filter { pkg ->
+                pkg == app.packageName || pkg.startsWith("app.morphe.") || pkg.startsWith("app.revanced.")
+            })
+        ) {
+            error(InstallFailureMessages.OTHER_USER)
+        }
+        val livePkg = DeviceScannerEngine.liveInstalledPackage(context, app)
+        if (livePkg.isNullOrBlank()) return
+        val apkCerts = SignatureVerifier.extractApkCerts(context, apkFile)
+        val installedCerts = InstalledAppInspector.installedCerts(context, livePkg)
+        val installedCheck = ApkIntegrity.verifyInstalledSignature(
+            apkCurrent = apkCerts?.currentSha256.orEmpty(),
+            installedCurrent = installedCerts?.currentSha256.orEmpty(),
+            apkHistory = apkCerts?.historySha256.orEmpty(),
+            installedHistory = installedCerts?.historySha256.orEmpty(),
+        )
+        if (installedCheck.blocked) {
+            error(InstallFailureMessages.OTHER_SOURCE)
+        }
+        if (app.packageName.isNotBlank() && livePkg != app.packageName) {
+            error(InstallFailureMessages.OTHER_SOURCE)
         }
     }
 
@@ -319,14 +377,24 @@ class ApkDownloadManager(
         val job = scope.launch {
             var partFile: File? = null
             try {
-                val cachedFile = if (!forceRedownload && preResolved == null) {
+                val cachedCandidate = if (!forceRedownload && preResolved == null) {
                     findCachedApk(
                         appId = app.id,
                         expectedVersion = targetVer,
                         expectedAbi = repo.abiPreference.id,
-                    )
+                    ) ?: findCachedApk(app.id)
                 } else {
                     null
+                }
+                val cachedFile = cachedCandidate?.takeIf { candidate ->
+                    val expected = app.sha256
+                    val actual = if (expected.isBlank()) "" else ApkIntegrity.sha256Hex(candidate)
+                    CachedApkReuse.canReuse(
+                        fileExists = candidate.exists(),
+                        fileLength = candidate.length(),
+                        expectedSha256 = expected,
+                        actualSha256 = actual,
+                    )
                 }
 
                 val finalApkFile: File
@@ -334,6 +402,7 @@ class ApkDownloadManager(
                 if (cachedFile != null && cachedFile.exists() && cachedFile.length() > 0L) {
                     finalApkFile = cachedFile
                     resolvedVersionTag = targetVer
+                    assertLiveInstallCompatible(app, cachedFile)
                 } else {
                     syncForegroundNotification(force = true)
                     var resolved = preResolved ?: repo.resolveBestApk(
@@ -453,41 +522,7 @@ class ApkDownloadManager(
                     if (!hashCheck.skipped && !hashCheck.matched) {
                         error("El SHA-256 del APK no coincide con el del catálogo.")
                     }
-                    val apkCerts = SignatureVerifier.extractApkCerts(context, completedPart)
-                    val installedPkgForCerts = InstalledCatalogLookup.candidatePackages(app).firstOrNull { pkg ->
-                        InstalledAppInspector.installedCerts(context, pkg) != null
-                    }
-                    val installedCerts = installedPkgForCerts?.let {
-                        InstalledAppInspector.installedCerts(context, it)
-                    }
-                    val installedCheck = ApkIntegrity.verifyInstalledSignature(
-                        apkCurrent = apkCerts?.currentSha256.orEmpty(),
-                        installedCurrent = installedCerts?.currentSha256.orEmpty(),
-                        apkHistory = apkCerts?.historySha256.orEmpty(),
-                        installedHistory = installedCerts?.historySha256.orEmpty(),
-                    )
-                    if (installedCheck.blocked) {
-                        error(InstallFailureMessages.OTHER_SOURCE)
-                    }
-                    if (app.packageName.isNotBlank()) {
-                        val installedPkg = InstalledCatalogLookup.candidatePackages(app).firstOrNull { pkg ->
-                            runCatching {
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                    context.packageManager.getPackageInfo(
-                                        pkg,
-                                        android.content.pm.PackageManager.PackageInfoFlags.of(0),
-                                    )
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    context.packageManager.getPackageInfo(pkg, 0)
-                                }
-                                true
-                            }.getOrDefault(false)
-                        }
-                        if (installedPkg != null && installedPkg != app.packageName) {
-                            error(InstallFailureMessages.OTHER_SOURCE)
-                        }
-                    }
+                    assertLiveInstallCompatible(app, completedPart)
                     val archiveInfo = SignatureVerifier.readArchive(context, completedPart)
                     val apkCode = if (archiveInfo != null) {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {

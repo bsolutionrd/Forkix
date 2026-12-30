@@ -423,5 +423,5 @@ object ApkHttpDownloader {
         }
     }
 
-    private const val USER_AGENT = "FORKIX/1.1.2"
+    private const val USER_AGENT = "FORKIX/1.1.3"
 }

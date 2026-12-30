@@ -32,6 +32,8 @@ object InstallFailureMessages {
         "El APK no es válido o está incompleto."
     const val GENERIC =
         "La instalación se canceló o falló."
+    const val OTHER_USER =
+        "Esta app sigue instalada para otro usuario o perfil (Carpeta segura, Dual Messenger u otro perfil de Android). Desinstálala para todos los usuarios: Ajustes → Aplicaciones → la app → menú ⋮ → Desinstalar para todos los usuarios. Luego vuelve a FORKIX e instala."
 
     fun localize(raw: String, status: Int): String {
         val low = raw.lowercase()
@@ -41,6 +43,9 @@ object InstallFailureMessages {
             (status == STATUS_FAILURE_CONFLICT && (low.contains("signature") || low.contains("firma") || raw.isBlank()))
         ) {
             return SIGNATURE_MISMATCH
+        }
+        if (isOtherUserConflict(raw)) {
+            return OTHER_USER
         }
         if (low.contains("install_failed_version_downgrade") || low.contains("downgrade")) {
             return DOWNGRADE
@@ -79,5 +84,16 @@ object InstallFailureMessages {
             low.contains("signatures do not match") ||
             low.contains("otra fuente") ||
             low.contains("firma")
+    }
+
+    fun isOtherUserConflict(raw: String): Boolean {
+        val low = raw.lowercase()
+        return low.contains("install_failed_already_exists") ||
+            low.contains("install_failed_duplicate_package") ||
+            low.contains("install_failed_user_restricted") ||
+            low.contains("installed for another user") ||
+            low.contains("otro usuario") ||
+            low.contains("otro perfil") ||
+            (low.contains("already exists") && low.contains("package"))
     }
 }
