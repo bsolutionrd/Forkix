@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Cuenta descargas de FORKIX desde v1.0.14 en adelante.
+"""Cuenta las descargas totales de FORKIX desde la primera versión.
 
-GitHub no permite poner download_count en cero. Las descargas anteriores
-a v1.0.14 fueron pruebas internas, así que el contador público suma solo
-los assets de releases con tag >= v1.0.14.
+Suma download_count de todos los assets APK de todas las releases
+publicadas del repositorio, sin filtrar por versión.
 """
 
 from __future__ import annotations
@@ -16,61 +15,30 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-BASELINE_TAG = "v1.0.14"
 REPO = "bsolutionrd/Forkix"
-LABEL = "Descargas desde v1.0.14"
+LABEL = "Descargas totales"
 COLOR = "00E599"
 
 
-def parse_version(tag: str) -> tuple[int, int, int] | None:
-    raw = tag.strip()
-    if raw.lower().startswith("v"):
-        raw = raw[1:]
-    parts = raw.split(".")
-    if len(parts) < 2:
-        return None
-    numbers: list[int] = []
-    for part in parts[:3]:
-        digits = ""
-        for char in part:
-            if char.isdigit():
-                digits += char
-            else:
-                break
-        if not digits:
-            return None
-        numbers.append(int(digits))
-    while len(numbers) < 3:
-        numbers.append(0)
-    return numbers[0], numbers[1], numbers[2]
-
-
-def is_counted_release(tag: str, baseline: str = BASELINE_TAG) -> bool:
-    current = parse_version(tag)
-    minimum = parse_version(baseline)
-    if current is None or minimum is None:
-        return False
-    return current >= minimum
+def is_apk_asset(asset: dict[str, Any]) -> bool:
+    name = str(asset.get("name") or "").strip().lower()
+    return name.endswith(".apk")
 
 
 def release_download_count(release: dict[str, Any]) -> int:
     total = 0
     for asset in release.get("assets") or []:
-        total += int(asset.get("download_count") or 0)
+        if is_apk_asset(asset):
+            total += int(asset.get("download_count") or 0)
     return total
 
 
-def count_downloads_since(
-    releases: list[dict[str, Any]],
-    baseline: str = BASELINE_TAG,
-) -> int:
+def count_total_downloads(releases: list[dict[str, Any]]) -> int:
     total = 0
     for release in releases:
         if release.get("draft"):
             continue
-        tag = str(release.get("tag_name") or "")
-        if is_counted_release(tag, baseline):
-            total += release_download_count(release)
+        total += release_download_count(release)
     return total
 
 
@@ -111,9 +79,8 @@ def fetch_releases(repo: str, token: str | None) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Cuenta descargas de FORKIX desde v1.0.14")
+    parser = argparse.ArgumentParser(description="Cuenta las descargas totales de APK de FORKIX")
     parser.add_argument("--repo", default=REPO)
-    parser.add_argument("--baseline", default=BASELINE_TAG)
     parser.add_argument("--out", default="web/downloads.json")
     parser.add_argument("--releases-json", help="Archivo local de releases para pruebas")
     args = parser.parse_args()
@@ -125,7 +92,7 @@ def main() -> int:
         token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
         releases = fetch_releases(args.repo, token)
 
-    count = count_downloads_since(releases, args.baseline)
+    count = count_total_downloads(releases)
     payload = shields_payload(count)
     out_dir = os.path.dirname(args.out)
     if out_dir:

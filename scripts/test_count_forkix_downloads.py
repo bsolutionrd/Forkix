@@ -1,44 +1,46 @@
 #!/usr/bin/env python3
 import unittest
 
-from count_forkix_downloads import count_downloads_since, is_counted_release, parse_version
+from count_forkix_downloads import count_total_downloads, is_apk_asset
 
 
 class CountForkixDownloadsTest(unittest.TestCase):
-    def test_parse_version_accepts_v_prefix(self):
-        self.assertEqual(parse_version("v1.0.14"), (1, 0, 14))
-        self.assertEqual(parse_version("1.0.14"), (1, 0, 14))
+    def test_apk_assets_are_detected_by_extension(self):
+        self.assertTrue(is_apk_asset({"name": "FORKIX-release.apk"}))
+        self.assertTrue(is_apk_asset({"name": "FORKIX-debug.APK"}))
+        self.assertFalse(is_apk_asset({"name": "notes.txt"}))
 
-    def test_counts_baseline_and_newer_tags_only(self):
-        self.assertFalse(is_counted_release("v1.0.13"))
-        self.assertTrue(is_counted_release("v1.0.14"))
-        self.assertTrue(is_counted_release("v1.0.15"))
-        self.assertTrue(is_counted_release("v1.1.0"))
-
-    def test_sums_asset_downloads_from_baseline(self):
+    def test_sums_all_apk_downloads_from_every_release(self):
         releases = [
             {
-                "tag_name": "v1.0.13",
+                "tag_name": "v1.0.8",
                 "draft": False,
-                "assets": [{"download_count": 5}, {"download_count": 3}],
+                "assets": [
+                    {"name": "FORKIX-release.apk", "download_count": 5},
+                    {"name": "FORKIX-debug.apk", "download_count": 3},
+                    {"name": "checksums.txt", "download_count": 9},
+                ],
             },
             {
                 "tag_name": "v1.0.14",
                 "draft": False,
-                "assets": [{"download_count": 2}, {"download_count": 1}],
+                "assets": [
+                    {"name": "FORKIX-release.apk", "download_count": 2},
+                    {"name": "FORKIX-debug.apk", "download_count": 1},
+                ],
             },
             {
-                "tag_name": "v1.0.15",
+                "tag_name": "v1.1.3",
                 "draft": False,
-                "assets": [{"download_count": 4}],
+                "assets": [{"name": "FORKIX-release.apk", "download_count": 4}],
             },
             {
-                "tag_name": "v1.0.16",
+                "tag_name": "v1.1.4",
                 "draft": True,
-                "assets": [{"download_count": 9}],
+                "assets": [{"name": "FORKIX-release.apk", "download_count": 9}],
             },
         ]
-        self.assertEqual(count_downloads_since(releases), 7)
+        self.assertEqual(count_total_downloads(releases), 15)
 
 
 if __name__ == "__main__":

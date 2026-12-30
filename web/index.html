@@ -305,6 +305,7 @@ footer{margin-top:110px;border-top:1px solid var(--line);padding:64px 0 40px;bac
         <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Gratis y de código abierto</span>
         <span class="chip mono">GPL-3.0</span>
         <span class="chip mono">Para Android</span>
+        <span class="chip mono" id="descargas-totales">Descargas totales</span>
       </div>
     </div>
 
@@ -471,7 +472,7 @@ footer{margin-top:110px;border-top:1px solid var(--line);padding:64px 0 40px;bac
     </div>
     <div class="note">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-      <span>Descarga FORKIX solo desde esta página o desde su <a href="https://github.com/bsolutionrd/Forkix/releases" style="color:var(--mint);text-decoration:underline">página oficial de Releases en GitHub</a>. Todas las versiones oficiales están firmadas con el mismo certificado de Perez Systems, así las actualizaciones se instalan encima sin problemas.</span>
+      <span>Descarga FORKIX solo desde esta página o desde su <a href="https://github.com/bsolutionrd/Forkix/releases" style="color:var(--mint);text-decoration:underline">página oficial de Releases en GitHub</a>. Todas las versiones oficiales están firmadas con el mismo certificado de Perez Systems, así las actualizaciones se instalan encima sin problemas. El contador de descargas totales suma todos los APK de todas las releases, desde la primera versión.</span>
     </div>
   </div>
 </section>
@@ -556,5 +557,15 @@ footer{margin-top:110px;border-top:1px solid var(--line);padding:64px 0 40px;bac
     </div>
   </div>
 </footer>
+<script>
+  fetch("downloads.json", { cache: "no-store" })
+    .then(function (response) { return response.ok ? response.json() : null; })
+    .then(function (data) {
+      var el = document.getElementById("descargas-totales");
+      if (!el || !data || !data.message) return;
+      el.textContent = (data.label || "Descargas totales") + ": " + data.message;
+    })
+    .catch(function () {});
+</script>
 </body>
 </html>
