@@ -102,6 +102,8 @@ import com.forkix.app.data.repo.ReceiptEngine
 import com.forkix.app.engine.AppInstallProgress
 import com.forkix.app.engine.AppUpdateAction
 import com.forkix.app.engine.AppUpdateActionResolver
+import com.forkix.app.engine.CatalogInstallState
+import com.forkix.app.engine.InstallFailureMessages
 import com.forkix.app.ui.components.ActionPillVariant
 import com.forkix.app.ui.components.AppIconWell
 import com.forkix.app.ui.components.IosAppActionPill
@@ -136,6 +138,7 @@ fun AppDetailScreen(
     installedVersion: String? = null,
     hasUpdate: Boolean = false,
     signatureMismatch: Boolean = false,
+    presentForOtherUser: Boolean = false,
     morpheLocalPatch: Boolean = false,
     progress: AppInstallProgress,
     onBack: () -> Unit,
@@ -176,6 +179,14 @@ fun AppDetailScreen(
     val detailBackdrop = rememberLayerBackdrop()
     val detailHaze = rememberHazeState()
 
+    val detailInstallUi = CatalogInstallState.resolveUi(
+        installedForCurrentUser = progress is AppInstallProgress.Installed || isInstalled,
+        hasUpdate = hasUpdate,
+        signatureMismatch = signatureMismatch,
+        presentForOtherUser = presentForOtherUser,
+        failedReason = (progress as? AppInstallProgress.Failed)?.reason,
+        readyToInstall = progress is AppInstallProgress.ReadyToInstall,
+    )
     val savings = ReceiptEngine.computeSavingsDetail(priceEntry, currency)
     val screenshots = remoteDetail?.screenshots?.takeIf { it.isNotEmpty() } ?: app.screenshots
     val fullDescription = remoteDetail?.description?.takeIf { it.isNotBlank() } ?: app.summary
@@ -330,13 +341,7 @@ fun AppDetailScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    val action = AppUpdateActionResolver.resolve(
-                                        installed = progress is AppInstallProgress.Installed || isInstalled,
-                                        hasUpdate = hasUpdate,
-                                        signatureMismatch = signatureMismatch,
-                                        failed = progress is AppInstallProgress.Failed,
-                                        readyToInstall = progress is AppInstallProgress.ReadyToInstall,
-                                    )
+                                    val action = detailInstallUi.action
                                     IosAppActionPill(
                                         label = when {
                                             progress is AppInstallProgress.Installing -> "..."
@@ -396,7 +401,7 @@ fun AppDetailScreen(
                     }
 
                     // Active download progress detail banner when downloading/verifying
-                    if (progress.isActiveDownload || progress is AppInstallProgress.Installing || progress is AppInstallProgress.Failed) {
+                    if (progress.isActiveDownload || progress is AppInstallProgress.Installing || detailInstallUi.showFailureBanner) {
                         Spacer(Modifier.height(14.dp))
                         when (progress) {
                             is AppInstallProgress.Resolving -> WavyDownloadBar(
@@ -426,7 +431,7 @@ fun AppDetailScreen(
                                 onCancel = null,
                             )
                             is AppInstallProgress.Failed -> {
-                                Row(
+                                if (detailInstallUi.showFailureBanner) Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
@@ -437,7 +442,7 @@ fun AppDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Text(
-                                        text = progress.reason,
+                                        text = detailInstallUi.failureMessage.ifBlank { progress.reason },
                                         color = ForkixColors.DangerLocked,
                                         fontSize = 13.sp,
                                         modifier = Modifier.weight(1f),
@@ -802,7 +807,7 @@ fun AppDetailScreen(
                         TextButton(onClick = onToggleWish) { Text(if (bookmarked) "Quitar de deseos" else "Agregar a deseos") }
                         TextButton(onClick = onOpenHistory) { Text("Versiones") }
                     }
-                    if (signatureMismatch) {
+                    if (detailInstallUi.showOtherSourceBanner) {
                         Text(
                             text = if (morpheLocalPatch) {
                                 "Instalada desde otra fuente. Esta copia de Morphe está firmada con la clave local de Morphe Manager, distinta de la del catálogo de FORKIX. Puedes actualizarla volviendo a parchear desde Morphe Manager, o cambiar a la versión de FORKIX. Para cambiar hay que desinstalar la actual y puedes perder sus datos."
@@ -814,11 +819,19 @@ fun AppDetailScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                     }
+                    if (detailInstallUi.showOtherUserBanner) {
+                        Text(
+                            text = InstallFailureMessages.OTHER_USER,
+                            color = ForkixColors.SignalOrange,
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onFreezeUpdates) { Text("Congelar versión") }
                         TextButton(onClick = onSkipVersion) { Text("Saltar esta versión") }
                     }
-                    if (signatureMismatch) {
+                    if (detailInstallUi.showOtherSourceBanner) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = onSwitchToForkix) { Text("Cambiar a la versión de FORKIX") }
                             TextButton(onClick = onIgnoreApp) { Text("Ignorar esta app") }
@@ -892,13 +905,7 @@ fun AppDetailScreen(
                             scaleY = miniScale
                         },
                 ) {
-                    val stickyAction = AppUpdateActionResolver.resolve(
-                        installed = progress is AppInstallProgress.Installed || isInstalled,
-                        hasUpdate = hasUpdate,
-                        signatureMismatch = signatureMismatch,
-                        failed = progress is AppInstallProgress.Failed,
-                        readyToInstall = progress is AppInstallProgress.ReadyToInstall,
-                    )
+                    val stickyAction = detailInstallUi.action
                     IosAppActionPill(
                         label = when {
                             progress is AppInstallProgress.Installing -> "..."

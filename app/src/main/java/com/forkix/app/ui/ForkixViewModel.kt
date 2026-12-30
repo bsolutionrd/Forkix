@@ -44,6 +44,7 @@ import com.forkix.app.data.repo.ReceiptResult
 import com.forkix.app.engine.ApkDownloadManager
 import com.forkix.app.engine.AppInstallManager
 import com.forkix.app.engine.AppInstallProgress
+import com.forkix.app.engine.CatalogInstallState
 import com.forkix.app.engine.DeviceScanReport
 import com.forkix.app.engine.DeviceScannerEngine
 import com.forkix.app.engine.DownloadForegroundService
@@ -171,6 +172,7 @@ data class ForkixUiState(
     val installedMatches: List<InstalledAppMatch> = emptyList(),
     val installedPackageNames: Set<String> = emptySet(),
     val installedVersionsByPackage: Map<String, String> = emptyMap(),
+    val otherUserPackageNames: Set<String> = emptySet(),
     val downloadStates: Map<String, AppInstallProgress> = emptyMap(),
     val currency: String = "INR",
     val languageTag: String = "es",
@@ -319,7 +321,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val installIssuePrompt: InstallIssuePrompt? = null,
         val pendingAbiPick: AbiPickPrompt? = null,
         val pendingSwitchApp: ForkixAppItem? = null,
-        val signatureMismatchIds: Set<String> = emptySet(),
+        val otherUserPackageNames: Set<String> = emptySet(),
         val sharedPlanPreview: List<ForkixAppItem>? = null,
         val selfUpdatePrompt: SelfUpdatePrompt? = null,
         val selfUpdateChecking: Boolean = false,
@@ -554,6 +556,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             installedMatches = nav.installedMatches,
             installedPackageNames = nav.installedPackageNames,
             installedVersionsByPackage = nav.installedVersionsByPackage,
+            otherUserPackageNames = nav.otherUserPackageNames,
             downloadStates = dlStates,
             currency = pref.currency,
             languageTag = pref.languageTag,
@@ -646,17 +649,13 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         prepareWhatsNewIfNeeded()
         viewModelScope.launch {
             downloader.states.collect { states ->
-                val mismatched = states.mapNotNull { (id, progress) ->
+                val needsLiveReconcile = states.values.any { progress ->
                     val reason = (progress as? AppInstallProgress.Failed)?.reason.orEmpty()
-                    if (reason.contains("otra fuente", ignoreCase = true)) id else null
+                    CatalogInstallState.isOtherSourceFailure(reason) ||
+                        CatalogInstallState.isOtherUserFailure(reason)
                 }
-                if (mismatched.isNotEmpty()) {
-                    val before = navState.value.signatureMismatchIds
-                    val after = before + mismatched
-                    if (after != before) {
-                        navState.update { it.copy(signatureMismatchIds = after) }
-                        refreshLocalDeviceState()
-                    }
+                if (needsLiveReconcile) {
+                    refreshLocalDeviceState()
                 }
             }
         }
@@ -729,6 +728,18 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                         } else {
                             false
                         }
+                        val livePkg = app?.let {
+                            DeviceScannerEngine.liveInstalledPackage(getApplication(), it)
+                        }
+                        val otherUser = app != null && livePkg.isNullOrBlank() &&
+                            InstalledCatalogLookup.candidatePackages(app).any {
+                                com.forkix.app.engine.PackagePresence.presentForOtherUser(getApplication(), it)
+                            }
+                        val message = if (otherUser || CatalogInstallState.isOtherUserFailure(ev.message)) {
+                            com.forkix.app.engine.InstallFailureMessages.OTHER_USER
+                        } else {
+                            ev.message
+                        }
                         navState.update {
                             it.copy(
                                 installIssuePrompt = InstallIssuePrompt(
@@ -741,12 +752,13 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                                         else -> app?.name?.removeSuffix("*") ?: pkg.ifBlank { evAppId.ifBlank { "App" } }
                                     },
                                     packageName = pkg.ifBlank { app?.packageName.orEmpty() },
-                                    message = ev.message,
-                                    isSignatureConflict = ev.isSignatureConflict,
+                                    message = message,
+                                    isSignatureConflict = ev.isSignatureConflict && livePkg != null && !otherUser,
                                     hasCachedApk = cached,
                                 ),
                             )
                         }
+                        refreshLocalDeviceState()
                     }
                 }
             }
@@ -793,7 +805,6 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                 baseApps + repo.selfStoreFallbackItem()
             }
             val satisfied = prefs.getSatisfiedUpdates()
-            val discovered = navState.value.signatureMismatchIds
             val matches = com.forkix.app.engine.UpdateIgnorePolicy.filterMatches(
                 DeviceScannerEngine.matchInstalledCatalogApps(
                     context = getApplication(),
@@ -801,15 +812,17 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                     latestVersions = lastLatestVersions,
                     satisfiedUpdates = satisfied,
                     latestVersionCodes = lastLatestVersionCodes,
-                ).map { match ->
-                    if (match.app.id in discovered && !match.signatureMismatch) {
-                        match.copy(signatureMismatch = true, hasUpdate = false)
-                    } else {
-                        match
-                    }
-                },
+                ),
                 prefs.getUpdateRules(),
             )
+            val otherUserPackages = apps.flatMap { InstalledCatalogLookup.candidatePackages(it) }
+                .distinct()
+                .filter { pkg ->
+                    pkg !in installedKeys &&
+                        com.forkix.app.engine.PackagePresence.presentForOtherUser(getApplication(), pkg)
+                }
+                .toSet()
+            downloader.clearStaleInstallFailures(apps, matches, otherUserPackages)
             val pendingSwitch = awaitingSwitchInstall
             val switchStillInstalled = pendingSwitch != null &&
                 InstalledCatalogLookup.candidatePackages(pendingSwitch).any { it in installedKeys }
@@ -829,9 +842,14 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                     installedPackageNames = installedKeys,
                     installedVersionsByPackage = installedMap,
                     installedMatches = matches,
+                    otherUserPackageNames = otherUserPackages,
                 )
             }
         }
+    }
+
+    fun onPackageInventoryChanged() {
+        refreshLocalDeviceState()
     }
 
     fun syncCatalog() {
@@ -872,7 +890,6 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                 lastLatestVersions = versions
             }
             val satisfied = prefs.getSatisfiedUpdates()
-            val discovered = navState.value.signatureMismatchIds
             val matches = com.forkix.app.engine.UpdateIgnorePolicy.filterMatches(
                 DeviceScannerEngine.matchInstalledCatalogApps(
                     context = getApplication(),
@@ -880,20 +897,23 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                     latestVersions = versions.ifEmpty { lastLatestVersions },
                     satisfiedUpdates = satisfied,
                     latestVersionCodes = lastLatestVersionCodes,
-                ).map { match ->
-                    if (match.app.id in discovered && !match.signatureMismatch) {
-                        match.copy(signatureMismatch = true, hasUpdate = false)
-                    } else {
-                        match
-                    }
-                },
+                ),
                 prefs.getUpdateRules(),
             )
+            val otherUserPackages = apps.flatMap { InstalledCatalogLookup.candidatePackages(it) }
+                .distinct()
+                .filter { pkg ->
+                    pkg !in installedMap.keys &&
+                        com.forkix.app.engine.PackagePresence.presentForOtherUser(getApplication(), pkg)
+                }
+                .toSet()
+            downloader.clearStaleInstallFailures(apps, matches, otherUserPackages)
             navState.update {
                 it.copy(
                     installedMatches = matches,
                     installedPackageNames = installedMap.keys,
                     installedVersionsByPackage = installedMap,
+                    otherUserPackageNames = otherUserPackages,
                 )
             }
         }
@@ -1431,13 +1451,19 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (!skipPermissionCheck && maybeWarnNewPermissions(app)) return
         val matched = uiState.value.installedMatches.firstOrNull { it.app.id == app.id }
-        val stillInstalled = matched != null ||
-            (app.packageName.isNotBlank() && app.packageName in uiState.value.installedPackageNames)
-        val failedReason = (uiState.value.downloadStates[app.id] as? AppInstallProgress.Failed)?.reason.orEmpty()
-        if (stillInstalled && (matched?.signatureMismatch == true || failedReason.contains("otra fuente", ignoreCase = true))) {
-            if (failedReason.contains("otra fuente", ignoreCase = true)) {
-                navState.update { it.copy(signatureMismatchIds = it.signatureMismatchIds + app.id) }
+        val liveInstalled = matched != null ||
+            com.forkix.app.engine.PackagePresence.installedForCurrentUser(getApplication(), app.packageName)
+        val liveOtherUser = InstalledCatalogLookup.candidatePackages(app)
+            .filter { pkg -> pkg == app.packageName || pkg.startsWith("app.morphe.") || pkg.startsWith("app.revanced.") }
+            .any { pkg ->
+                pkg in uiState.value.otherUserPackageNames ||
+                    com.forkix.app.engine.PackagePresence.presentForOtherUser(getApplication(), pkg)
             }
+        if (!liveInstalled && liveOtherUser) {
+            showToast(com.forkix.app.engine.InstallFailureMessages.OTHER_USER)
+            return
+        }
+        if (liveInstalled && matched?.signatureMismatch == true) {
             navState.update { it.copy(pendingSwitchApp = app) }
             return
         }

@@ -242,6 +242,33 @@ class MainActivity : ComponentActivity() {
         vm.handleDeepLink(intent)
     }
 
+    private val packageInventoryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            vm.onPackageInventoryChanged()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(packageInventoryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(packageInventoryReceiver, filter)
+        }
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(packageInventoryReceiver) }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         com.forkix.app.engine.AppVisibility.inForeground = true
@@ -618,6 +645,11 @@ private fun ForkixRoot(
                             ?: state.installedVersionsByPackage[app.packageName],
                         hasUpdate = state.installedMatches.any { it.app.id == app.id && it.hasUpdate && !it.isPendingBuild },
                         signatureMismatch = state.installedMatches.any { it.app.id == app.id && it.signatureMismatch },
+                        presentForOtherUser = com.forkix.app.engine.InstalledCatalogLookup.candidatePackages(app)
+                            .filter { pkg ->
+                                pkg == app.packageName || pkg.startsWith("app.morphe.") || pkg.startsWith("app.revanced.")
+                            }
+                            .any { it in state.otherUserPackageNames },
                         morpheLocalPatch = com.forkix.app.data.model.MorpheCatalog.isStoreMorpheFilterMatch(app) ||
                             app.trustTier == com.forkix.app.data.model.TrustTier.UNOFFICIAL,
                         progress = state.downloadStates[app.id] ?: AppInstallProgress.Idle,

@@ -36,7 +36,7 @@ object AppUpdateActionResolver {
         AppUpdateAction.INSTALL -> "Instalar"
         AppUpdateAction.OPEN -> "Abrir"
         AppUpdateAction.UPDATE -> "Actualizar"
-        AppUpdateAction.SWITCH_TO_FORKIX -> "Cambiar a FORKIX"
+        AppUpdateAction.SWITCH_TO_FORKIX -> "Cambiar a la versión de FORKIX"
         AppUpdateAction.RETRY -> "Reintentar"
         AppUpdateAction.INSTALL_CACHED -> "Instalar"
         AppUpdateAction.BUILDING -> "Compilando"
