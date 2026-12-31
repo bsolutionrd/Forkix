@@ -226,6 +226,7 @@ data class ForkixUiState(
     val isSyncing: Boolean = false,
     val syncStatusText: String = "Catálogo local listo",
     val toastMessage: String? = null,
+    val toastCopyText: String? = null,
     val autoUpdatesChargingOnly: Boolean = false,
     val catalogOffline: Boolean = false,
     val ratings: Map<String, com.forkix.app.data.reviews.ReviewsClient.RatingSummary> = emptyMap(),
@@ -335,6 +336,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val installedPackageNames: Set<String> = emptySet(),
         val installedVersionsByPackage: Map<String, String> = emptyMap(),
         val toastMessage: String? = null,
+        val toastCopyText: String? = null,
         val catalogOffline: Boolean = false,
         val ratings: Map<String, com.forkix.app.data.reviews.ReviewsClient.RatingSummary> = emptyMap(),
         val privacyGrades: Map<String, String> = emptyMap(),
@@ -636,6 +638,7 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
             isSyncing = nav.isSyncing,
             syncStatusText = nav.syncStatusText,
             toastMessage = nav.toastMessage,
+            toastCopyText = nav.toastCopyText,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ForkixUiState())
 
@@ -738,8 +741,12 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                         val message = if (otherUser || CatalogInstallState.isOtherUserFailure(ev.message)) {
                             com.forkix.app.engine.InstallFailureMessages.OTHER_USER
                         } else {
-                            ev.message
+                            ev.message.ifBlank { com.forkix.app.engine.InstallFailureMessages.GENERIC }
                         }
+                        val technical = ev.technicalDetail.ifBlank {
+                            "código ${ev.statusCode}"
+                        }
+                        showToast(message, copyText = technical)
                         navState.update {
                             it.copy(
                                 installIssuePrompt = InstallIssuePrompt(
@@ -752,8 +759,9 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                                         else -> app?.name?.removeSuffix("*") ?: pkg.ifBlank { evAppId.ifBlank { "App" } }
                                     },
                                     packageName = pkg.ifBlank { app?.packageName.orEmpty() },
-                                    message = message,
-                                    isSignatureConflict = ev.isSignatureConflict && livePkg != null && !otherUser,
+                                    message = if (technical.isNotBlank()) "$message\n$technical" else message,
+                                    isSignatureConflict = ev.isSignatureConflict && livePkg != null && !otherUser &&
+                                        !com.forkix.app.engine.InstallFailureMessages.isPackageMismatch(ev.message),
                                     hasCachedApk = cached,
                                 ),
                             )
@@ -1825,12 +1833,12 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         restoreBackupJson(raw)
     }
 
-    fun showToast(msg: String) {
-        navState.update { it.copy(toastMessage = msg) }
+    fun showToast(msg: String, copyText: String? = null) {
+        navState.update { it.copy(toastMessage = msg, toastCopyText = copyText) }
     }
 
     fun clearToast() {
-        navState.update { it.copy(toastMessage = null) }
+        navState.update { it.copy(toastMessage = null, toastCopyText = null) }
     }
 
     fun openVirusTotal(app: ForkixAppItem) {

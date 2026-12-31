@@ -21,6 +21,7 @@ class ForkixApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        com.forkix.app.engine.InstallDiagnostics.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             UpdateCheckWorker.scheduleAndKickoff(this@ForkixApp, replacePeriodic = true)
         }

@@ -1358,7 +1358,7 @@ class CatalogRepository(
             "amaze-file-manager", "material-files", "sd-maid-se", "fossify-gallery", "localsend", "syncthing-android",
             "rustdesk", "gadgetbridge", "feeder", "readyou", "vlc",
             // Código abierto
-            "obtainium", "aurora-store", "microG-re", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
+            "obtainium", "aurora-store", "microG-re", "microG-re-legacy", "morphe", "droid-ify", "neo-store", "accrescent", "shizuku", "upm",
             "plavia", "neblixvpn", "baterion", "todovisor", "blackblockads",
             "todoconvierte", "klarityhd",
             // AI & Trending Gems
@@ -1718,6 +1718,11 @@ class CatalogRepository(
                             abiLabel = if (hasArm64) "arm64-v8a" else if (hasArmV7) "armeabi-v7a" else if (hasX86_64) "x86_64" else "other-abi"
                         }
                     }
+                }
+                if ("noicon" in lower) {
+                    score -= 25
+                } else if (Regex("""(?:^|[-_.])icon(?:[-_.]|$)""").containsMatchIn(lower)) {
+                    score += 10
                 }
                 asset.copy(abiLabel = abiLabel) to score
             }

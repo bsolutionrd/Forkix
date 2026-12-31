@@ -1,5 +1,16 @@
 # Historial de cambios
 
+## 1.1.5 — FORKIX
+
+- MicroG-RE queda en dos fichas: **MicroG-RE (Morphe)** (`app.morphe.android.gms`, serie 8.x) y **MicroG-RE (legado)** (`app.revanced.android.gms`, última 7.x). La 8.x ya no se ofrece como actualización de la app vieja.
+- YouTube Morphe y YT Music Morphe actuales piden MicroG 8.0 con el paquete nuevo. La ficha de legado explica que hay que instalar MicroG-RE (Morphe) y que la vieja se puede desinstalar después de actualizar YouTube Morphe.
+- El catálogo publica el APK universal con icono; en el teléfono se elige la ABI correcta y no la variante `-noicon` por defecto.
+- El pipeline lee el paquete real de cada APK y no publica la entrada si no coincide con el `packageName` del catálogo.
+- Antes de instalar, FORKIX lee el paquete y el versionCode del APK. Si no coincide, no crea la sesión, muestra el error en español y marca la ficha.
+- Cualquier resultado de PackageInstaller que no sea éxito aparece en la fila y en el aviso, con el detalle técnico copiable. El botón ya no vuelve en silencio a Actualizar.
+- Ajustes > Herramientas > Registro de instalaciones guarda las últimas 50 entradas y permite copiarlas o compartirlas.
+- Versión `1.1.5` (`versionCode` 22).
+
 ## 1.1.4 — FORKIX
 
 - Tras cancelar el diálogo de Android, el siguiente toque en Actualizar abandona la sesión anterior, crea una sesión nueva y vuelve a mostrar el diálogo.

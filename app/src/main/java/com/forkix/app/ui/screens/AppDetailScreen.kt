@@ -457,7 +457,10 @@ fun AppDetailScreen(
                                             .background(Color.White.copy(alpha = 0.12f))
                                             .clickable {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                cm?.setPrimaryClip(ClipData.newPlainText("Error", progress.reason))
+                                                val detail = listOf(progress.reason, progress.technicalDetail)
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString("\n")
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Error", detail))
                                                 onToast("Detalles del error copiados")
                                             }
                                             .padding(horizontal = 10.dp, vertical = 5.dp),

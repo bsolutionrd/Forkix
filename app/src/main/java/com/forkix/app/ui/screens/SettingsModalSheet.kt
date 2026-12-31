@@ -101,6 +101,7 @@ private enum class SettingsSubRoute {
     CURRENCY,
     THEME,
     ABI,
+    INSTALL_LOG,
 }
 
 private fun themeLabelFor(style: AppThemeStyle, str: ForkixStrings): String = when (style) {
@@ -162,6 +163,7 @@ fun SettingsModalSheet(
         SettingsSubRoute.CURRENCY -> str.currencyLabel
         SettingsSubRoute.THEME -> str.themeLabel
         SettingsSubRoute.ABI -> str.abiPreferenceLabel
+        SettingsSubRoute.INSTALL_LOG -> "Registro de instalaciones"
     }
 
     IosExpandableSheetOverlay(
@@ -469,6 +471,21 @@ fun SettingsModalSheet(
                             Spacer(Modifier.height(22.dp))
                         }
 
+                        item("sec_tools") {
+                            IosSectionTitle(str.toolsTab)
+                            IosGroupedCard {
+                                IosGroupedNavigationRow(
+                                    title = "Registro de instalaciones",
+                                    valueText = "Últimas 50",
+                                    icon = Icons.Rounded.Memory,
+                                    iconBg = Color(0xFF8E8E93),
+                                    showDivider = false,
+                                    onClick = { subRoute = SettingsSubRoute.INSTALL_LOG },
+                                )
+                            }
+                            Spacer(Modifier.height(22.dp))
+                        }
+
                         item("sec_110") {
                             IosSectionTitle("Copia, deseos y repositorios")
                             IosGroupedCard {
@@ -548,6 +565,65 @@ fun SettingsModalSheet(
                                         showDivider = false,
                                         onClick = onCheckSelfUpdate,
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsSubRoute.INSTALL_LOG -> {
+                    val context = LocalContext.current
+                    val entries = remember { com.forkix.app.engine.InstallDiagnostics.entries(context) }
+                    val export = remember(entries) { com.forkix.app.engine.InstallDiagnostics.exportText(context) }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topPad, bottom = bottomPad, start = 16.dp, end = 16.dp),
+                    ) {
+                        item("log_actions") {
+                            IosGroupedCard {
+                                IosGroupedNavigationRow(
+                                    title = "Copiar registro",
+                                    icon = Icons.Rounded.Check,
+                                    iconBg = Color(0xFF0A84FF),
+                                    onClick = {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("FORKIX instalaciones", export))
+                                    },
+                                )
+                                IosGroupedNavigationRow(
+                                    title = "Compartir registro",
+                                    icon = Icons.Rounded.UploadFile,
+                                    iconBg = Color(0xFF30D158),
+                                    showDivider = false,
+                                    onClick = {
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, export)
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(Intent.createChooser(send, "Compartir registro de instalaciones"))
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(16.dp))
+                        }
+                        if (entries.isEmpty()) {
+                            item("log_empty") {
+                                Text(
+                                    text = "Todavía no hay instalaciones registradas.",
+                                    color = ForkixColors.InkSecondary,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                                )
+                            }
+                        } else {
+                            itemsIndexed(entries) { _, entry ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                ) {
+                                    Text(entry.line(), color = Color.White, fontSize = 13.sp)
                                 }
                             }
                         }

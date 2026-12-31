@@ -4489,18 +4489,38 @@
     },
     {
       "id": "microG-re",
-      "name": "MicroG-RE",
-      "package": "app.revanced.android.gms",
+      "name": "MicroG-RE (Morphe)",
+      "package": "app.morphe.android.gms",
       "category": "utility",
       "author": "MorpheApp",
       "icon": "https://downloadr2.apkmirror.com/wp-content/uploads/2024/04/MicroG_round.png",
-      "summary": "Lightweight GmsCore bridge for patched YouTube & Music clients.",
+      "summary": "MicroG de Morphe con paquete app.morphe.android.gms. Las versiones 8.x son las que piden YouTube Morphe y YT Music Morphe actuales. Incluye icono en el lanzador.",
       "license": "Apache-2.0",
       "trust": "VERIFIED_SOURCE",
       "source": {
         "kind": "github",
-        "repo": "MorpheApp/MicroG-RE",
-        "asset_keyword": ""
+        "repo": "MorpheApp/morphe-microg",
+        "asset_keyword": "",
+        "include_prerelease": true
+      }
+    },
+    {
+      "id": "microG-re-legacy",
+      "name": "MicroG-RE (legado)",
+      "package": "app.revanced.android.gms",
+      "category": "utility",
+      "author": "MorpheApp",
+      "icon": "https://downloadr2.apkmirror.com/wp-content/uploads/2024/04/MicroG_round.png",
+      "summary": "MicroG-RE de la serie 7.x con paquete app.revanced.android.gms. Morphe cambió el paquete en la 8.0. Las apps Morphe nuevas necesitan MicroG-RE (Morphe). Puedes desinstalar esta versión vieja después de actualizar YouTube Morphe.",
+      "license": "Apache-2.0",
+      "trust": "VERIFIED_SOURCE",
+      "version_below": "8.0.0",
+      "source": {
+        "kind": "github",
+        "repo": "MorpheApp/morphe-microg",
+        "asset_keyword": "",
+        "include_prerelease": true,
+        "version_below": "8.0.0"
       }
     },
     {

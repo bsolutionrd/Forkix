@@ -35,6 +35,7 @@ sealed interface InstallEvent {
         val message: String,
         override val appId: String = "",
         val statusCode: Int = PackageInstaller.STATUS_FAILURE,
+        val technicalDetail: String = "",
     ) : InstallEvent {
         val isSignatureConflict: Boolean
             get() = InstallFailureMessages.isSignatureConflict(message, statusCode) ||
@@ -102,12 +103,24 @@ class InstallResultReceiver : BroadcastReceiver() {
                         val abort = InstallSessionMachine.onFailed(
                             "Android no abrió el instalador. Pulsa Reintentar para crear otra sesión.",
                         )
+                        val technical = "STATUS_PENDING_USER_ACTION sin Intent de confirmación · sesión $sessionId"
+                        InstallDiagnostics.record(
+                            appId = appId,
+                            appName = appName,
+                            version = "",
+                            sessionId = sessionId,
+                            status = "FAILURE",
+                            statusCode = PackageInstaller.STATUS_FAILURE_ABORTED,
+                            message = abort.message,
+                            technical = technical,
+                        )
                         InstallEvents.emit(
                             InstallEvent.Failure(
                                 pkg,
                                 abort.message,
                                 appId,
                                 statusCode = PackageInstaller.STATUS_FAILURE_ABORTED,
+                                technicalDetail = technical,
                             ),
                         )
                         return
@@ -140,18 +153,30 @@ class InstallResultReceiver : BroadcastReceiver() {
                             current.copy(snapshot = current.snapshot.copy(phase = InstallAttemptPhase.SUCCEEDED))
                         }
                     }
+                    InstallDiagnostics.record(
+                        appId = appId,
+                        appName = appName,
+                        version = "",
+                        sessionId = sessionId,
+                        status = "SUCCESS",
+                        statusCode = status,
+                        message = "Instalada",
+                    )
                     InstallEvents.emit(InstallEvent.Success(pkg, appId))
                 }
                 else -> {
                     val raw = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
                     val aborted = status == PackageInstaller.STATUS_FAILURE_ABORTED
+                    val spanish = localizedInstallFailure(raw, status)
+                    val shown = InstallFailureMessages.withTechnicalDetail(spanish, raw, status)
                     val decision = if (aborted) {
                         InstallSessionMachine.onAborted(
-                            localizedInstallFailure(raw, status).ifBlank { InstallSessionMachine.CANCELLED_MESSAGE },
+                            shown.ifBlank { InstallSessionMachine.CANCELLED_MESSAGE },
                         )
                     } else {
-                        InstallSessionMachine.onFailed(localizedInstallFailure(raw, status))
+                        InstallSessionMachine.onFailed(shown)
                     }
+                    val technical = "status=$status EXTRA_STATUS_MESSAGE=${raw.ifBlank { "(vacío)" }} session=$sessionId package=$pkg"
                     if (sessionId >= 0) {
                         InstallSessionRegistry.update(sessionId) { current ->
                             current.copy(
@@ -163,11 +188,47 @@ class InstallResultReceiver : BroadcastReceiver() {
                         }
                     }
                     DownloadForegroundService.clearReadyNotification(context, appId)
-                    InstallEvents.emit(InstallEvent.Failure(pkg, decision.message, appId, statusCode = status))
+                    InstallDiagnostics.record(
+                        appId = appId,
+                        appName = appName,
+                        version = "",
+                        sessionId = sessionId,
+                        status = if (aborted) "ABORTED" else "FAILURE",
+                        statusCode = status,
+                        message = decision.message,
+                        technical = technical,
+                    )
+                    InstallEvents.emit(
+                        InstallEvent.Failure(
+                            pkg,
+                            decision.message,
+                            appId,
+                            statusCode = status,
+                            technicalDetail = technical,
+                        ),
+                    )
                 }
             }
         } catch (t: Throwable) {
-            InstallEvents.emit(InstallEvent.Failure(pkg, t.message ?: "Falló la respuesta de instalación", appId))
+            val message = t.message ?: "Falló la respuesta de instalación"
+            InstallDiagnostics.record(
+                appId = appId,
+                appName = appName,
+                version = "",
+                sessionId = sessionId,
+                status = "FAILURE",
+                statusCode = PackageInstaller.STATUS_FAILURE,
+                message = message,
+                technical = t.stackTraceToString().take(500),
+            )
+            InstallEvents.emit(
+                InstallEvent.Failure(
+                    pkg,
+                    message,
+                    appId,
+                    technicalDetail = t.javaClass.simpleName,
+                ),
+            )
         }
     }
 }
@@ -262,12 +323,53 @@ object AppInstallManager {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val parts = Bundles.parts(context, apkFile).ifEmpty { listOf(apkFile) }
+            val archive = SignatureVerifier.readArchive(context, parts.first())
+            val apkPackage = archive?.packageName.orEmpty()
+            val apkVersionCode = if (archive != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) archive.longVersionCode else {
+                    @Suppress("DEPRECATION")
+                    archive.versionCode.toLong()
+                }
+            } else {
+                0L
+            }
+            val sessionPackage = try {
+                ApkPackageGuard.sessionPackageName(expectedPackage, apkPackage)
+            } catch (mismatch: IllegalStateException) {
+                val technical = ApkPackageGuard.technicalDetail(
+                    expected = expectedPackage,
+                    actual = apkPackage,
+                    versionCode = apkVersionCode,
+                    versionName = archive?.versionName.orEmpty(),
+                )
+                InstallDiagnostics.record(
+                    appId = appId,
+                    appName = appName,
+                    version = archive?.versionName.orEmpty(),
+                    sessionId = -1,
+                    status = "PACKAGE_MISMATCH",
+                    statusCode = PackageInstaller.STATUS_FAILURE_INVALID,
+                    message = mismatch.message ?: InstallFailureMessages.PACKAGE_MISMATCH,
+                    technical = technical,
+                )
+                InstallEvents.emit(
+                    InstallEvent.Failure(
+                        packageName = expectedPackage.ifBlank { apkPackage },
+                        message = mismatch.message ?: InstallFailureMessages.PACKAGE_MISMATCH,
+                        appId = appId,
+                        statusCode = PackageInstaller.STATUS_FAILURE_INVALID,
+                        technicalDetail = technical,
+                    ),
+                )
+                throw mismatch
+            }
+
             if (useShizuku && ShizukuInstaller.hasPermission()) {
                 val shizukuRes = ShizukuInstaller.installParts(context, parts)
                 if (shizukuRes.isSuccess) {
                     DownloadForegroundService.clearReadyNotification(context, appId)
-                    if (expectedPackage.isNotBlank() || appId.isNotBlank()) {
-                        InstallEvents.emit(InstallEvent.Success(expectedPackage, appId))
+                    if (sessionPackage.isNotBlank() || appId.isNotBlank()) {
+                        InstallEvents.emit(InstallEvent.Success(sessionPackage, appId))
                     }
                     return@runCatching
                 }
@@ -289,10 +391,10 @@ object AppInstallManager {
                 InstallSessionMachine.begin(previous?.snapshot, userInitiated = userInitiated)
             }
             if (begin.abandonPrevious) {
-                InstallSessionRegistry.abandonPrevious(context, expectedPackage, appId)
+                InstallSessionRegistry.abandonPrevious(context, sessionPackage, appId)
             }
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-            val source = installSource(context, expectedPackage)
+            val source = installSource(context, sessionPackage)
             val isSelfUpdate = expectedPackage == context.packageName
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val silent = InstallUserActionPolicy.canRequestSilentUpdate(
@@ -311,9 +413,8 @@ object AppInstallManager {
                     },
                 )
             }
-            if (expectedPackage.isNotBlank()) {
-                params.setAppPackageName(expectedPackage)
-            }
+            // Nunca declarar un paquete distinto al del APK: Android rechaza la sesión.
+            params.setAppPackageName(sessionPackage)
             runCatching { params.setInstallerPackageName(context.packageName) }
             params.setSize(parts.sumOf { it.length() })
 
@@ -324,7 +425,7 @@ object AppInstallManager {
                 InstallSessionRegistry.Record(
                     snapshot = InstallAttemptSnapshot(
                         appId = appId,
-                        packageName = expectedPackage,
+                        packageName = sessionPackage,
                         sessionId = sessionId,
                         attemptToken = attemptToken,
                         requestCode = requestCode,
@@ -361,6 +462,16 @@ object AppInstallManager {
                 val pendingIntent = PendingIntent.getBroadcast(context, requestCode, callbackIntent, flags)
                 session.commit(pendingIntent.intentSender)
             }
+            InstallDiagnostics.record(
+                appId = appId,
+                appName = appName,
+                version = archive?.versionName.orEmpty(),
+                sessionId = sessionId,
+                status = "COMMITTED",
+                statusCode = 0,
+                message = "Sesión enviada a Android",
+                technical = "package=$sessionPackage versionCode=$apkVersionCode",
+            )
         }
     }
 

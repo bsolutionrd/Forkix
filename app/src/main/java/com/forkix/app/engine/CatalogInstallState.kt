@@ -59,8 +59,11 @@ object CatalogInstallState {
         failedReason: String?,
     ): Boolean {
         if (failedReason.isNullOrBlank()) return false
-        // «Otra fuente» es un estado en vivo, no un fallo guardado.
-        if (isOtherSourceFailure(failedReason)) return true
+        // «Otra fuente» es un estado en vivo. Si la firma instalada sí coincide,
+        // el mensaje se queda en la fila: no puede volver en silencio a Actualizar.
+        if (isOtherSourceFailure(failedReason)) {
+            return presence != LiveInstallPresence.INSTALLED
+        }
         if (isOtherUserFailure(failedReason) && presence != LiveInstallPresence.OTHER_USER) {
             return true
         }

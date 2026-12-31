@@ -27,6 +27,8 @@ Ejecuta `python3 catalog-pipeline/build_catalog.py --self-test` para verificar e
 
 Las compilaciones parcheadas de Morphe, Piko y RVB se enlazan en el nivel `UNOFFICIAL` desde espejos comunitarios, para que la app avise antes de instalarlas. El resolutor compara el constructor principal con los espejos y publica el APK de Morphe con la versión más alta, incluidas compilaciones experimentales o pre-release cuando son las más recientes. El gestor Morphe también toma pre-releases oficiales de `MorpheApp/morphe-manager`.
 
+MicroG-RE está partido en dos fichas: **MicroG-RE (Morphe)** (`app.morphe.android.gms`, serie 8.x) y **MicroG-RE (legado)** (`app.revanced.android.gms`, última 7.x). El pipeline lee el `packageName` real de cada APK y no publica una entrada si no coincide con el catálogo. Para MicroG se prefiere el APK universal con icono; `-noicon` solo entra si no hay otra variante.
+
 ## Licencia
 
 Los créditos y licencias de terceros están en [NOTICE](../NOTICE). Los metadatos generados enlazan al repositorio y a la licencia originales de cada app.
