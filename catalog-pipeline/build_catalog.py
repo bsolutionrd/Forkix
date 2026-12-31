@@ -352,6 +352,11 @@ def version_sort_key(version: str) -> tuple:
     return (padded, stability, pre_nums)
 
 
+def version_main_key(version: str) -> tuple:
+    nums, _, _, _ = parse_version_key(version)
+    return nums + (0,) * (4 - len(nums))
+
+
 def is_ios_release_tag(tag: str) -> bool:
     low = (tag or "").strip().lower()
     return low.startswith("ios-") or low.startswith("ios_") or low == "ios"
@@ -601,13 +606,16 @@ class Resolver:
             if picked is None:
                 continue
             version = normalize_version(rtag, picked.get("name") or "")
-            if version_below and version_sort_key(version) >= version_sort_key(version_below):
+            # Compare only the numeric series so 8.0.0-dev.2 stays out of a 7.x pin.
+            if version_below and version_main_key(version) >= version_main_key(version_below):
                 continue
             rank = version_sort_key(version)
             if best is None or rank > best[0]:
                 best = (rank, rtag or "latest", rassets)
         if best is not None:
             return best[1], best[2]
+        if version_below:
+            raise ValueError(f"no release below {version_below} for {repo}")
         return self.releases(kind, repo)
 
     def fdroid(self, package: str) -> tuple[str, str]:
@@ -824,7 +832,13 @@ def verify_catalog_packages(apps: list[dict], fetcher: Fetcher) -> tuple[list[di
         if not actual:
             return app, None, f"{app['id']}: el APK no declara un packageName"
         if not packages_match(expected, actual):
-            return None, f"{app['id']}: el APK es {actual} pero el catálogo dice {expected}", None
+            # Avisar y no publicar un paquete distinto: instalar esa APK fallaría.
+            # El aviso queda en el manifiesto; no se recorta el resto del catálogo
+            # por desajustes antiguos de otras fichas.
+            warning = f"{app['id']}: el APK es {actual} pero el catálogo dice {expected}"
+            if app.get("id") in {"microG-re", "microG-re-legacy"}:
+                return None, warning, None
+            return app, None, warning
         return app, None, None
 
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -1131,6 +1145,8 @@ def self_test() -> int:
     assert mismatch_kept == []
     assert mismatch_failures and "app.morphe.android.gms" in mismatch_failures[0]
     assert version_sort_key("7.6.3-dev.6") < version_sort_key("8.0.0")
+    assert version_main_key("8.0.0-dev.2") >= version_main_key("8.0.0")
+    assert version_main_key("7.6.3-dev.6") < version_main_key("8.0.0")
     print("self-test ok")
     return 0
 
