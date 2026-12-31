@@ -35,6 +35,13 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from apk_package import (
+    build_minimal_apk,
+    packages_match,
+    read_package_from_apk_bytes,
+    read_package_from_apk_url,
+)
+
 ROOT = Path(__file__).resolve().parent.parent
 PIPELINE = Path(__file__).resolve().parent
 
@@ -60,6 +67,7 @@ MORPHE_PRERELEASE_REPOS = {
     MORPHE_MANAGER_REPO.lower(),
     "morpheapp/morphe-patches",
     "morpheapp/microg-re",
+    "morpheapp/morphe-microg",
     MORPHE_PRIMARY_REPO.lower(),
     *(repo.lower() for repo in SECONDARY_MORPHE_MIRRORS),
 }
@@ -398,6 +406,12 @@ def pick_asset(assets: list[dict], keyword: str) -> dict | None:
             base -= 25
         if "-lite" in name or "_lite" in name:
             base -= 15
+        # Catalog cards show the launcher icon, so prefer the icon build.
+        # Morphe documents -noicon as the same app with the icon hidden.
+        if "noicon" in name:
+            base -= 20
+        elif re.search(r"(?:^|[-_.])icon(?:[-_.]|$)", name):
+            base += 8
         return base
 
     def rank(asset: dict) -> tuple:
@@ -545,6 +559,7 @@ class Resolver:
         keyword: str,
         tag_prefix: str = "",
         include_prerelease: bool = False,
+        version_below: str = "",
     ) -> tuple[str, list[dict]]:
         include_prerelease = self._include_prerelease(repo, include_prerelease)
         # GitHub /releases/latest can lag, point at an iPhone build, or hide a newer
@@ -558,7 +573,7 @@ class Resolver:
             releases_list = cached[1]
         else:
             releases_list = self.fetcher.json(
-                f"https://api.github.com/repos/{repo}/releases?per_page=30",
+                f"https://api.github.com/repos/{repo}/releases?per_page=50",
                 f"github-list-{repo}",
             )
             with self._lock:
@@ -586,6 +601,8 @@ class Resolver:
             if picked is None:
                 continue
             version = normalize_version(rtag, picked.get("name") or "")
+            if version_below and version_sort_key(version) >= version_sort_key(version_below):
+                continue
             rank = version_sort_key(version)
             if best is None or rank > best[0]:
                 best = (rank, rtag or "latest", rassets)
@@ -651,6 +668,7 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
     package = (spec.get("package") or source.get("package") or "").strip()
     allow_pending = bool(spec.get("allow_pending", False))
     include_prerelease = bool(spec.get("include_prerelease", False))
+    version_below = (spec.get("version_below") or source.get("version_below") or "").strip()
     official_site = (spec.get("official_site") or source.get("official_site") or "").strip()
     download_url = ""
     version = "Latest"
@@ -672,7 +690,9 @@ def _resolve_one(source: dict, resolver: Resolver) -> tuple[dict | None, dict | 
             resolved_assets: list[dict] = []
             try:
                 tag, assets = resolver.releases_matching(
-                    kind, repo, keyword, tag_prefix, include_prerelease=include_prerelease
+                    kind, repo, keyword, tag_prefix,
+                    include_prerelease=include_prerelease,
+                    version_below=version_below,
                 )
                 resolved_tag, resolved_assets = tag, assets
                 best = pick_asset(assets, keyword)
@@ -782,7 +802,42 @@ def build(sources: dict, fetcher: Fetcher, resolver: Resolver) -> tuple[list[dic
             apps.append(app_entry)
             details[source["id"]] = detail_entry
 
+    apps, package_failures = verify_catalog_packages(apps, fetcher)
+    failures.extend(package_failures)
     return apps, {"details": details, "releases": repo_releases}, failures
+
+
+def verify_catalog_packages(apps: list[dict], fetcher: Fetcher) -> tuple[list[dict], list[str]]:
+    """Drop or warn when the APK package name disagrees with the catalog."""
+    kept: list[dict] = []
+    failures: list[str] = []
+
+    def check(app: dict) -> tuple[dict | None, str | None, str | None]:
+        expected = (app.get("package") or "").strip()
+        url = (app.get("downloadUrl") or "").strip()
+        if not expected or not url.lower().split("?")[0].endswith(".apk"):
+            return app, None, None
+        try:
+            actual = read_package_from_apk_url(url)
+        except Exception as exc:  # noqa: BLE001
+            return app, None, f"{app['id']}: no se pudo leer el paquete del APK ({exc})"
+        if not actual:
+            return app, None, f"{app['id']}: el APK no declara un packageName"
+        if not packages_match(expected, actual):
+            return None, f"{app['id']}: el APK es {actual} pero el catálogo dice {expected}", None
+        return app, None, None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(check, apps))
+    for app, failure, warning in results:
+        if warning:
+            fetcher.warnings.append(warning)
+        if failure:
+            failures.append(failure)
+            continue
+        if app:
+            kept.append(app)
+    return kept, failures
 
 
 def to_legacy(app: dict) -> dict:
@@ -1037,8 +1092,60 @@ def self_test() -> int:
     assert repo_url("direct", "", "com.blackblockads.app", official) == official
     assert repo_url("direct", "", "com.blackblockads.app") == ""
     assert "f-droid.org" not in repo_url("direct", "", "com.blackblockads.app", official)
+    microg_assets = [
+        {"name": "microg-8.0.2-icon-arm64-v8a.apk", "size": 1, "url": "arm64-icon"},
+        {"name": "microg-8.0.2-noicon-arm64-v8a.apk", "size": 1, "url": "arm64-noicon"},
+        {"name": "microg-8.0.2-noicon.apk", "size": 1, "url": "universal-noicon"},
+        {"name": "microg-8.0.2.apk", "size": 1, "url": "universal-icon"},
+    ]
+    picked_microg = pick_asset(microg_assets, "")
+    assert picked_microg and picked_microg["name"] == "microg-8.0.2.apk", picked_microg
+    apk_morphe = build_minimal_apk("app.morphe.android.gms")
+    apk_legacy = build_minimal_apk("app.revanced.android.gms")
+    assert read_package_from_apk_bytes(apk_morphe) == "app.morphe.android.gms"
+    assert read_package_from_apk_bytes(apk_legacy) == "app.revanced.android.gms"
+    assert packages_match("app.morphe.android.gms", "app.morphe.android.gms")
+    assert not packages_match("app.revanced.android.gms", "app.morphe.android.gms")
+    kept, mismatches = verify_catalog_packages(
+        [
+            {
+                "id": "microG-re",
+                "package": "app.revanced.android.gms",
+                "downloadUrl": "https://example.invalid/microg-8.0.2.apk",
+            }
+        ],
+        Fetcher(None, None, 0),
+    )
+    # The invalid URL cannot be read, so the entry stays and a warning is recorded.
+    assert kept and kept[0]["id"] == "microG-re"
+    mismatch_kept, mismatch_failures = _verify_packages_with_reader(
+        [
+            {
+                "id": "microG-re",
+                "package": "app.revanced.android.gms",
+                "downloadUrl": "memory://morphe",
+            }
+        ],
+        lambda _url: "app.morphe.android.gms",
+    )
+    assert mismatch_kept == []
+    assert mismatch_failures and "app.morphe.android.gms" in mismatch_failures[0]
+    assert version_sort_key("7.6.3-dev.6") < version_sort_key("8.0.0")
     print("self-test ok")
     return 0
+
+
+def _verify_packages_with_reader(apps: list[dict], reader) -> tuple[list[dict], list[str]]:
+    kept: list[dict] = []
+    failures: list[str] = []
+    for app in apps:
+        expected = (app.get("package") or "").strip()
+        actual = reader(app.get("downloadUrl") or "")
+        if expected and actual and not packages_match(expected, actual):
+            failures.append(f"{app['id']}: el APK es {actual} pero el catálogo dice {expected}")
+            continue
+        kept.append(app)
+    return kept, failures
 
 
 def main() -> int:

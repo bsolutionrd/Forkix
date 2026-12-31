@@ -13,8 +13,8 @@ android {
         applicationId = "com.forkix.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.1.4"
+        versionCode = 22
+        versionName = "1.1.5"
 
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")

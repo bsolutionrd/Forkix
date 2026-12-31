@@ -41,7 +41,7 @@ sealed interface AppInstallProgress {
     data class ReadyToInstall(val versionTag: String, val filePath: String) : AppInstallProgress
     data object Installing : AppInstallProgress
     data object Installed : AppInstallProgress
-    data class Failed(val reason: String) : AppInstallProgress
+    data class Failed(val reason: String, val technicalDetail: String = "") : AppInstallProgress
 
     val isActiveDownload: Boolean
         get() = this is Resolving || this is Downloading || this is VerifyingSignature
@@ -102,7 +102,11 @@ class ApkDownloadManager(
                     is InstallEvent.Failure -> {
                         // Keep the cached APK on disk so users can tap Install/Retry without re-downloading.
                         val message = ev.message.ifBlank { InstallSessionMachine.CANCELLED_MESSAGE }
-                        updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Failed(message))
+                        updateStateByEvent(
+                            ev.appId,
+                            ev.packageName,
+                            AppInstallProgress.Failed(message, ev.technicalDetail),
+                        )
                     }
                 }
                 refreshLeftoverApkCount()
@@ -381,6 +385,7 @@ class ApkDownloadManager(
 
         val job = scope.launch {
             var partFile: File? = null
+            val thisJob = coroutineContext[Job]
             try {
                 val cachedCandidate = if (!forceRedownload && preResolved == null) {
                     findCachedApk(
@@ -583,10 +588,53 @@ class ApkDownloadManager(
                 }
 
                 coroutineContext.ensureActive()
-                val archivePackage = runCatching {
-                    context.packageManager.getPackageArchiveInfo(finalApkFile.absolutePath, 0)?.packageName
-                }.getOrNull().orEmpty()
-                val effectivePackage = archivePackage.ifBlank { app.packageName }
+                val archiveInfo = runCatching {
+                    SignatureVerifier.readArchive(context, finalApkFile)
+                }.getOrNull()
+                val archivePackage = archiveInfo?.packageName.orEmpty()
+                val archiveCode = if (archiveInfo != null) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        archiveInfo.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        archiveInfo.versionCode.toLong()
+                    }
+                } else {
+                    0L
+                }
+                if (archivePackage.isBlank()) {
+                    error(ApkPackageGuard.UNREADABLE)
+                }
+                if (app.packageName.isNotBlank() && !ApkPackageGuard.packagesMatch(app.packageName, archivePackage)) {
+                    val message = ApkPackageGuard.mismatchMessage(app.packageName, archivePackage)
+                    val technical = ApkPackageGuard.technicalDetail(
+                        expected = app.packageName,
+                        actual = archivePackage,
+                        versionCode = archiveCode,
+                        versionName = archiveInfo?.versionName.orEmpty(),
+                    )
+                    InstallDiagnostics.record(
+                        appId = app.id,
+                        appName = cleanName,
+                        version = resolvedVersionTag,
+                        sessionId = -1,
+                        status = "PACKAGE_MISMATCH",
+                        statusCode = InstallFailureMessages.STATUS_FAILURE_INVALID,
+                        message = message,
+                        technical = technical,
+                    )
+                    InstallEvents.emit(
+                        InstallEvent.Failure(
+                            packageName = app.packageName,
+                            message = message,
+                            appId = app.id,
+                            statusCode = InstallFailureMessages.STATUS_FAILURE_INVALID,
+                            technicalDetail = technical,
+                        ),
+                    )
+                    error("$message ($technical)")
+                }
+                val effectivePackage = ApkPackageGuard.sessionPackageName(app.packageName, archivePackage)
                 if (effectivePackage.isNotBlank()) {
                     pkgToAppId[effectivePackage] = app.id
                 }
@@ -634,15 +682,41 @@ class ApkDownloadManager(
                 armInstallWatchdog(app.id)
             } catch (ce: CancellationException) {
                 partFile?.delete()
-                setState(app.id, AppInstallProgress.Idle)
+                // Un trabajo cancelado no puede pisar el estado del intento nuevo.
+                if (activeJobs[app.id] == null || activeJobs[app.id] == thisJob) {
+                    val current = _states.value[app.id]
+                    if (current is AppInstallProgress.Installing) {
+                        setState(
+                            app.id,
+                            AppInstallProgress.Failed(
+                                "La instalación se interrumpió antes de que Android respondiera.",
+                                "CancellationException",
+                            ),
+                        )
+                    } else if (current !is AppInstallProgress.Failed) {
+                        setState(app.id, AppInstallProgress.Idle)
+                    }
+                }
                 throw ce
             } catch (t: Throwable) {
                 partFile?.delete()
-                setState(app.id, AppInstallProgress.Failed(t.message ?: "La descarga falló"))
+                val message = t.message ?: "La descarga falló"
+                setState(app.id, AppInstallProgress.Failed(message))
+                InstallDiagnostics.record(
+                    appId = app.id,
+                    appName = cleanName,
+                    version = targetVer,
+                    sessionId = -1,
+                    status = "FAILURE",
+                    statusCode = InstallFailureMessages.STATUS_FAILURE,
+                    message = message,
+                )
             } finally {
-                activeJobs.remove(app.id)
-                activeFiles.remove(app.id)
-                activeAppNames.remove(app.id)
+                if (activeJobs[app.id] == thisJob) {
+                    activeJobs.remove(app.id)
+                    activeFiles.remove(app.id)
+                    activeAppNames.remove(app.id)
+                }
                 syncForegroundNotification(force = true)
                 refreshLeftoverApkCount()
             }

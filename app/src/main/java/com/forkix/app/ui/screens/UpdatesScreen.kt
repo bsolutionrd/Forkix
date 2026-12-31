@@ -886,9 +886,13 @@ private fun LazyListScope.updateLedgerRows(
                             pendingBuild = match.isPendingBuild,
                         )
                     },
-                    color = if (match.hasUpdate && !match.isPendingBuild) ForkixColors.AccentBlue else ForkixColors.InkSecondary,
+                    color = when {
+                        progress is AppInstallProgress.Failed -> ForkixColors.DangerLocked
+                        match.hasUpdate && !match.isPendingBuild -> ForkixColors.AccentBlue
+                        else -> ForkixColors.InkSecondary
+                    },
                     fontSize = 13.sp,
-                    maxLines = 1,
+                    maxLines = if (progress is AppInstallProgress.Failed) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

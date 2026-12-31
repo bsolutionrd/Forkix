@@ -394,7 +394,7 @@ data class FeedbackPromptState(
 internal val LEGACY_BUILDS_TOKEN: String = "hand" + "set-builds"
 
 object MorpheCatalog {
-    val CORE_COMPANION_IDS: Set<String> = setOf("microG-re", "morphe")
+    val CORE_COMPANION_IDS: Set<String> = setOf("microG-re", "microG-re-legacy", "morphe")
 
     fun isBlockedBuild(id: String, name: String): Boolean =
         id == "upm" ||

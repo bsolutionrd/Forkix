@@ -310,7 +310,7 @@ private fun ForkixRoot(
 
     LaunchedEffect(state.toastMessage) {
         if (state.toastMessage != null) {
-            delay(2600L)
+            delay(if (state.toastCopyText.isNullOrBlank()) 2600L else 7000L)
             vm.clearToast()
         }
     }
@@ -921,14 +921,29 @@ private fun ForkixRoot(
                         .padding(bottom = 102.dp, start = 20.dp, end = 20.dp),
                 ) {
                     state.toastMessage?.let { msg ->
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(Color(0xEB222226))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                                .border(0.5.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(22.dp))
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(msg, color = Color.White, fontSize = 14.sp)
+                            Text(msg, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
+                            val copyText = state.toastCopyText
+                            if (!copyText.isNullOrBlank()) {
+                                Text(
+                                    text = "Copiar",
+                                    color = Color(0xFF64D2FF),
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.clickable {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("FORKIX", copyText))
+                                        vm.showToast("Detalle técnico copiado")
+                                    },
+                                )
+                            }
                         }
                     }
                 }
