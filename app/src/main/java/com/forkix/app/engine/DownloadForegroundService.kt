@@ -216,33 +216,38 @@ class DownloadForegroundService : Service() {
             val notifId = 4100 + (appId.hashCode() and 0x0FFF)
             val immFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
+            val requestCode = InstallSessionRegistry.nextRequestCode()
             val pending = if (confirmIntent != null) {
                 confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                PendingIntent.getActivity(context, notifId, confirmIntent, immFlags)
+                PendingIntent.getActivity(context, requestCode, confirmIntent, immFlags)
             } else {
                 val tapIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra(EXTRA_INSTALL_APP_ID, appId)
                     if (apkPath.isNotBlank()) putExtra(EXTRA_INSTALL_APK_PATH, apkPath)
+                    data = android.net.Uri.parse("forkix://tap-install/$appId/$requestCode")
                 }
-                PendingIntent.getActivity(context, notifId, tapIntent, immFlags)
+                PendingIntent.getActivity(context, requestCode, tapIntent, immFlags)
             }
 
-            val verLabel = versionTag.takeIf { it.isNotBlank() && !it.equals("latest", true) }
-            val text = if (verLabel != null) {
-                "$verLabel descargada · Toca para iniciar el instalador de Android"
-            } else {
-                "APK en caché · Toca para iniciar el instalador de Android"
+            val tapLabel = InstallSessionMachine.TAP_TO_INSTALL
+            val verLabel = versionTag.takeIf {
+                it.isNotBlank() && !it.equals("latest", true) && it != tapLabel
+            }
+            val text = when {
+                versionTag == tapLabel -> "$tapLabel · abre el diálogo de Android"
+                verLabel != null -> "$verLabel descargada · $tapLabel"
+                else -> "APK en caché · $tapLabel"
             }
 
             val notification = NotificationCompat.Builder(context, CHANNEL_INSTALLS)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("Lista para instalar · $appName")
+                .setContentTitle("$tapLabel · $appName")
                 .setContentText(text)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pending)
-                .addAction(0, "Instalar", pending)
+                .addAction(0, tapLabel, pending)
                 .build()
 
             runCatching { nm.notify(notifId, notification) }

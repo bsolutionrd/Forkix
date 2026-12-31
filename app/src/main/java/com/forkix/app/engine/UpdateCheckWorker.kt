@@ -245,6 +245,9 @@ class UpdateCheckWorker(
                             runCatching { cachedApk.delete() }
                         }
                     } else {
+                        // La sesión automática que pidió confirmación no debe quedar viva:
+                        // el toque del usuario crea una sesión nueva y abre el diálogo.
+                        InstallSessionRegistry.abandonPrevious(applicationContext, app.packageName, app.id)
                         postTapToInstallNotification(app.id, app.name.removeSuffix("*"), apk)
                         notifiedCount++
                     }
@@ -299,6 +302,8 @@ class UpdateCheckWorker(
             appName = appName,
             preferSystemUi = false,
             suppressUserPrompt = true,
+            userInitiated = false,
+            autoUpdate = true,
         )
         if (started.isFailure) {
             eventDeferred.cancel()
@@ -367,22 +372,23 @@ class UpdateCheckWorker(
         val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
             ?: return
         val notifId = 4100 + (appId.hashCode() and 0x0FFF)
-        val installIntent = android.content.Intent(applicationContext, AutoUpdateInstallReceiver::class.java).apply {
-            action = AutoUpdateInstallReceiver.ACTION_INSTALL_CACHED
-            putExtra(AutoUpdateInstallReceiver.EXTRA_APK_PATH, apk.absolutePath)
-            putExtra(AutoUpdateInstallReceiver.EXTRA_APP_ID, appId)
-            putExtra(AutoUpdateInstallReceiver.EXTRA_APP_NAME, appName)
-        }
+        val requestCode = InstallSessionRegistry.nextRequestCode()
         val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        val pending = android.app.PendingIntent.getBroadcast(applicationContext, notifId, installIntent, flags)
+        val open = android.content.Intent(applicationContext, com.forkix.app.MainActivity::class.java).apply {
+            this.flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(DownloadForegroundService.EXTRA_INSTALL_APP_ID, appId)
+            putExtra(DownloadForegroundService.EXTRA_INSTALL_APK_PATH, apk.absolutePath)
+            data = android.net.Uri.parse("forkix://tap-install/$appId/$requestCode")
+        }
+        val pending = android.app.PendingIntent.getActivity(applicationContext, requestCode, open, flags)
         val notification = NotificationCompat.Builder(applicationContext, DownloadForegroundService.CHANNEL_INSTALLS)
             .setSmallIcon(R.mipmap.ic_launcher_monochrome)
-            .setContentTitle("Actualización lista · Toca para instalar")
+            .setContentTitle("Toca para instalar · $appName")
             .setContentText(appName)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pending)
-            .addAction(0, "Instalar", pending)
+            .addAction(0, "Toca para instalar", pending)
             .build()
         runCatching { nm.notify(notifId, notification) }
     }

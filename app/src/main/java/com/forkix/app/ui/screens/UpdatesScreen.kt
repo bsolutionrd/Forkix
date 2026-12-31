@@ -874,6 +874,11 @@ private fun LazyListScope.updateLedgerRows(
                                 eta.takeIf { it.isNotBlank() },
                             ).joinToString(" · ")
                         }
+                        progress is AppInstallProgress.Failed -> progress.reason.ifBlank {
+                            com.forkix.app.engine.InstallSessionMachine.CANCELLED_MESSAGE
+                        }
+                        progress is AppInstallProgress.ReadyToInstall ->
+                            com.forkix.app.engine.InstallSessionMachine.TAP_TO_INSTALL
                         else -> com.forkix.app.engine.VersionLabels.displayLine(
                             installedVersion = match.installedVersion,
                             catalogVersion = match.latestVersion,
@@ -908,7 +913,9 @@ private fun LazyListScope.updateLedgerRows(
                 }
                 progress is AppInstallProgress.ReadyToInstall -> {
                     IosAppActionPill(
-                        label = str.btnInstallCached,
+                        label = str.btnInstallCached.ifBlank {
+                            com.forkix.app.engine.InstallSessionMachine.TAP_TO_INSTALL
+                        },
                         variant = ActionPillVariant.PRIMARY_BLUE,
                         onClick = { onInstall(match.app) },
                     )

@@ -495,7 +495,10 @@ object DeviceScannerEngine {
                     return@mapNotNull null
                 }
             }
-            val rawLatest = latestVersions[item.id]?.ifBlank { item.version } ?: item.version
+            val rawLatest = VersionLabels.completeFromAsset(
+                latestVersions[item.id]?.ifBlank { item.version } ?: item.version,
+                item.downloadUrl,
+            )
             val latestCode = latestVersionCodes[item.id] ?: item.versionCode
             val (rawHasUpdate, pendingBuild) = computeUpdateState(
                 latestVersion = rawLatest,

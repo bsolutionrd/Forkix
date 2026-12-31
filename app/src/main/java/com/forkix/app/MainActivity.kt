@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = clear, navigationBarStyle = clear)
+        com.forkix.app.engine.InstallSessionRegistry.attachActivity(this)
         vm.handleDeepLink(intent)
 
         setContent {
@@ -272,12 +273,18 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.forkix.app.engine.AppVisibility.inForeground = true
+        com.forkix.app.engine.InstallSessionRegistry.attachActivity(this)
         vm.refreshLocalDeviceState()
     }
 
     override fun onPause() {
         com.forkix.app.engine.AppVisibility.inForeground = false
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        com.forkix.app.engine.InstallSessionRegistry.attachActivity(null)
+        super.onDestroy()
     }
 }
 

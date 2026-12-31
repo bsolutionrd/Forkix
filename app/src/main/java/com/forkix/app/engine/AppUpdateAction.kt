@@ -10,6 +10,7 @@ enum class AppUpdateAction {
     SWITCH_TO_FORKIX,
     RETRY,
     INSTALL_CACHED,
+    TAP_TO_INSTALL,
     BUILDING,
 }
 
@@ -22,9 +23,10 @@ object AppUpdateActionResolver {
         pendingBuild: Boolean = false,
         failed: Boolean = false,
         readyToInstall: Boolean = false,
+        tapToInstall: Boolean = false,
     ): AppUpdateAction {
         if (pendingBuild) return AppUpdateAction.BUILDING
-        if (readyToInstall) return AppUpdateAction.INSTALL_CACHED
+        if (tapToInstall || readyToInstall) return AppUpdateAction.TAP_TO_INSTALL
         if (failed) return AppUpdateAction.RETRY
         if (installed && signatureMismatch) return AppUpdateAction.SWITCH_TO_FORKIX
         if (installed && hasUpdate) return AppUpdateAction.UPDATE
@@ -39,6 +41,7 @@ object AppUpdateActionResolver {
         AppUpdateAction.SWITCH_TO_FORKIX -> "Cambiar a la versión de FORKIX"
         AppUpdateAction.RETRY -> "Reintentar"
         AppUpdateAction.INSTALL_CACHED -> "Instalar"
+        AppUpdateAction.TAP_TO_INSTALL -> InstallSessionMachine.TAP_TO_INSTALL
         AppUpdateAction.BUILDING -> "Compilando"
     }
 }
