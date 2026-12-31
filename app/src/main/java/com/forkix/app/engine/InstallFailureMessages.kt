@@ -23,7 +23,7 @@ object InstallFailureMessages {
     const val STORAGE =
         "No hay suficiente espacio libre para instalar."
     const val ABORTED =
-        "La instalación se canceló."
+        "Instalación cancelada"
     const val BLOCKED =
         "Otra tienda es dueña de las actualizaciones de esta app. Confirma el aviso de Android para continuar."
     const val INCOMPATIBLE =

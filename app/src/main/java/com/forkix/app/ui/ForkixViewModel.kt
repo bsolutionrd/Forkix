@@ -709,8 +709,8 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
                         refreshLocalDeviceState()
                     }
                     is InstallEvent.PendingUserAction -> {
-                        if (ev.backgroundNotificationPosted) {
-                            showToast("Listo para instalar · Toca la notificación para terminar")
+                        if (ev.backgroundNotificationPosted || ev.awaitingTap || ev.autoUpdate) {
+                            showToast("Toca para instalar")
                         }
                     }
                     is InstallEvent.Failure -> {
@@ -1445,11 +1445,15 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun requestInstall(app: ForkixAppItem, preferSystemUi: Boolean = false, skipPermissionCheck: Boolean = false) {
+        if (com.forkix.app.engine.InstallConfirmationLauncher.launchStoredOrNull(getApplication(), app.id)) {
+            return
+        }
         if (app.trustTier == TrustTier.UNOFFICIAL && !uiState.value.unofficialAck) {
             navState.update { it.copy(pendingUnofficialApp = app) }
             return
         }
         if (!skipPermissionCheck && maybeWarnNewPermissions(app)) return
+        downloader.clearFailed(app.id)
         val matched = uiState.value.installedMatches.firstOrNull { it.app.id == app.id }
         val liveInstalled = matched != null ||
             com.forkix.app.engine.PackagePresence.installedForCurrentUser(getApplication(), app.packageName)
@@ -1722,6 +1726,13 @@ class ForkixViewModel(application: Application) : AndroidViewModel(application) 
         val installAppId = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APP_ID).orEmpty()
         val installApkPath = intent?.getStringExtra(DownloadForegroundService.EXTRA_INSTALL_APK_PATH).orEmpty()
         if (installAppId.isNotBlank() || installApkPath.isNotBlank()) {
+            if (installAppId.isNotBlank() &&
+                com.forkix.app.engine.InstallConfirmationLauncher.launchStoredOrNull(getApplication(), installAppId)
+            ) {
+                intent?.removeExtra(DownloadForegroundService.EXTRA_INSTALL_APP_ID)
+                intent?.removeExtra(DownloadForegroundService.EXTRA_INSTALL_APK_PATH)
+                return
+            }
             val matchedApp = uiState.value.allApps.firstOrNull { it.id == installAppId }
             if (matchedApp != null) {
                 requestInstall(matchedApp)

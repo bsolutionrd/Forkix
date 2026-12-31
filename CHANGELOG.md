@@ -1,5 +1,14 @@
 # Historial de cambios
 
+## 1.1.4 — FORKIX
+
+- Tras cancelar el diálogo de Android, el siguiente toque en Actualizar abandona la sesión anterior, crea una sesión nueva y vuelve a mostrar el diálogo.
+- Si FORKIX está en primer plano, la confirmación se abre desde la Activity. Si viene de segundo plano, la notificación abre el diálogo al tocarla.
+- Las actualizaciones automáticas ya no abren el diálogo del sistema mientras usas FORKIX ni cambian el botón entre Abrir, Instalar y Actualizar. Si hace falta confirmar, la fila y la notificación dicen Toca para instalar.
+- Si la instalación se cancela o falla, se muestra el mensaje (Instalación cancelada u otro) y Reintentar. El botón ya no vuelve en silencio a Actualizar.
+- MicroG-RE muestra la versión completa, por ejemplo `8.0.2-dev.11`, sin recortar el sufijo `-dev`.
+- Versión `1.1.4` (`versionCode` 21).
+
 ## 1.1.3 — FORKIX
 
 - El estado de cada ficha se calcula en vivo desde el teléfono. Si desinstalas una app, desaparece el aviso de «otra fuente» y el botón vuelve a Instalar.

@@ -26,6 +26,8 @@ sealed interface InstallEvent {
         override val packageName: String,
         override val appId: String = "",
         val backgroundNotificationPosted: Boolean = false,
+        val awaitingTap: Boolean = false,
+        val autoUpdate: Boolean = false,
     ) : InstallEvent
 
     data class Failure(
@@ -52,10 +54,28 @@ object InstallEvents {
 class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME).orEmpty()
-        val appId = intent.getStringExtra(AppInstallManager.EXTRA_APP_ID).orEmpty()
-        val appName = intent.getStringExtra(AppInstallManager.EXTRA_APP_NAME).orEmpty().ifBlank { pkg.ifBlank { appId } }
-        val suppressUi = intent.getBooleanExtra(AppInstallManager.EXTRA_SUPPRESS_INSTALL_UI, false)
+        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        val stored = (if (sessionId >= 0) InstallSessionRegistry.getBySession(sessionId) else null)
+            ?: InstallSessionRegistry.getByPackage(
+                intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME).orEmpty(),
+            )
+        val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)
+            .orEmpty()
+            .ifBlank { stored?.snapshot?.packageName.orEmpty() }
+        val appId = intent.getStringExtra(AppInstallManager.EXTRA_APP_ID)
+            .orEmpty()
+            .ifBlank { stored?.snapshot?.appId.orEmpty() }
+        val appName = intent.getStringExtra(AppInstallManager.EXTRA_APP_NAME)
+            .orEmpty()
+            .ifBlank { stored?.appName.orEmpty() }
+            .ifBlank { pkg.ifBlank { appId } }
+        val suppressUi = stored?.snapshot?.autoUpdate == true ||
+            stored?.snapshot?.userInitiated == false ||
+            intent.getBooleanExtra(AppInstallManager.EXTRA_SUPPRESS_INSTALL_UI, false)
+        val userInitiated = stored?.snapshot?.userInitiated
+            ?: intent.getBooleanExtra(AppInstallManager.EXTRA_USER_INITIATED, !suppressUi)
+        val autoUpdate = stored?.snapshot?.autoUpdate
+            ?: intent.getBooleanExtra(AppInstallManager.EXTRA_AUTO_UPDATE, suppressUi)
         try {
             when (status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -65,66 +85,85 @@ class InstallResultReceiver : BroadcastReceiver() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(Intent.EXTRA_INTENT)
                     }
-                    if (suppressUi) {
-                        InstallEvents.emit(
-                            InstallEvent.PendingUserAction(
-                                packageName = pkg,
-                                appId = appId,
-                                backgroundNotificationPosted = false,
-                            ),
-                        )
-                        return
+                    val decision = InstallSessionMachine.onPendingUserAction(
+                        userInitiated = userInitiated,
+                        autoUpdate = autoUpdate,
+                        appInForeground = AppVisibility.inForeground,
+                    )
+                    if (sessionId >= 0 && stored != null) {
+                        InstallSessionRegistry.update(sessionId) { current ->
+                            current.copy(
+                                snapshot = current.snapshot.copy(phase = decision.nextPhase),
+                                confirmIntent = confirmIntent ?: current.confirmIntent,
+                            )
+                        }
                     }
-                    val opened = if (confirmIntent == null) {
-                        false
-                    } else {
-                        runCatching {
-                            confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(confirmIntent)
-                        }.isSuccess
-                    }
-                    if (opened) {
-                        InstallEvents.emit(
-                            InstallEvent.PendingUserAction(
-                                packageName = pkg,
-                                appId = appId,
-                                backgroundNotificationPosted = false,
-                            ),
+                    if (confirmIntent == null) {
+                        val abort = InstallSessionMachine.onFailed(
+                            "Android no abrió el instalador. Pulsa Reintentar para crear otra sesión.",
                         )
-                    } else if (confirmIntent != null) {
-                        DownloadForegroundService.showReadyToInstallNotification(
-                            context = context,
-                            appId = appId.ifBlank { pkg },
-                            appName = appName,
-                            versionTag = "Toca para confirmar la instalación",
-                            confirmIntent = confirmIntent,
-                        )
-                        InstallEvents.emit(
-                            InstallEvent.PendingUserAction(
-                                packageName = pkg,
-                                appId = appId,
-                                backgroundNotificationPosted = true,
-                            ),
-                        )
-                    } else {
                         InstallEvents.emit(
                             InstallEvent.Failure(
                                 pkg,
-                                "Android no abrió el instalador. Pulsa Instalar para abrirlo directamente.",
+                                abort.message,
                                 appId,
                                 statusCode = PackageInstaller.STATUS_FAILURE_ABORTED,
                             ),
                         )
+                        return
                     }
+                    val openedFromActivity = decision.launch == InstallConfirmLaunch.FROM_ACTIVITY &&
+                        InstallConfirmationLauncher.launchFromForegroundActivity(confirmIntent)
+                    if (!openedFromActivity) {
+                        DownloadForegroundService.showReadyToInstallNotification(
+                            context = context,
+                            appId = appId.ifBlank { pkg },
+                            appName = appName,
+                            versionTag = InstallSessionMachine.TAP_TO_INSTALL,
+                            confirmIntent = confirmIntent,
+                        )
+                    }
+                    InstallEvents.emit(
+                        InstallEvent.PendingUserAction(
+                            packageName = pkg,
+                            appId = appId,
+                            backgroundNotificationPosted = !openedFromActivity,
+                            awaitingTap = !openedFromActivity,
+                            autoUpdate = autoUpdate,
+                        ),
+                    )
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
                     DownloadForegroundService.clearReadyNotification(context, appId)
+                    if (sessionId >= 0) {
+                        InstallSessionRegistry.update(sessionId) { current ->
+                            current.copy(snapshot = current.snapshot.copy(phase = InstallAttemptPhase.SUCCEEDED))
+                        }
+                    }
                     InstallEvents.emit(InstallEvent.Success(pkg, appId))
                 }
                 else -> {
                     val raw = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
-                    val msg = localizedInstallFailure(raw, status)
-                    InstallEvents.emit(InstallEvent.Failure(pkg, msg, appId, statusCode = status))
+                    val aborted = status == PackageInstaller.STATUS_FAILURE_ABORTED
+                    val decision = if (aborted) {
+                        InstallSessionMachine.onAborted(
+                            localizedInstallFailure(raw, status).ifBlank { InstallSessionMachine.CANCELLED_MESSAGE },
+                        )
+                    } else {
+                        InstallSessionMachine.onFailed(localizedInstallFailure(raw, status))
+                    }
+                    if (sessionId >= 0) {
+                        InstallSessionRegistry.update(sessionId) { current ->
+                            current.copy(
+                                snapshot = current.snapshot.copy(
+                                    phase = decision.nextPhase,
+                                    message = decision.message,
+                                ),
+                            )
+                        }
+                    }
+                    DownloadForegroundService.clearReadyNotification(context, appId)
+                    InstallEvents.emit(InstallEvent.Failure(pkg, decision.message, appId, statusCode = status))
                 }
             }
         } catch (t: Throwable) {
@@ -144,6 +183,9 @@ object AppInstallManager {
     const val EXTRA_APP_ID = "com.forkix.app.extra.APP_ID"
     const val EXTRA_APP_NAME = "com.forkix.app.extra.APP_NAME"
     const val EXTRA_SUPPRESS_INSTALL_UI = "com.forkix.app.extra.SUPPRESS_INSTALL_UI"
+    const val EXTRA_USER_INITIATED = "com.forkix.app.extra.USER_INITIATED"
+    const val EXTRA_AUTO_UPDATE = "com.forkix.app.extra.AUTO_UPDATE"
+    const val EXTRA_ATTEMPT_TOKEN = "com.forkix.app.extra.ATTEMPT_TOKEN"
 
     fun isInstalledByThisStore(context: Context, packageName: String): Boolean {
         if (packageName.isBlank()) return false
@@ -215,6 +257,8 @@ object AppInstallManager {
         appName: String = "",
         preferSystemUi: Boolean = false,
         suppressUserPrompt: Boolean = false,
+        userInitiated: Boolean = !suppressUserPrompt,
+        autoUpdate: Boolean = suppressUserPrompt,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val parts = Bundles.parts(context, apkFile).ifEmpty { listOf(apkFile) }
@@ -236,6 +280,17 @@ object AppInstallManager {
             }
 
             val pi = context.packageManager.packageInstaller
+            val previous = InstallSessionRegistry.getByAppId(appId)
+            val begin = if (previous?.snapshot?.phase == InstallAttemptPhase.CANCELLED ||
+                previous?.snapshot?.phase == InstallAttemptPhase.FAILED
+            ) {
+                InstallSessionMachine.retryAfterCancel(previous.snapshot)
+            } else {
+                InstallSessionMachine.begin(previous?.snapshot, userInitiated = userInitiated)
+            }
+            if (begin.abandonPrevious) {
+                InstallSessionRegistry.abandonPrevious(context, expectedPackage, appId)
+            }
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             val source = installSource(context, expectedPackage)
             val isSelfUpdate = expectedPackage == context.packageName
@@ -263,6 +318,23 @@ object AppInstallManager {
             params.setSize(parts.sumOf { it.length() })
 
             val sessionId = pi.createSession(params)
+            val attemptToken = begin.nextToken.coerceAtLeast(InstallSessionRegistry.nextToken())
+            val requestCode = InstallSessionRegistry.nextRequestCode()
+            InstallSessionRegistry.remember(
+                InstallSessionRegistry.Record(
+                    snapshot = InstallAttemptSnapshot(
+                        appId = appId,
+                        packageName = expectedPackage,
+                        sessionId = sessionId,
+                        attemptToken = attemptToken,
+                        requestCode = requestCode,
+                        userInitiated = userInitiated,
+                        autoUpdate = autoUpdate,
+                        phase = InstallAttemptPhase.COMMITTING,
+                    ),
+                    appName = appName,
+                ),
+            )
             pi.openSession(sessionId).use { session ->
                 parts.forEachIndexed { i, part ->
                     val entryName = if (i == 0) "base.apk" else "split$i.apk"
@@ -274,14 +346,19 @@ object AppInstallManager {
                     }
                 }
 
-                val callbackIntent = Intent(context, InstallResultReceiver::class.java).apply {
-                    putExtra(EXTRA_APP_ID, appId)
-                    putExtra(EXTRA_APP_NAME, appName)
-                    putExtra(EXTRA_SUPPRESS_INSTALL_UI, suppressUserPrompt)
-                }
+                val callbackIntent = InstallSessionRegistry.callbackIntent(
+                    context = context,
+                    sessionId = sessionId,
+                    attemptToken = attemptToken,
+                    appId = appId,
+                    appName = appName,
+                    suppressUi = suppressUserPrompt,
+                    userInitiated = userInitiated,
+                    autoUpdate = autoUpdate,
+                )
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
+                val pendingIntent = PendingIntent.getBroadcast(context, requestCode, callbackIntent, flags)
                 session.commit(pendingIntent.intentSender)
             }
         }

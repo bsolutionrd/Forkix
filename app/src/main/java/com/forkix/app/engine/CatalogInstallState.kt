@@ -75,6 +75,7 @@ object CatalogInstallState {
         pendingBuild: Boolean = false,
         failedReason: String? = null,
         readyToInstall: Boolean = false,
+        tapToInstall: Boolean = false,
     ): CatalogInstallUi {
         val live = presence(installedForCurrentUser, signatureMismatch, presentForOtherUser)
         val clearFailed = shouldClearFailed(live, failedReason)
@@ -86,7 +87,7 @@ object CatalogInstallState {
         val showFailure = realFailure
         val action = when {
             pendingBuild -> AppUpdateAction.BUILDING
-            readyToInstall && live == LiveInstallPresence.ABSENT -> AppUpdateAction.INSTALL_CACHED
+            tapToInstall || readyToInstall -> AppUpdateAction.TAP_TO_INSTALL
             realFailure -> AppUpdateAction.RETRY
             showOtherSource -> AppUpdateAction.SWITCH_TO_FORKIX
             live == LiveInstallPresence.INSTALLED && hasUpdate -> AppUpdateAction.UPDATE

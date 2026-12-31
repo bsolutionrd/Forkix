@@ -333,7 +333,7 @@ data class ForkixStrings(
     val themeMaterialDesc: String = "Material 3 nativo, claro y oscuro",
     val abiPreferenceLabel: String = "Arquitectura del instalador (ABI)",
     val abiRecommendedBadge: String = "Ideal para tu teléfono",
-    val btnInstallCached: String = "Instalar",
+    val btnInstallCached: String = "Toca para instalar",
     val installReadyTitle: String = "Listo para instalar",
     val reinstallCleanAction: String = "Desinstalar y reinstalar",
     val openInstallerAction: String = "Instalador del sistema",

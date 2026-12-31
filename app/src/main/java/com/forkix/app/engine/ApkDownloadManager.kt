@@ -89,15 +89,20 @@ class ApkDownloadManager(
                     is InstallEvent.Success -> updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Installed)
                     is InstallEvent.PendingUserAction -> {
                         val cached = if (id.isNotBlank()) findCachedApk(id) else null
-                        if (cached != null && id.isNotBlank()) {
-                            setState(id, AppInstallProgress.ReadyToInstall(versionTag = "", filePath = cached.absolutePath))
-                        } else if (id.isNotBlank()) {
-                            setState(id, AppInstallProgress.Idle)
+                        if (id.isNotBlank()) {
+                            setState(
+                                id,
+                                AppInstallProgress.ReadyToInstall(
+                                    versionTag = InstallSessionMachine.TAP_TO_INSTALL,
+                                    filePath = cached?.absolutePath.orEmpty(),
+                                ),
+                            )
                         }
                     }
                     is InstallEvent.Failure -> {
                         // Keep the cached APK on disk so users can tap Install/Retry without re-downloading.
-                        updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Failed(ev.message))
+                        val message = ev.message.ifBlank { InstallSessionMachine.CANCELLED_MESSAGE }
+                        updateStateByEvent(ev.appId, ev.packageName, AppInstallProgress.Failed(message))
                     }
                 }
                 refreshLeftoverApkCount()
@@ -593,8 +598,7 @@ class ApkDownloadManager(
                     versionTag = resolvedVersionTag,
                 )
 
-                if (notifyWhenReady) {
-                    // Notify the user so even if they're in another app they can tap "Ready to install".
+                if (notifyWhenReady && !AppVisibility.inForeground) {
                     DownloadForegroundService.showReadyToInstallNotification(
                         context = context,
                         appId = app.id,
@@ -624,6 +628,8 @@ class ApkDownloadManager(
                     appId = app.id,
                     appName = cleanName,
                     preferSystemUi = preferSystemUi,
+                    userInitiated = true,
+                    autoUpdate = false,
                 ).getOrThrow()
                 armInstallWatchdog(app.id)
             } catch (ce: CancellationException) {
