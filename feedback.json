@@ -1,0 +1,9 @@
+{
+  "id": "v1",
+  "enabled": true,
+  "minLaunches": 3,
+  "title": "Enviar comentarios",
+  "question": "¿Qué podemos mejorar en FORKIX?",
+  "placeholder": "Escribe tu sugerencia o reporte...",
+  "mailto": "soporte@perezsystems.com"
+}

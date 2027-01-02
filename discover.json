@@ -1,0 +1,40 @@
+{
+  "collections": [
+    {
+      "id": "privacy",
+      "title": "Privacidad",
+      "subtitle": "Menos rastreadores y más control",
+      "accentHex": "#A3E635",
+      "appIds": ["rethink-app", "bitwarden", "aegis-authenticator", "brave", "signal-android", "proton-vpn"]
+    },
+    {
+      "id": "music",
+      "title": "Música",
+      "subtitle": "Reproductores libres y clientes sin anuncios",
+      "accentHex": "#A3E635",
+      "appIds": ["metrolist", "outertune", "spotube", "auxio", "simpmusic", "antennapod"]
+    },
+    {
+      "id": "productivity",
+      "title": "Productividad",
+      "subtitle": "Notas, tareas y archivos locales",
+      "accentHex": "#A3E635",
+      "appIds": ["tasks-org", "super-productivity", "nextcloud", "keepassdx", "fossify-contacts"]
+    },
+    {
+      "id": "morphe",
+      "title": "Morphe",
+      "subtitle": "Apps parcheadas de la comunidad",
+      "accentHex": "#A3E635",
+      "appIds": ["youtube-revanced", "yt-music-revanced", "instagram-piko", "twitter-revanced"]
+    },
+    {
+      "id": "perez",
+      "title": "Apps de Perez Systems",
+      "subtitle": "Herramientas propias de Perez Systems",
+      "accentHex": "#A3E635",
+      "appIds": ["plavia", "neblixvpn", "baterion", "todovisor", "blackblockads", "todoconvierte", "klarityhd"]
+    }
+  ],
+  "recentlyAdded": []
+}
